@@ -606,6 +606,7 @@ http://127.0.0.1:9000/publix/<studyCode>?rt=<token>&pid=<analysisCode>&base=http
 - 校验平台 Room 归档为 `completed`，付款记录生成。
 - 阻断平台的问卷完成请求，让 JATOS 保留 `STARTED`/`DATA_RETRIEVED` 结果；再通过管理端设置 study ID 启用自动同步，校验平台补录、身份加密、付款截止日期、幂等和同步状态。
 - 在技术中止房间中重复上述自动同步路径，校验只生成到场费 Payment，归档原因保持 `technical_abort`。
+- 用含 SVO 分配题、眼区测验题和两页结构的问卷完成一次真实组件提交：点击 SVO 分配条、选择眼区测验词和人物性别、加载带 token 的图片、展开词义、翻页后提交，校验量表费进入付款、答案结构正确、受保护字段不在平台答案中。
 
 自动同步测试启动 uvicorn 时使用 `JATOS_STUDY_ID=""` 和 `JATOS_SYNC_INTERVAL_SECONDS=1`。测试先不配置 study ID，等 JATOS 结果产生后通过 `PATCH /admin/api/settings` 写入 `jatosStudyId`，从而验证数据库设置优先和自动轮询。
 
@@ -617,6 +618,8 @@ uv run pytest tests/integration/test_jatos.py -q
 ```
 
 测试读取 `TEST_JATOS_API_TOKEN`，或 `.review/jatos/api_token.env`。本地 token 默认 1 天有效，过期后重新运行 `scripts/jatos_dev_setup.sh` 生成新 token。需要在 PATH 中存在 Google Chrome；Playwright 使用 `PLAYWRIGHT_CHANNEL`（默认 `chrome`）。
+
+问卷组件按页面逐页填写：单页问卷直接显示“提交问卷”，多页问卷先显示“下一页”。修改组件后重新运行测试会通过 `VITE_ALLOW_BASE_OVERRIDE=true` 自动重建 `frontend/dist-questionnaire` 并上传到新的测试 study。眼区测验图片通过平台的 `GET /api/jatos/questionnaire/media/{asset_id}?token=...` 返回，不需要把图片打包进 JATOS 组件。
 
 ## 清理
 

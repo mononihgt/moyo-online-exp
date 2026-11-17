@@ -442,6 +442,10 @@ docker compose logs --tail=100 app
 
 升级期间进行中的 Room 会中断。安排在没有实验的时段，并提前通知主试。
 
+本次升级新增理解测验和问卷量表题型。升级后需要重新构建 `frontend/dist-questionnaire`，并在 JATOS 管理界面把问卷组件的 assets 和 HTML 替换为新构建，否则参与者的问卷仍是旧版单页表单。也可以运行 `scripts/deploy_jatos_questionnaire.py` 创建新的 study，然后在平台设置页更新 study code 和 study ID。替换组件前完成一轮 JATOS 测试问卷。
+
+迁移 `e1a2b3c4d5f6` 新增 `comprehension_questions_json`、`comprehension_passed_at`、`comprehension_attempts`、`scale_pay_cents` 和 `payments.scale_pay_cents`，不删除已有数据。已有地图组的量表费为 0；需要在管理端为实验使用的地图组创建新版本并设置量表费。
+
 回滚时回到上一个提交并重新构建镜像。数据库迁移如果已经改变表结构，必须用升级前的备份恢复；不要假定迁移可以无损降级。
 
 ## 11. 日常检查
