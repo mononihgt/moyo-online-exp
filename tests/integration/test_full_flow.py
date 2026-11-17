@@ -309,6 +309,7 @@ def test_full_two_participant_flow_and_exports(server):
         "performanceFloorCents": 0,
         "performanceCapCents": 2000,
         "showupPayCents": 1000,
+        "scalePayCents": 0,
     }
     assert [item["slot"] for item in map_group["maps"]] == ["Both"]
     assert map_group["maps"][0]["cells"] == cells
@@ -991,6 +992,7 @@ def test_full_two_participant_flow_and_exports(server):
         "basePayCents",
         "performancePayCents",
         "showupPayCents",
+        "scalePayCents",
         "overrideAmountCents",
         "totalCents",
         "status",
@@ -1004,8 +1006,9 @@ def test_full_two_participant_flow_and_exports(server):
     for row in payment_rows_zip[1:]:
         assert row[1] == "4500"
         assert row[2] == str(PERFORMANCE_PAY_CENTS)
-        assert row[5] == str(PAYMENT_TOTAL_CENTS)
-        assert row[6] == "paid"
+        assert row[4] == "0"
+        assert row[6] == str(PAYMENT_TOTAL_CENTS)
+        assert row[7] == "paid"
 
     for path in sorted(names):
         text = archive.read(path).decode("utf-8", errors="ignore")

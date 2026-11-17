@@ -381,6 +381,7 @@ def create_map_group(
     performance_floor_cents: int = 0,
     performance_cap_cents: int = 2000,
     showup_pay_cents: int = 1000,
+    scale_pay_cents: int = 0,
     publish: bool = True,
 ) -> dict:
     total = rows * cols
@@ -417,6 +418,7 @@ def create_map_group(
             "performanceFloorCents": performance_floor_cents,
             "performanceCapCents": performance_cap_cents,
             "showupPayCents": showup_pay_cents,
+            "scalePayCents": scale_pay_cents,
         },
         "maps": maps,
     }
@@ -438,17 +440,21 @@ def create_instruction(
     markdown: str,
     min_seconds: int = 0,
     *,
+    comprehension_questions: list | None = None,
     publish: bool = True,
 ) -> dict:
+    payload = {
+        "mapGroupVersionId": map_group_version_id,
+        "role": role,
+        "markdown": markdown,
+        "minReadingSeconds": min_seconds,
+    }
+    if comprehension_questions is not None:
+        payload["comprehensionQuestions"] = comprehension_questions
     created = admin.json(
         "POST",
         "/admin/api/instructions",
-        json={
-            "mapGroupVersionId": map_group_version_id,
-            "role": role,
-            "markdown": markdown,
-            "minReadingSeconds": min_seconds,
-        },
+        json=payload,
     )
     instruction = created["instruction"]
     if publish:
@@ -463,8 +469,10 @@ def create_questionnaire(
     *,
     publish: bool = True,
     name: str | None = None,
+    schema: dict | None = None,
 ) -> dict:
-    schema = {
+    if schema is None:
+        schema = {
         "title": "后测问卷",
         "pages": [
             {

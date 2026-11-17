@@ -10,6 +10,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import pytest
 from playwright.sync_api import sync_playwright
 
+from PIL import Image
+
 from app.timeutil import week_deadline_utc
 from conftest import (
     ID_CARD_SAMPLE,
@@ -24,7 +26,10 @@ from conftest import (
     create_room,
     create_troop_profile,
     fetch_all,
+    questionnaire_protected_answers,
     reset_database,
+    upload_media,
+    valid_identity_answers,
     wait_until,
 )
 from jatos_support import JatosClient, create_test_study, jatos_api_token, jatos_base_url
@@ -959,6 +964,212 @@ def test_real_jatos_auto_sync_technical_abort():
         assert me_b_after["isCompleted"] is False
         assert me_b_after["hasPayment"] is True
         assert me_b_after["canBook"] is False
+    finally:
+        if server is not None:
+            server.stop()
+        jatos.close()
+
+
+@pytest.mark.jatos
+@pytest.mark.integration
+def test_real_jatos_scale_questionnaire_and_images():
+    jatos = JatosClient()
+    study = create_test_study(jatos)
+    server = None
+    try:
+        reset_database()
+        server = ServerHandle(
+            env_overrides={
+                "JATOS_BASE_URL": jatos_base_url(),
+                "JATOS_STUDY_CODE": study["code"],
+            }
+        )
+        server.start()
+        admin = ApiClient(server.base_url).login_admin()
+        create_consent(admin)
+        buffer = io.BytesIO()
+        Image.new("RGB", (48, 32), (180, 180, 180)).save(buffer, format="PNG")
+        image = upload_media(
+            admin, buffer.getvalue(), filename="eyes.png", kind="questionnaire-image"
+        )
+        schema = {
+            "title": "后测问卷",
+            "glossary": [
+                {"term": "快乐", "english": "happy", "chineseNote": "高兴"},
+                {"term": "安慰", "english": "comforting", "chineseNote": "安抚"},
+            ],
+            "pages": [
+                {
+                    "id": "scale",
+                    "title": "量表",
+                    "description": "请完成下面的题目。",
+                    "audience": "formal",
+                    "questions": [
+                        {
+                            "id": "svo1",
+                            "type": "svo_slider",
+                            "label": "第 1 题：请选择你的分配方式",
+                            "required": True,
+                            "selfValues": [85, 76, 68, 59, 50, 41, 33, 24, 15],
+                            "otherValues": [15, 19, 24, 28, 33, 37, 41, 46, 50],
+                        },
+                        {
+                            "id": "rmet1",
+                            "type": "rmet_item",
+                            "label": "选择最符合图中人物心理状态的词",
+                            "required": True,
+                            "imageAssetId": image["id"],
+                            "options": [
+                                {"value": "快乐", "label": "快乐"},
+                                {"value": "安慰", "label": "安慰"},
+                                {"value": "愤怒", "label": "愤怒"},
+                                {"value": "无聊", "label": "无聊"},
+                            ],
+                            "answerKey": "快乐",
+                            "genderKey": "male",
+                        },
+                    ],
+                },
+                {
+                    "id": "pay",
+                    "questions": [
+                        {
+                            "id": "real_name",
+                            "type": "real_name",
+                            "label": "真实姓名",
+                            "required": True,
+                        },
+                        {
+                            "id": "alipay_phone",
+                            "type": "alipay_phone",
+                            "label": "支付宝手机号",
+                            "required": True,
+                        },
+                        {
+                            "id": "identity_document",
+                            "type": "identity_document",
+                            "label": "身份证明",
+                            "required": True,
+                        },
+                    ],
+                },
+            ],
+        }
+        questionnaire = create_questionnaire(admin, schema=schema)
+        profile = create_troop_profile(admin, PROFILE_ROWS)
+        map_group = create_map_group(
+            admin,
+            profile["id"],
+            rows=3,
+            cols=3,
+            formal_trials=FORMAL_TRIALS,
+            practice_turn_cap=TURN_CAP,
+            practice_turn_seconds=3,
+            formal_turn_cap=TURN_CAP,
+            formal_turn_seconds=3,
+            rest_seconds=1,
+            scale_pay_cents=1000,
+        )
+        instruction_a = create_instruction(admin, map_group["id"], 1, "# 玩家1", 0)
+        instruction_b = create_instruction(admin, map_group["id"], 2, "# 玩家2", 0)
+        room = create_room(
+            admin,
+            map_group["id"],
+            instruction_a["id"],
+            instruction_b["id"],
+            questionnaire["id"],
+            starts_in_seconds=10,
+            wait_window_seconds=600,
+            reconnect_window_seconds=10,
+        )
+        participant_a = ApiClient(server.base_url).login_participant(*LOGIN_A)
+        participant_b = ApiClient(server.base_url).login_participant(*LOGIN_B)
+        for participant in (participant_a, participant_b):
+            participant.consent()
+        participant_a.json("POST", f"/api/rooms/{room['id']}/book")
+        participant_b.json("POST", f"/api/rooms/{room['id']}/book")
+
+        url_a, _url_b = _advance_to_questionnaire(
+            server, admin, room, participant_a, participant_b
+        )
+        identity = valid_identity_answers("量表甲", phone=LOGIN_A[1])
+        token_a = parse_qs(urlparse(url_a).query)["rt"][0]
+        context_payload = ApiClient(server.base_url).json(
+            "GET", f"/api/jatos/questionnaire?token={token_a}"
+        )
+        page_question_ids = [
+            [question["id"] for question in page["questions"]]
+            for page in context_payload["questionnaire"]["schema"]["pages"]
+        ]
+        assert page_question_ids == [
+            ["svo1", "rmet1"],
+            ["real_name", "alipay_phone", "identity_document"],
+        ]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="chrome", headless=True)
+            context = browser.new_context()
+            page = context.new_page()
+            page.goto(
+                _component_url(url_a, server.base_url),
+                wait_until="domcontentloaded",
+                timeout=60000,
+            )
+            frame = _frame_with_title(page)
+            counter = frame.locator('[data-testid="questionnaire-page-counter"]')
+            counter.wait_for(timeout=30000)
+            assert "第 1 / 2 页" in counter.inner_text()
+
+            frame.locator(".q-svo-column").nth(4).click()
+            assert "你获得 50，对方获得 33" in frame.locator(".q-svo-choice").inner_text()
+
+            frame.locator(".q-rmet-pos-0").click()
+            frame.locator(".q-rmet-gender-option").first.click()
+            assert frame.locator('input[name="svo1-slider"]:checked').count() == 1
+            assert frame.locator('input[name="rmet1-state"]:checked').count() == 1
+            assert frame.locator('input[name="rmet1-gender"]:checked').count() == 1
+            image_source = frame.locator(".q-rmet-image").get_attribute("src")
+            assert image_source is not None
+            assert page.request.get(image_source).status == 200
+            frame.locator(".q-rmet-glossary summary").click()
+            assert "快乐" in frame.locator(".q-rmet-glossary").inner_text()
+
+            frame.locator('[data-testid="questionnaire-next"]').click()
+            frame.locator(
+                '[data-testid="questionnaire-page-counter"][data-page-index="1"]'
+            ).wait_for(timeout=5000)
+            assert "第 2 / 2 页" in counter.inner_text()
+            frame.locator("#q-question-2-input").fill(identity["real_name"])
+            frame.locator("#q-question-3-input").fill(identity["alipay_phone"])
+            frame.locator("#q-question-4-type").select_option("id_card")
+            frame.locator("#q-question-4-input").fill(identity["id_card"])
+            frame.locator('[data-testid="questionnaire-submit"]').click()
+            _wait_redirect(page)
+            context.close()
+            browser.close()
+
+        payment = fetch_all(
+            "SELECT scale_pay_cents, base_pay_cents, performance_pay_cents, total_cents "
+            "FROM payments WHERE room_id = %s",
+            (room["id"],),
+        )
+        assert len(payment) == 1
+        row = payment[0]
+        assert row["scale_pay_cents"] == 1000
+        assert row["total_cents"] == (
+            row["base_pay_cents"] + row["performance_pay_cents"] + 1000
+        )
+        answers = _assert_canonical_answers(
+            room["id"],
+            participant_a.json("GET", "/api/me")["me"]["id"],
+            "jatos",
+        )
+        assert answers["svo1"] == 4
+        assert answers["rmet1"] == {"state": "快乐", "gender": "male"}
+        _assert_no_pii(
+            json.dumps(answers, ensure_ascii=False),
+            ["真实姓名", identity["real_name"], identity["alipay_phone"]],
+            "问卷答案",
+        )
     finally:
         if server is not None:
             server.stop()

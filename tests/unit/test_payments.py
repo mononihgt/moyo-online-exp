@@ -20,6 +20,7 @@ def _payment(**overrides) -> dict:
         "performanceFloorCents": 0,
         "performanceCapCents": 2000,
         "showupPayCents": 1000,
+        "scalePayCents": 0,
     }
     data.update(overrides)
     return data
@@ -54,6 +55,7 @@ def test_default_payment_parameters():
     assert payment.performance_floor_cents == 3500
     assert payment.performance_cap_cents == 5500
     assert payment.showup_pay_cents == 1000
+    assert payment.scale_pay_cents == 0
 
 
 def test_performance_floors_to_whole_yuan():
