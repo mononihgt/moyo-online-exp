@@ -20,6 +20,7 @@ from ..constants import (
 )
 from ..models import (
     Booking,
+    ComprehensionAttempt,
     MapGroupVersion,
     Payment,
     Room,
@@ -174,6 +175,14 @@ async def _room_public_state(db, room: Room, participant, booking: Booking) -> d
         )
     )
     role_row = role_row_query.scalars().first()
+    attempt_count = 0
+    if role_row is not None:
+        attempt_query = await db.execute(
+            select(func.count(ComprehensionAttempt.id)).where(
+                ComprehensionAttempt.room_participant_id == role_row.id
+            )
+        )
+        attempt_count = attempt_query.scalar_one()
     now = utcnow()
     return {
         "roomId": room.id,
@@ -191,6 +200,8 @@ async def _room_public_state(db, room: Room, participant, booking: Booking) -> d
         "bookingStatus": booking.status,
         "role": role_row.role if role_row else None,
         "instructionCompleted": bool(role_row and role_row.instruction_completed_at is not None),
+        "comprehensionPassed": bool(role_row and role_row.comprehension_passed_at is not None),
+        "comprehensionAttempts": attempt_count,
         "questionnaireStatus": role_row.questionnaire_status if role_row else None,
         "completedAt": isoformat_utc(role_row.completed_at) if role_row else None,
     }
@@ -322,6 +333,13 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
             exit_reasons_by_room[exited_room_id] = (
                 "inactivity" if (payload or {}).get("reason") == "inactivity" else "manual"
             )
+    attempt_rows = await db.execute(
+        select(ComprehensionAttempt.room_participant_id, func.count(ComprehensionAttempt.id))
+        .join(RoomParticipant, RoomParticipant.id == ComprehensionAttempt.room_participant_id)
+        .where(RoomParticipant.participant_id == participant.id)
+        .group_by(ComprehensionAttempt.room_participant_id)
+    )
+    attempt_counts = dict(attempt_rows.all())
     lock = await one_time_experiment_lock(db, participant.id)
     items = []
     for booking, room in records:
@@ -359,6 +377,8 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
                 "bookingStatus": booking.status,
                 "role": role_row.role if role_row else None,
                 "instructionCompleted": bool(role_row and role_row.instruction_completed_at is not None),
+                "comprehensionPassed": bool(role_row and role_row.comprehension_passed_at is not None),
+                "comprehensionAttempts": attempt_counts.get(role_row.id, 0) if role_row else 0,
                 "questionnaireStatus": role_row.questionnaire_status if role_row else None,
                 "completedAt": isoformat_utc(role_row.completed_at) if role_row else None,
                 "selfAttended": booking.status == BOOKING_ATTENDED,

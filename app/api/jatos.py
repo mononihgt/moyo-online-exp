@@ -1,9 +1,14 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.responses import FileResponse
 
 from ..config import get_settings
+from ..models import MediaAsset, QuestionnaireVersion
 from ..schemas import QuestionnaireCompleteRequest, QuestionnaireDraftRequest
 from ..security import client_ip, rate_limiter
+from ..services.jatos import read_questionnaire_token
+from ..services.media import media_absolute_path
 from ..services.questionnaire_flow import complete_with_token, questionnaire_context, save_draft
+from ..services.questionnaires import questionnaire_media_ids
 from ..services.runtime import runtime_manager
 from .deps import DbSession
 
@@ -31,6 +36,27 @@ async def get_questionnaire(token: str, request: Request, db: DbSession):
 async def post_draft(payload: QuestionnaireDraftRequest, request: Request, db: DbSession):
     _limit(request)
     return await save_draft(db, payload.token, payload.answers)
+
+
+@router.get("/questionnaire/media/{asset_id}")
+async def get_questionnaire_media(asset_id: str, token: str, db: DbSession):
+    payload = read_questionnaire_token(token)
+    questionnaire = await db.get(QuestionnaireVersion, payload["questionnaireVersionId"])
+    if questionnaire is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "问卷版本不存在")
+    if asset_id not in questionnaire_media_ids(questionnaire.schema_json):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "问卷未引用该图片")
+    asset = await db.get(MediaAsset, asset_id)
+    if asset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "媒体文件不存在")
+    path = media_absolute_path(asset)
+    if not path.exists():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "媒体文件不存在")
+    return FileResponse(
+        path,
+        media_type=asset.content_type,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @router.post("/questionnaire/complete")

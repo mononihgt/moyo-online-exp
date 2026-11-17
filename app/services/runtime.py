@@ -59,6 +59,7 @@ from ..game.engine import (
 from ..game.trials import generate_trial_plan, seed_from_hex, seed_to_hex, turn_seed
 from ..models import (
     Booking,
+    ComprehensionAttempt,
     GameTrial,
     Payment,
     Room,
@@ -69,6 +70,12 @@ from ..models import (
     TurnSubmission,
 )
 from ..timeutil import isoformat_utc, utcnow
+from .comprehension import (
+    ComprehensionValidationError,
+    attempt_state,
+    grade_answers,
+    participant_ready,
+)
 from .events import add_event
 from .instructions import render_markdown
 from .locking import room_lock
@@ -391,6 +398,7 @@ class RuntimeManager:
             "start_matching",
             "exit_room",
             "instruction_complete",
+            "comprehension_submit",
             "enter_game",
             "submit_selection",
             "rest_ready",
@@ -437,6 +445,8 @@ class RuntimeManager:
                     await self._handle_exit(db, room, participant)
                 elif message_type == "instruction_complete":
                     await self._handle_instruction_complete(db, room, participant)
+                elif message_type == "comprehension_submit":
+                    await self._handle_comprehension_submit(db, room, participant, message)
                 elif message_type == "enter_game":
                     await self._handle_enter_game(db, room, participant)
                 elif message_type == "submit_selection":
@@ -559,7 +569,11 @@ class RuntimeManager:
             await self._send_json(
                 room.id,
                 row.participant_id,
-                {"type": "instruction_state", "roomId": room.id, "instruction": self._instruction_payload(room, state, row, rows)},
+                {
+                    "type": "instruction_state",
+                    "roomId": room.id,
+                    "instruction": await self._instruction_payload(db, room, state, row, rows),
+                },
             )
         await self._broadcast_partner_state(db, room)
 
@@ -604,7 +618,133 @@ class RuntimeManager:
                 {
                     "type": "instruction_state",
                     "roomId": room.id,
-                    "instruction": self._instruction_payload(room, state, role_row, rows),
+                    "instruction": await self._instruction_payload(db, room, state, role_row, rows),
+                },
+            )
+
+    def _comprehension_questions(self, room: Room, role: int) -> list[dict]:
+        snapshot = room.config_snapshot or {}
+        instruction = (snapshot.get("instructions") or {}).get(f"player{role}") or {}
+        return instruction.get("comprehensionQuestions") or []
+
+    def _participant_ready(self, room: Room, row: RoomParticipant) -> bool:
+        return participant_ready(
+            self._comprehension_questions(room, row.role),
+            row.instruction_completed_at,
+            row.comprehension_passed_at,
+        )
+
+    async def _comprehension_attempts(
+        self, db: AsyncSession, room_participant_id: str
+    ) -> list[ComprehensionAttempt]:
+        rows = await db.execute(
+            select(ComprehensionAttempt)
+            .where(ComprehensionAttempt.room_participant_id == room_participant_id)
+            .order_by(ComprehensionAttempt.attempt_number)
+        )
+        return list(rows.scalars().all())
+
+    async def _handle_comprehension_submit(
+        self, db: AsyncSession, room: Room, participant, message: dict
+    ) -> None:
+        if room.status != ROOM_INSTRUCTIONS:
+            await self._send_error(participant.id, room.id, "invalid_state", "当前不在指导语阶段")
+            return
+        rows = await self._room_participant_rows(db, room.id)
+        row = next((item for item in rows if item.participant_id == participant.id), None)
+        if row is None:
+            await self._send_error(participant.id, room.id, "not_in_room", "你不属于本次实验")
+            return
+        if row.instruction_completed_at is None:
+            await self._send_error(
+                participant.id, room.id, "reading_incomplete", "请先完成阅读指导语"
+            )
+            return
+        questions = self._comprehension_questions(room, row.role)
+        if not questions:
+            await self._send_error(
+                participant.id, room.id, "no_comprehension", "本次实验没有理解测验"
+            )
+            return
+        state = _state(room)
+        if row.comprehension_passed_at is not None:
+            _save_state(room, state)
+            await db.commit()
+            await self._send_snapshot(db, room, participant.id)
+            await self._send_json(
+                room.id,
+                participant.id,
+                {
+                    "type": "instruction_state",
+                    "roomId": room.id,
+                    "instruction": await self._instruction_payload(db, room, state, row, rows),
+                },
+            )
+            return
+        client_msg_id = message.get("clientMsgId")
+        if not isinstance(client_msg_id, str) or not client_msg_id.strip():
+            await self._send_error(
+                participant.id, room.id, "invalid_message", "提交标识缺失，请重试"
+            )
+            return
+        existing = await db.execute(
+            select(ComprehensionAttempt).where(
+                ComprehensionAttempt.room_participant_id == row.id,
+                ComprehensionAttempt.client_msg_id == client_msg_id,
+            )
+        )
+        if existing.scalars().first() is not None:
+            _save_state(room, state)
+            await db.commit()
+            await self._send_snapshot(db, room, participant.id)
+            return
+        try:
+            graded, passed = grade_answers(questions, message.get("answers"))
+        except ComprehensionValidationError as exc:
+            await self._send_error(
+                participant.id, room.id, "invalid_answers", str(exc)
+            )
+            return
+        attempts = await self._comprehension_attempts(db, row.id)
+        attempt = ComprehensionAttempt(
+            room_id=room.id,
+            room_participant_id=row.id,
+            attempt_number=len(attempts) + 1,
+            client_msg_id=client_msg_id.strip(),
+            answers_json=graded["answers"],
+            results_json=graded["results"],
+            passed=passed,
+            submitted_at=utcnow(),
+        )
+        db.add(attempt)
+        if passed:
+            row.comprehension_passed_at = attempt.submitted_at
+        add_event(
+            db,
+            room,
+            "comprehension_submitted",
+            participant.id,
+            {
+                "attempt": attempt.attempt_number,
+                "correctCount": sum(
+                    1 for result in graded["results"].values() if result["correct"]
+                ),
+                "total": len(questions),
+                "passed": passed,
+            },
+        )
+        _save_state(room, state)
+        await db.commit()
+        await self._send_snapshot(db, room, participant.id)
+        await self._broadcast_partner_state(db, room)
+        for role_row in rows:
+            await self._send_json(
+                room.id,
+                role_row.participant_id,
+                {
+                    "type": "instruction_state",
+                    "roomId": room.id,
+                    "instruction": await self._instruction_payload(db, room, state, role_row, rows),
                 },
             )
 
@@ -614,11 +754,21 @@ class RuntimeManager:
             return
         rows = await self._room_participant_rows(db, room.id)
         row = next((item for item in rows if item.participant_id == participant.id), None)
-        if row is None or row.instruction_completed_at is None:
-            await self._send_error(participant.id, room.id, "instruction_incomplete", "请先完成阅读指导语")
+        if row is None or not self._participant_ready(room, row):
+            await self._send_error(
+                participant.id,
+                room.id,
+                "instruction_incomplete",
+                "请先完成阅读指导语和理解测验",
+            )
             return
-        if any(item.instruction_completed_at is None for item in rows):
-            await self._send_error(participant.id, room.id, "partner_instruction", "另一名参与者尚未完成指导语")
+        if any(not self._participant_ready(room, item) for item in rows):
+            await self._send_error(
+                participant.id,
+                room.id,
+                "partner_instruction",
+                "另一名参与者尚未完成指导语",
+            )
             return
         state = _state(room)
         if participant.id not in state["enter_requests"]:
@@ -1569,13 +1719,12 @@ class RuntimeManager:
         if room.status == ROOM_INSTRUCTIONS:
             if rows is None:
                 rows = await self._room_participant_rows(db, room.id)
-            if not all(row.instruction_completed_at is not None for row in rows):
-                # 已完成阅读、正在等待搭档的参与者不属于无操作。
-                waiting_after_reading = {
-                    row.participant_id
-                    for row in rows
-                    if row.instruction_completed_at is not None
-                }
+            ready_ids = {
+                row.participant_id for row in rows if self._participant_ready(room, row)
+            }
+            if len(ready_ids) < len(rows):
+                # 已完成阅读和理解测验、正在等待搭档的参与者不属于无操作。
+                waiting_after_reading = ready_ids
         settings = get_settings()
         timeout = settings.inactivity_timeout_seconds
         warning_lead = settings.inactivity_warning_seconds
@@ -1623,13 +1772,18 @@ class RuntimeManager:
     def _record_timer(self, db: AsyncSession, room: Room, kind: str, due_at: datetime) -> None:
         db.add(RoomTimer(room_id=room.id, kind=kind, generation=1, due_at=due_at, status="scheduled"))
 
-    def _instruction_payload(
-        self, room: Room, state: dict, row: RoomParticipant, rows: list[RoomParticipant]
+    async def _instruction_payload(
+        self, db: AsyncSession, room: Room, state: dict, row: RoomParticipant, rows: list[RoomParticipant]
     ) -> dict:
         snapshot = room.config_snapshot["instructions"][f"player{row.role}"]
         elapsed = self._instruction_elapsed(state, row.participant_id, utcnow())
         partner_row = next((item for item in rows if item.participant_id != row.participant_id), None)
         all_completed = all(item.instruction_completed_at is not None for item in rows)
+        questions = self._comprehension_questions(room, row.role)
+        attempts = await self._comprehension_attempts(db, row.id)
+        comprehension = attempt_state(questions, attempts)
+        partner_ready = bool(partner_row and self._participant_ready(room, partner_row))
+        both_ready = all(self._participant_ready(room, item) for item in rows)
         return {
             "role": row.role,
             "contentMarkdown": snapshot["contentMarkdown"],
@@ -1637,9 +1791,16 @@ class RuntimeManager:
             "minReadingSeconds": snapshot["minReadingSeconds"],
             "connectedSeconds": int(elapsed),
             "completed": row.instruction_completed_at is not None,
+            "ready": self._participant_ready(room, row),
+            "comprehension": comprehension,
             "partnerCompleted": bool(partner_row and partner_row.instruction_completed_at is not None),
+            "partnerComprehensionRequired": bool(
+                partner_row and self._comprehension_questions(room, partner_row.role)
+            ),
+            "partnerReady": partner_ready,
             "bothCompleted": all_completed,
-            "canEnterGame": all_completed,
+            "bothReady": both_ready,
+            "canEnterGame": both_ready,
             "enterRequested": row.participant_id in state["enter_requests"],
             "bothEnterRequested": set(state["enter_requests"]) >= {item.participant_id for item in rows},
         }
@@ -1676,6 +1837,10 @@ class RuntimeManager:
             ),
             "startRequested": bool(partner_id and partner_id in state["start_requests"]),
             "instructionCompleted": bool(partner_row and partner_row.instruction_completed_at is not None),
+            "comprehensionRequired": bool(
+                partner_row and self._comprehension_questions(room, partner_row.role)
+            ),
+            "comprehensionPassed": bool(partner_row and partner_row.comprehension_passed_at is not None),
             "disconnectedUntil": state["disconnected"].get(partner_id) if partner_id else None,
             "submitted": bool(
                 partner_row and str(partner_row.role) in state["submissions"]
@@ -1697,6 +1862,7 @@ class RuntimeManager:
             "self": {
                 "startRequested": participant_id in state["start_requests"],
                 "instructionCompleted": bool(role_row and role_row.instruction_completed_at is not None),
+                "comprehensionPassed": bool(role_row and role_row.comprehension_passed_at is not None),
                 "questionnaireStatus": role_row.questionnaire_status if role_row else None,
                 "completedAt": isoformat_utc(role_row.completed_at) if role_row else None,
                 "canExit": can_exit,
@@ -1704,7 +1870,7 @@ class RuntimeManager:
             "partner": partner,
         }
         if room.status == ROOM_INSTRUCTIONS and role_row is not None:
-            payload["instruction"] = self._instruction_payload(room, state, role_row, rows)
+            payload["instruction"] = await self._instruction_payload(db, room, state, role_row, rows)
         if room.status in (ROOM_PLAYING, ROOM_QUESTIONNAIRE) and room.config_snapshot and role_row is not None:
             payload["game"] = self._game_payload(room, state, role_row)
         if room.status == ROOM_QUESTIONNAIRE and role_row is not None:

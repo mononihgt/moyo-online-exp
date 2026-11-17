@@ -29,7 +29,7 @@ export const SHOWUP_QUESTIONNAIRE_TITLE = "实验提前结束：待填写问卷"
 export const SHOWUP_QUESTIONNAIRE_PENDING_DETAIL =
   "本次实验因网络或系统故障提前结束，你已到场。填写并提交后测问卷后会生成到场费；本次实验结束后，你不能再预约新的实验。";
 export const SHOWUP_QUESTIONNAIRE_SUBMITTED_DETAIL =
-  "本次实验因网络或系统故障提前结束，后测问卷已提交。到场费按到场规则结算，本次实验不产生基础费与绩效费。";
+  "本次实验因网络或系统故障提前结束，后测问卷已提交。到场费按到场规则结算，本次实验不产生基础费、绩效费与量表费。";
 export const SHOWUP_FEE_PENDING = "到场费待问卷提交后生成。";
 export const BOOKABLE_HIDDEN_SHOWUP_NOTE =
   "你目前不能预约新的实验：本次实验因网络或系统故障提前结束。";
@@ -94,17 +94,17 @@ export const COMPLETE_PAGE_DESCRIPTION =
   "本次实验的记录与报酬结算信息。";
 export const NO_REWARD = "本次实验未完成，不产生报酬";
 export const COMPLETE_PENDING_DETAIL =
-  "你已完成本次正式实验，但后测问卷尚未提交。请提交后测问卷以完成本次实验并结算基础费与绩效费；每位参与者只能参加一次正式实验，提交后也不能预约新的场次。";
+  "你已完成本次正式实验，但后测问卷尚未提交。请提交后测问卷以完成本次实验并结算基础费、绩效费与量表费；每位参与者只能参加一次正式实验，提交后也不能预约新的场次。";
 export const COMPLETE_PENDING_ARCHIVED_DETAIL =
-  "本次实验已结束，你已完成正式实验，但后测问卷尚未提交。你仍可以继续填写并提交问卷，提交后按完成实验结算基础费与绩效费；提交后也不能预约新的场次。";
+  "本次实验已结束，你已完成正式实验，但后测问卷尚未提交。你仍可以继续填写并提交问卷，提交后按完成实验结算基础费、绩效费与量表费；提交后也不能预约新的场次。";
 export const COMPLETE_TRANSFER_NOTE =
   "报酬将在提交后测问卷后的第一个周日 24:00 前通过支付宝完成转账。如逾期未收到，请通过“联系实验工作人员”与实验组织者核对。";
 export const COMPLETE_ARCHIVED_SUBMITTED_NOTE =
   "实验记录已保存，不影响你的完成状态与报酬。";
 export const COMPLETE_TECH_SHOWUP_NOTE =
-  "本次实验未完成，不产生基础费与绩效费。到场费将在提交后测问卷后的第一个周日 24:00 前通过支付宝完成转账。";
+  "本次实验未完成，不产生基础费、绩效费与量表费。到场费将在提交后测问卷后的第一个周日 24:00 前通过支付宝完成转账。";
 export const COMPLETE_TECH_SHOWUP_PENDING_NOTE =
-  "本次实验未完成，不产生基础费与绩效费。填写并提交后测问卷后生成到场费。";
+  "本次实验未完成，不产生基础费、绩效费与量表费。填写并提交后测问卷后生成到场费。";
 export const COMPLETE_TECH_ZERO_NOTE =
   "因断线重连超时或系统故障，本次实验未完成，不产生报酬，也没有到场费。";
 export const COMPLETE_REBOOK_NOTE = "你可以重新预约其他时间段参与实验。";
@@ -114,7 +114,7 @@ export const HISTORY_QUESTIONNAIRE_LOCK_NOTE =
   "提交问卷前后，你都不能预约新的实验。";
 export const HISTORY_ARCHIVED_SUBMITTED_NOTE =
   "实验记录已保存，不影响你的完成状态与报酬。";
-export const HISTORY_TECH_NOTE = "本次实验未完成，不产生基础费与绩效费。";
+export const HISTORY_TECH_NOTE = "本次实验未完成，不产生基础费、绩效费与量表费。";
 export const HISTORY_LABEL_NO_REWARD = NO_REWARD;
 export const HISTORY_VIEW_REWARD = VIEW_REWARD_INFO;
 
@@ -240,7 +240,7 @@ export function archiveCopyFor(
         };
       }
       const base = state.hasShowupPay
-        ? "因网络或系统故障，本次实验未完成，不产生基础费与绩效费。到场费按到场规则结算，你可以在报酬信息中查看金额、支付状态和支付截止日期。"
+        ? "因网络或系统故障，本次实验未完成，不产生基础费、绩效费与量表费。到场费按到场规则结算，你可以在报酬信息中查看金额、支付状态和支付截止日期。"
         : "因网络或系统故障，本次实验未完成，不产生报酬，也没有到场费。";
       return {
         title: "实验提前结束",

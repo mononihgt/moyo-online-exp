@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..constants import (
     ARCHIVE_ADMIN_ABORTED,
@@ -26,6 +26,7 @@ from ..constants import (
 )
 from ..models import (
     Booking,
+    ComprehensionAttempt,
     GameTrial,
     Participant,
     Payment,
@@ -169,6 +170,12 @@ async def _room_detail(db, room: Room) -> dict:
         .where(RoomParticipant.room_id == room.id)
         .order_by(RoomParticipant.role)
     )
+    attempt_rows = await db.execute(
+        select(ComprehensionAttempt.room_participant_id, func.count(ComprehensionAttempt.id))
+        .where(ComprehensionAttempt.room_id == room.id)
+        .group_by(ComprehensionAttempt.room_participant_id)
+    )
+    attempt_counts = dict(attempt_rows.all())
     participants = []
     for row, participant in participant_rows.all():
         participants.append(
@@ -182,6 +189,8 @@ async def _room_detail(db, room: Room) -> dict:
                 "instructionStartedAt": isoformat_utc(row.instruction_started_at),
                 "instructionCompletedAt": isoformat_utc(row.instruction_completed_at),
                 "instructionConnectedSeconds": row.instruction_connected_seconds,
+                "comprehensionPassedAt": isoformat_utc(row.comprehension_passed_at),
+                "comprehensionAttempts": attempt_counts.get(row.id, 0),
                 "questionnaireStatus": row.questionnaire_status,
                 "completedAt": isoformat_utc(row.completed_at),
                 "online": participant.id in runtime_manager.connections.get(room.id, {}),
@@ -512,12 +521,20 @@ async def monitor_room(room_id: str, admin: AdminDep, db: DbSession):
         .where(RoomParticipant.room_id == room.id)
         .order_by(RoomParticipant.role)
     )
+    attempt_rows = await db.execute(
+        select(ComprehensionAttempt.room_participant_id, func.count(ComprehensionAttempt.id))
+        .where(ComprehensionAttempt.room_id == room.id)
+        .group_by(ComprehensionAttempt.room_participant_id)
+    )
+    attempt_counts = dict(attempt_rows.all())
     participants = [
         {
             "role": row.role,
             "name": participant.name,
             "online": participant.id in runtime_manager.connections.get(room.id, {}),
             "instructionCompleted": row.instruction_completed_at is not None,
+            "comprehensionPassed": row.comprehension_passed_at is not None,
+            "comprehensionAttempts": attempt_counts.get(row.id, 0),
             "questionnaireStatus": row.questionnaire_status,
             "disconnectedUntil": state.get("disconnected", {}).get(participant.id),
         }

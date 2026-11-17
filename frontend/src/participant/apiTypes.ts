@@ -83,6 +83,12 @@ export type ClientMessage =
   | { type: "start_matching"; roomId: string }
   | { type: "exit_room"; roomId: string }
   | { type: "instruction_complete"; roomId: string }
+  | {
+      type: "comprehension_submit";
+      roomId: string;
+      clientMsgId: string;
+      answers: Record<string, string>;
+    }
   | { type: "enter_game"; roomId: string }
   | {
       type: "submit_selection";

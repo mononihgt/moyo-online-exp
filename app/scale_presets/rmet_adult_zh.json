@@ -1,0 +1,1953 @@
+{
+  "key": "rmet_adult_zh",
+  "label": "眼区测验（成人版）",
+  "glossary": [
+    {
+      "term": "谴责",
+      "english": "accusing",
+      "englishNote": "blaming",
+      "chineseNote": "斥责;责备",
+      "example": "警察谴责偷钱包的人。"
+    },
+    {
+      "term": "深情",
+      "english": "affectionate",
+      "englishNote": "showing fondness towards someone",
+      "chineseNote": "深长悠厚的情感；怀有深厚感情。",
+      "example": "大多数母亲通过亲吻和拥抱，来表达她们对孩子深情的关爱。"
+    },
+    {
+      "term": "惊恐",
+      "english": "aghast",
+      "englishNote": "horrified, astonished, alarmed",
+      "chineseNote": "惊慌害怕。",
+      "example": "王欢惊恐的发现自己家里被打劫了。"
+    },
+    {
+      "term": "惊慌",
+      "english": "alarmed",
+      "englishNote": "fearful, worried, filled with anxiety",
+      "chineseNote": "惊恐慌乱。",
+      "example": "当发现自己被陌生人尾随了，小红显得惊慌万分。"
+    },
+    {
+      "term": "愉悦",
+      "english": "amused",
+      "englishNote": "finding something funny",
+      "chineseNote": "欢乐；喜悦。",
+      "example": "昨天，我听到一个非常愉悦的笑话。"
+    },
+    {
+      "term": "懊恼",
+      "english": "annoyed",
+      "englishNote": "irritated, displeased",
+      "chineseNote": "烦恼；懊悔。",
+      "example": "李强发现自己错过了最后一班回家的公交车，十分懊恼。"
+    },
+    {
+      "term": "期待",
+      "english": "anticipating",
+      "englishNote": "expecting",
+      "chineseNote": "期盼；等待。",
+      "example": "足球赛刚开始，球迷们都期待着一次快速的进球。"
+    },
+    {
+      "term": "焦虑",
+      "english": "anxious",
+      "englishNote": "worried, tense, uneasy",
+      "chineseNote": "(心情)焦愁忧虑。",
+      "example": "在期末考试前，这名学生显得很焦虑。"
+    },
+    {
+      "term": "抱歉",
+      "english": "apologetic",
+      "englishNote": "feeling sorry",
+      "chineseNote": "心有愧疚不安，对不住别人；请求原谅,对不起。",
+      "example": "服务员将汤洒在了顾客的身上，他感到非常抱歉。"
+    },
+    {
+      "term": "自大",
+      "english": "arrogant",
+      "englishNote": "conceited, self-important, having a big opinion of oneself",
+      "chineseNote": "自以为了不起；把自己的地位作用等看得很重要的，夸大自己的价值的。",
+      "example": "那个自大的人认为自己是这屋子里最懂政治的。"
+    },
+    {
+      "term": "羞愧",
+      "english": "ashamed",
+      "englishNote": "overcome with shame or guilt",
+      "chineseNote": "自卑，惭愧。",
+      "example": "男孩从钱包里偷钱被妈妈发现了，他十分羞愧。"
+    },
+    {
+      "term": "坚信",
+      "english": "assertive",
+      "englishNote": "confident, dominant, sure of oneself",
+      "chineseNote": "坚定信任。",
+      "example": "那个女人坚信这家商店该给自己退款。"
+    },
+    {
+      "term": "困惑",
+      "english": "baffled",
+      "englishNote": "confused, puzzled, dumbfounded",
+      "chineseNote": "感到疑难，不知所措。",
+      "example": "在这场谋杀案中，侦探们对这些相互矛盾的证据感到非常困惑。"
+    },
+    {
+      "term": "无措",
+      "english": "bewildered",
+      "englishNote": "utterly confused, puzzled, dazed",
+      "chineseNote": "无法对付；不知如何应付。",
+      "example": "第一次来到大城市，孩子感到很无措。"
+    },
+    {
+      "term": "谨慎",
+      "english": "cautious",
+      "englishNote": "careful, wary",
+      "chineseNote": "细心慎重；指认为自己的看法有所根据,但还有所保留。",
+      "example": "与陌生人交谈时，李红总是很谨慎。"
+    },
+    {
+      "term": "安慰",
+      "english": "comforting",
+      "englishNote": "consoling, compassionate",
+      "chineseNote": "安顿抚慰。",
+      "example": "护士在安慰受伤的士兵。"
+    },
+    {
+      "term": "关切",
+      "english": "concerned",
+      "englishNote": "worried, troubled",
+      "chineseNote": "关心。",
+      "example": "医生很关切病人病情的变化。"
+    },
+    {
+      "term": "自信",
+      "english": "confident",
+      "englishNote": "self-assured, believing in oneself",
+      "chineseNote": "相信自己;相信自己的。",
+      "example": "运动员张猛非常自信自己会在比赛中获胜。"
+    },
+    {
+      "term": "迷惑",
+      "english": "confused",
+      "englishNote": "puzzled, perplexed",
+      "chineseNote": "使人迷乱；心神迷乱,辨不清是非。",
+      "example": "虽然有张地图，但莉莉仍然对地图上的复杂标识有点迷惑，最后还是迷路了。"
+    },
+    {
+      "term": "沉思",
+      "english": "contemplative",
+      "englishNote": "reflective, thoughtful, considering",
+      "chineseNote": "深思。",
+      "example": "张教授在他60岁寿诞前夕，感慨万千，陷入了沉思。"
+    },
+    {
+      "term": "满足",
+      "english": "contented",
+      "englishNote": "satisfied",
+      "chineseNote": "对已得到的感到足够了；完全满意于一项欲望、渴念、需要或者要求的实现。",
+      "example": "酒足饭饱之后，李磊感到很满足。"
+    },
+    {
+      "term": "确信",
+      "english": "convinced",
+      "englishNote": "certain, absolutely positive",
+      "chineseNote": "确实地相信;坚定地相信；确切的消息。",
+      "example": "张强确信他已经作出了正确的决定。"
+    },
+    {
+      "term": "好奇",
+      "english": "curious",
+      "englishNote": "inquisitive, inquiring, prying",
+      "chineseNote": "流露或显示出好奇的(尤指对他人之事)；对还不了解的新鲜事物有兴趣的。",
+      "example": "王刚非常好奇那个奇形怪状的包裹里到底有什么。"
+    },
+    {
+      "term": "决定",
+      "english": "deciding",
+      "englishNote": "making your mind up",
+      "chineseNote": "做出主张；起决定作用；决定的事项。",
+      "example": "李刚正在决定选举中到底投谁的票。"
+    },
+    {
+      "term": "果断",
+      "english": "decisive",
+      "englishNote": "already made your mind up",
+      "chineseNote": "有决断，不犹豫。",
+      "example": "李丽果断的走进了投票站。"
+    },
+    {
+      "term": "挑衅",
+      "english": "defiant",
+      "englishNote": "insolent, bold, don’t care what anyone else thinks",
+      "chineseNote": "寻衅生事，蓄意引起争斗。",
+      "example": "即使被送进监狱，抗议者们仍然摆出挑衅的姿态。"
+    },
+    {
+      "term": "郁闷",
+      "english": "depressed",
+      "englishNote": "miserable",
+      "example": "张强感到郁闷，因为在生日那天他连一张生日卡都没有收到。"
+    },
+    {
+      "term": "渴望",
+      "english": "desire",
+      "englishNote": "passion, lust, longing for",
+      "chineseNote": "迫切地希望；殷切盼望。",
+      "example": "李梅对巧克力的美味有一种极度的渴望。"
+    },
+    {
+      "term": "绝望",
+      "english": "despondent",
+      "englishNote": "gloomy, despairing, without hope",
+      "chineseNote": "断绝希望；毫无希望。",
+      "example": "在得知自己没有得到那份他想要的工作后，赵志感到很绝望。"
+    },
+    {
+      "term": "失望",
+      "english": "disappointed",
+      "englishNote": "displeased, disgruntled",
+      "chineseNote": "丧失信心；希望没能实现；希望未实现而不愉快。",
+      "example": "因为自己支持的球队没有赢得比赛，中国队的球迷们很失望。"
+    },
+    {
+      "term": "沮丧",
+      "english": "dispirited",
+      "englishNote": "glum, miserable, low",
+      "example": "李翔因为没有通过这次考试而沮丧。"
+    },
+    {
+      "term": "警惕",
+      "english": "distrustful",
+      "englishNote": "suspicious, doubtful, wary",
+      "chineseNote": "对可能发生的危险等保持警觉。",
+      "example": "独居的老奶奶对门外的陌生人很警惕。"
+    },
+    {
+      "term": "主导",
+      "english": "dominant",
+      "englishNote": "commanding, bossy",
+      "chineseNote": "统领全局;推动全局发展；引导全局并推动全局发展的事物。",
+      "example": "当连长在巡查新兵营的时候，他给人一种主导一切的感觉。"
+    },
+    {
+      "term": "怀疑",
+      "english": "doubtful",
+      "englishNote": "dubious, suspicious, not really believing",
+      "chineseNote": "心中存疑。",
+      "example": "张芳怀疑自己的儿子在说谎。"
+    },
+    {
+      "term": "猜疑",
+      "english": "dubious",
+      "englishNote": "doubtful, suspicious",
+      "chineseNote": "没有根据地怀疑别人；怀疑别人做事针对自己。",
+      "example": "酒吧那台电视机非常便宜，郑旭总是在猜疑这异常便宜的价格背后有什么猫腻。"
+    },
+    {
+      "term": "迫切",
+      "english": "eager",
+      "englishNote": "keen",
+      "chineseNote": "紧急且非常重要；至关重要；急迫；紧急,要求立即行动。",
+      "example": "在圣诞节早上，孩子们迫切的打开他们的礼物。"
+    },
+    {
+      "term": "虔诚",
+      "english": "earnest",
+      "englishNote": "having a serious intention",
+      "chineseNote": "恭敬而有诚意。",
+      "example": "张辉是一个虔诚的佛教信徒。"
+    },
+    {
+      "term": "尴尬",
+      "english": "embarrassed",
+      "englishNote": "ashamed",
+      "chineseNote": "处于两难境地无法摆脱；行为、态度不正常的。",
+      "example": "李静感到非常尴尬，因为她在晨会上忘记了同事的名字。"
+    },
+    {
+      "term": "鼓励",
+      "english": "encouraging",
+      "englishNote": "hopeful, heartening, supporting",
+      "chineseNote": "鼓动激励,勉人向上。",
+      "example": "所有的家长都鼓励孩子在学校里多运动。"
+    },
+    {
+      "term": "愉快",
+      "english": "entertained",
+      "englishNote": "absorbed and amused or pleased by something",
+      "example": "观看魔术表演使我感到很愉快。"
+    },
+    {
+      "term": "狂热",
+      "english": "enthusiastic",
+      "englishNote": "very eager, keen",
+      "chineseNote": "有极度热情的。",
+      "example": "对于任何新的健身计划，她总是显得很狂热。"
+    },
+    {
+      "term": "幻想",
+      "english": "fantasizing",
+      "englishNote": "daydreaming",
+      "chineseNote": "虚而不实的思想；没有道理的想象;无根据的看法或信念；以理想或愿望为依据，对还没有实现的事物有所想象。",
+      "example": "张娜幻想自己成为了一个著名的电影明星。"
+    },
+    {
+      "term": "着迷",
+      "english": "fascinated",
+      "englishNote": "captivated, really interested",
+      "chineseNote": "入迷。",
+      "example": "在海边，孩子们对那些石堆里的小生命非常着迷。"
+    },
+    {
+      "term": "害怕",
+      "english": "fearful",
+      "englishNote": "terrified, worried",
+      "example": "走在黑暗的街道上，那个女人很害怕。"
+    },
+    {
+      "term": "轻浮",
+      "english": "flirtatious",
+      "englishNote": "brazen, saucy, teasing, playful",
+      "chineseNote": "轻率浮躁；言语举止随便,不稳重；不庄重；轻佻的；指茶味不同凡响。",
+      "example": "李妮在聚会上频繁的向陌生人抛媚眼，大家都觉得她很轻浮。"
+    },
+    {
+      "term": "慌张",
+      "english": "flustered",
+      "englishNote": "confused, nervous and upset",
+      "chineseNote": "恐惧、不沉着而急切忙乱。",
+      "example": "在开会时，徐丽不仅迟到了，还忘记了一个重要文件，她感到很慌张。"
+    },
+    {
+      "term": "友好",
+      "english": "friendly",
+      "englishNote": "sociable, amiable",
+      "chineseNote": "好友；亲近友善。",
+      "example": "女孩友好的给那些旅行者指了去往镇中心的路。"
+    },
+    {
+      "term": "感激",
+      "english": "grateful",
+      "englishNote": "thankful",
+      "chineseNote": "因为别人的好意或帮助而对他有好感；对于施恩者怀有热烈友好的感情，促使人去报答恩情；感动奋发。",
+      "example": "王云非常感激那个帮助她的陌生人。"
+    },
+    {
+      "term": "愧疚",
+      "english": "guilty",
+      "englishNote": "feeling sorry for doing something wrong",
+      "chineseNote": "惭愧内疚。",
+      "example": "张华对自己的婚外情感到很愧疚。"
+    },
+    {
+      "term": "厌恶",
+      "english": "hateful",
+      "englishNote": "showing intense dislike",
+      "example": "这对姐妹彼此厌恶对方，并因此常常打架。"
+    },
+    {
+      "term": "希望",
+      "english": "hopeful",
+      "englishNote": "optimistic",
+      "chineseNote": "心里想着实现某种事情。",
+      "example": "陈宫希望即将到来的信件能够带来好消息。"
+    },
+    {
+      "term": "惊骇",
+      "english": "horrified",
+      "englishNote": "terrified, appalled",
+      "chineseNote": "恐慌、恐惧。",
+      "example": "他惊骇地发现新婚妻子原来是重婚。"
+    },
+    {
+      "term": "敌意",
+      "english": "hostile",
+      "englishNote": "unfriendly",
+      "chineseNote": "敌视的心理。",
+      "example": "两位街坊邻居都认为对方的音响的声音开得太大了，彼此互相充满了敌意。"
+    },
+    {
+      "term": "急躁",
+      "english": "impatient",
+      "englishNote": "restless, wanting something to happen soon",
+      "chineseNote": "碰到不称心的事情易于激动；想赶快达到目的，不经仔细考虑或准备就行动。",
+      "example": "张雪等待她男友将近20分钟，她慢慢地变得急躁起来。"
+    },
+    {
+      "term": "恳求",
+      "english": "imploring",
+      "englishNote": "begging, pleading",
+      "chineseNote": "恳切地请求。",
+      "example": "李莉恳求的看着他老爸，请求她老爸允许她出去和同学玩一会儿。"
+    },
+    {
+      "term": "疑虑",
+      "english": "incredulous",
+      "englishNote": "not believing",
+      "chineseNote": "怀疑顾虑。",
+      "example": "张龙得知自己中了彩票大奖后，仍然心存疑虑，怀疑这是假的。"
+    },
+    {
+      "term": "犹豫",
+      "english": "indecisive",
+      "englishNote": "unsure, hesitant, unable to make your mind up【zdic.net 漢 典 網】",
+      "chineseNote": "犹移；迟疑不决。",
+      "example": "方瑜正在犹豫午饭该吃什么。"
+    },
+    {
+      "term": "中立",
+      "english": "indifferent",
+      "englishNote": "disinterested, unresponsive, don't care",
+      "chineseNote": "处于对立的双方之间,不倾向或偏袒一方；独立。",
+      "example": "朋友们建议去看电影或者去酒吧，张伟表示无所谓，保持中立。"
+    },
+    {
+      "term": "坚持",
+      "english": "insisting",
+      "englishNote": "demanding, persisting, maintaining",
+      "chineseNote": "坚决保持住或进行下去。",
+      "example": "工作结束后，李博坚持要请大家吃饭。"
+    },
+    {
+      "term": "侮辱",
+      "english": "insulting",
+      "englishNote": "rude, offensive",
+      "chineseNote": "欺侮羞辱；使蒙受耻辱。",
+      "example": "裁判员判罚点球，球迷们无法接受，通过各种粗暴的方式来侮辱裁判。"
+    },
+    {
+      "term": "有趣",
+      "english": "interested",
+      "englishNote": "inquiring, curious",
+      "chineseNote": "有兴味,有趣味。",
+      "example": "看完《侏罗纪公园》这部电影后，郭宏觉得恐龙很有趣。"
+    },
+    {
+      "term": "猎奇",
+      "english": "intrigued",
+      "englishNote": "very curious, very interested",
+      "chineseNote": "急切地或贪得无厌地搜求新奇和异样的东西。",
+      "example": "一个神秘的电话激起了郑洁的猎奇心理。"
+    },
+    {
+      "term": "恼怒",
+      "english": "irritated",
+      "englishNote": "exasperated, annoyed",
+      "chineseNote": "生气；愤怒。",
+      "example": "李丽收到很多垃圾邮件，恼怒不已。"
+    },
+    {
+      "term": "妒忌",
+      "english": "jealous",
+      "englishNote": "envious",
+      "chineseNote": "对别人的长处感到不痛快或忿恨，同时又希望自己具有同样长处。",
+      "example": "张正总是妒忌班里那些比他高，比他帅的同学。"
+    },
+    {
+      "term": "玩笑",
+      "english": "joking",
+      "englishNote": "being funny, playful",
+      "chineseNote": "玩耍嬉笑的言语、行动；玩耍嬉笑。",
+      "example": "王强喜欢和他的朋友们开玩笑。"
+    },
+    {
+      "term": "紧张",
+      "english": "nervous",
+      "englishNote": "apprehensive, tense, worried",
+      "chineseNote": "精神处于高度准备状态；激烈;紧迫；供应不充分，难于应付。",
+      "example": "面试开始前，李薇紧张的坐立不安。"
+    },
+    {
+      "term": "冒犯",
+      "english": "offended",
+      "englishNote": "insulted, wounded, having hurt feelings",
+      "chineseNote": "在言词或举动上没有礼貌，冲撞了对方。",
+      "example": "每当别人拿她的体重来开玩笑，韩梅就觉得自己被冒犯了。"
+    },
+    {
+      "term": "恐慌",
+      "english": "panicked",
+      "englishNote": "distraught, feeling of terror or anxiety",
+      "chineseNote": "恐惧惊慌。",
+      "example": "发觉熊熊大火已经包围房子的时候，整家人都恐慌起来。"
+    },
+    {
+      "term": "忧思",
+      "english": "pensive",
+      "englishNote": "thinking about something slightly worrying",
+      "chineseNote": "忧虑；忧虑的心绪。",
+      "example": "第一次去见她男友父母，途中，孙玲忧思不已。"
+    },
+    {
+      "term": "糊涂",
+      "english": "perplexed",
+      "englishNote": "bewildered, puzzled, confused",
+      "chineseNote": "人头脑不清楚或不明事理。也指事物混乱不清。",
+      "example": "家里的狗舍里突然多了一只猫，陈林感到很糊涂。"
+    },
+    {
+      "term": "快乐",
+      "english": "playful",
+      "englishNote": "full of high spirits and fun",
+      "example": "曹晶在生日聚会上感到非常快乐。"
+    },
+    {
+      "term": "忧虑",
+      "english": "preoccupied",
+      "englishNote": "absorbed, engrossed in one's own thoughts",
+      "chineseNote": "忧愁思虑。",
+      "example": "在工作中，戴林满脑子都在忧虑她母亲目前的病情。"
+    },
+    {
+      "term": "茫然",
+      "english": "puzzled",
+      "englishNote": "perplexed, bewildered, confused",
+      "chineseNote": "模糊不清的样子；失意的样子。",
+      "example": "做填字游戏已经做了一个小时了，对于其中一条线索，张雪仍然感到很茫然，无法做答。"
+    },
+    {
+      "term": "安心",
+      "english": "reassuring",
+      "englishNote": "supporting, encouraging, giving someone confidence",
+      "chineseNote": "放心；心情安定。",
+      "example": "张亮信誓旦旦的告诉妻子这件新衣服非常合身，让她安心的买下来。"
+    },
+    {
+      "term": "反思",
+      "english": "reflective",
+      "englishNote": "contemplative, thoughtful",
+      "chineseNote": "回头、反过来思考的意思。",
+      "example": "李磊深深地反思，想着刚才做的事对他妻子究竟意味着什么。"
+    },
+    {
+      "term": "后悔",
+      "english": "regretful",
+      "englishNote": "sorry",
+      "chineseNote": "为了过去的作为或为了没有做到的事而感到懊悔。",
+      "example": "李明总是后悔年轻的时候没有出去旅游过。"
+    },
+    {
+      "term": "放松",
+      "english": "relaxed",
+      "englishNote": "taking it easy, calm, carefree",
+      "chineseNote": "控制或注意力由紧变松而松驰，松懈或轻松。",
+      "example": "放假时，张亮心情愉快，身心都处于放松的状态。"
+    },
+    {
+      "term": "轻松",
+      "english": "relieved",
+      "englishNote": "freed from worry or anxiety",
+      "chineseNote": "不感到有负担、不紧张。",
+      "example": "在机场，王刚发现他并没有忘记带自己的身份证件，如释重负，整个人变得轻松起来。"
+    },
+    {
+      "term": "忿恨",
+      "english": "resentful",
+      "englishNote": "bitter, hostile",
+      "chineseNote": "忿怒怨恨。",
+      "example": "王东非常忿恨他的下属居然升职比他快。"
+    },
+    {
+      "term": "刻薄",
+      "english": "sarcastic",
+      "englishNote": "cynical, mocking, scornful",
+      "example": "每当同组的成员出了一点儿小错误，李明就会刻薄的挖苦他。"
+    },
+    {
+      "term": "满意",
+      "english": "satisfied",
+      "englishNote": "content, fulfilled",
+      "chineseNote": "意愿得到满足；符合心愿。",
+      "example": "得到了他一直想要的公寓，王渊感到非常满意。"
+    },
+    {
+      "term": "疑心",
+      "english": "sceptical",
+      "englishNote": "doubtful, suspicious, mistrusting",
+      "chineseNote": "猜疑之心；推测；猜测。",
+      "example": "算命先生说可以解读他的命运，张强疑心这个说法。"
+    },
+    {
+      "term": "严肃",
+      "english": "serious",
+      "englishNote": "solemn, grave",
+      "chineseNote": "令人敬畏；认真；使严格。",
+      "example": "银行经理严肃的拒绝李翔再一次透支。"
+    },
+    {
+      "term": "严厉",
+      "english": "stern",
+      "englishNote": "severe, strict, firm",
+      "chineseNote": "严肃而厉害；不宽容。",
+      "example": "老师严厉的批评小明。"
+    },
+    {
+      "term": "多疑",
+      "english": "suspicious",
+      "englishNote": "disbelieving, suspecting, doubting",
+      "chineseNote": "疑心太重，好怀疑。",
+      "example": "周勤在工作期间丢了两次钱包后，就变得多疑起来，怀疑这是他同事所为。"
+    },
+    {
+      "term": "同情",
+      "english": "sympathetic",
+      "englishNote": "kind, compassionate",
+      "chineseNote": "在感情上对别人的遭遇产生共鸣；同一性质；实质相同；同心，一心；同谋；亦指同谋者，同伙。",
+      "example": "当护士告诉病人坏消息的时候，脸上呈现出同情的表情。"
+    },
+    {
+      "term": "踌躇",
+      "english": "tentative",
+      "englishNote": "hesitant, uncertain, cautious",
+      "chineseNote": "犹豫不决；思量，考虑；停留;徘徊不前；得意的样子；痛心；心情不愉快。",
+      "example": "进入一间满是陌生人的房间里，李明有一点踌躇。"
+    },
+    {
+      "term": "恐惧",
+      "english": "terrified",
+      "englishNote": "alarmed, fearful",
+      "chineseNote": "畏惧，害怕。",
+      "example": "李海认为自己看到了鬼怪，他非常恐惧。"
+    },
+    {
+      "term": "深思",
+      "english": "thoughtful",
+      "englishNote": "thinking about something",
+      "chineseNote": "认真思考，深入考虑。",
+      "example": "黄路反复深思自己是不是应该和现在的女友分手。"
+    },
+    {
+      "term": "危险",
+      "english": "threatening",
+      "englishNote": "menacing, intimidating",
+      "chineseNote": "有可能失败、死亡或遭受损害的境况。",
+      "example": "一个醉汉正在路边做着一些危险动作。"
+    },
+    {
+      "term": "不安",
+      "english": "uneasy",
+      "englishNote": "unsettled, apprehensive, troubled",
+      "chineseNote": "不安宁的；感到烦恼、不宁或不祥之兆的；客套话。表达歉意和感激。",
+      "example": "之前只有一面之缘的神秘男人送了张霞一份礼物，她感到有点不安。"
+    },
+    {
+      "term": "难过",
+      "english": "upset",
+      "englishNote": "agitated, worried, uneasy",
+      "chineseNote": "指生活困难，日子不容易过；指身体不舒服；心情不痛快；伤心。",
+      "example": "妈妈去世了，张红非常难过。"
+    },
+    {
+      "term": "担心",
+      "english": "worried",
+      "englishNote": "anxious, fretful, troubled",
+      "chineseNote": "心中有顾虑；不放心。",
+      "example": "她在停车场找不到自己的车了，开始担心自己的车是不是被偷了。"
+    },
+    {
+      "term": "愤怒",
+      "english": "angry",
+      "englishNote": "feeling or showing anger",
+      "chineseNote": "因不满而激动、发怒。",
+      "example": "他听到这个消息后非常愤怒。"
+    },
+    {
+      "term": "无聊",
+      "english": "bored",
+      "englishNote": "feeling weary and impatient because one is unoccupied",
+      "chineseNote": "由于无事可做而感到没有意思。",
+      "example": "等车的时间太长，他觉得很无聊。"
+    },
+    {
+      "term": "歉意",
+      "english": "apologetic",
+      "englishNote": "feeling or showing regret",
+      "chineseNote": "抱歉的心意。",
+      "example": "他带着歉意说明了自己迟到的原因。"
+    },
+    {
+      "term": "害羞",
+      "english": "shy",
+      "englishNote": "nervous or timid in the company of others",
+      "chineseNote": "因胆怯、怕生而不自然。",
+      "example": "第一次上台讲话时，她有些害羞。"
+    },
+    {
+      "term": "兴奋",
+      "english": "excited",
+      "englishNote": "very enthusiastic and eager",
+      "chineseNote": "因高兴或期待而情绪高涨。",
+      "example": "听到旅行的消息，孩子们都很兴奋。"
+    },
+    {
+      "term": "威胁",
+      "english": "threatening",
+      "englishNote": "expressing a threat of harm",
+      "chineseNote": "用威力逼迫或恫吓。",
+      "example": "他的语气里带着威胁。"
+    }
+  ],
+  "pages": [
+    {
+      "id": "rmet_practice_page",
+      "title": "练习",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_practice_q",
+          "type": "rmet_item",
+          "label": "练习题：选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "00.jpg",
+          "options": [
+            {
+              "value": "妒忌",
+              "label": "妒忌"
+            },
+            {
+              "value": "恐慌",
+              "label": "恐慌"
+            },
+            {
+              "value": "自大",
+              "label": "自大"
+            },
+            {
+              "value": "厌恶",
+              "label": "厌恶"
+            }
+          ],
+          "answerKey": "恐慌",
+          "genderKey": "male"
+        }
+      ],
+      "description": "观察每一双眼睛，选择最适合描述图片中人物的所想和所感的词。\n\n你可能觉得不止一个词合适，但是请选择一个你认为最佳的词。在做选择之前，请确定你已经认真地阅读了四个词。\n\n虽然没有时间限制，但是请尽快、尽可能准确地完成任务。\n\n如果你不明白某一个词的意思，可以展开“查看词义”。每道题还需要判断图中人物的性别。"
+    },
+    {
+      "id": "rmet_page_1",
+      "title": "第 1 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_1",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "01.jpg",
+          "options": [
+            {
+              "value": "快乐",
+              "label": "快乐"
+            },
+            {
+              "value": "安慰",
+              "label": "安慰"
+            },
+            {
+              "value": "愤怒",
+              "label": "愤怒"
+            },
+            {
+              "value": "无聊",
+              "label": "无聊"
+            }
+          ],
+          "answerKey": "快乐",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_2",
+      "title": "第 2 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_2",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "02.jpg",
+          "options": [
+            {
+              "value": "恐惧",
+              "label": "恐惧"
+            },
+            {
+              "value": "难过",
+              "label": "难过"
+            },
+            {
+              "value": "自大",
+              "label": "自大"
+            },
+            {
+              "value": "懊恼",
+              "label": "懊恼"
+            }
+          ],
+          "answerKey": "难过",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_3",
+      "title": "第 3 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_3",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "03.jpg",
+          "options": [
+            {
+              "value": "玩笑",
+              "label": "玩笑"
+            },
+            {
+              "value": "轻浮",
+              "label": "轻浮"
+            },
+            {
+              "value": "渴望",
+              "label": "渴望"
+            },
+            {
+              "value": "确信",
+              "label": "确信"
+            }
+          ],
+          "answerKey": "渴望",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_4",
+      "title": "第 4 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_4",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "04.jpg",
+          "options": [
+            {
+              "value": "玩笑",
+              "label": "玩笑"
+            },
+            {
+              "value": "坚持",
+              "label": "坚持"
+            },
+            {
+              "value": "愉悦",
+              "label": "愉悦"
+            },
+            {
+              "value": "放松",
+              "label": "放松"
+            }
+          ],
+          "answerKey": "坚持",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_5",
+      "title": "第 5 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_5",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "05.jpg",
+          "options": [
+            {
+              "value": "愤怒",
+              "label": "愤怒"
+            },
+            {
+              "value": "刻薄",
+              "label": "刻薄"
+            },
+            {
+              "value": "担心",
+              "label": "担心"
+            },
+            {
+              "value": "友好",
+              "label": "友好"
+            }
+          ],
+          "answerKey": "担心",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_6",
+      "title": "第 6 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_6",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "06.jpg",
+          "options": [
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            },
+            {
+              "value": "幻想",
+              "label": "幻想"
+            },
+            {
+              "value": "急躁",
+              "label": "急躁"
+            },
+            {
+              "value": "惊慌",
+              "label": "惊慌"
+            }
+          ],
+          "answerKey": "幻想",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_7",
+      "title": "第 7 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_7",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "07.jpg",
+          "options": [
+            {
+              "value": "歉意",
+              "label": "歉意"
+            },
+            {
+              "value": "友好",
+              "label": "友好"
+            },
+            {
+              "value": "不安",
+              "label": "不安"
+            },
+            {
+              "value": "沮丧",
+              "label": "沮丧"
+            }
+          ],
+          "answerKey": "不安",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_8",
+      "title": "第 8 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_8",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "08.jpg",
+          "options": [
+            {
+              "value": "绝望",
+              "label": "绝望"
+            },
+            {
+              "value": "轻松",
+              "label": "轻松"
+            },
+            {
+              "value": "害羞",
+              "label": "害羞"
+            },
+            {
+              "value": "兴奋",
+              "label": "兴奋"
+            }
+          ],
+          "answerKey": "绝望",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_9",
+      "title": "第 9 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_9",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "09.jpg",
+          "options": [
+            {
+              "value": "懊恼",
+              "label": "懊恼"
+            },
+            {
+              "value": "敌意",
+              "label": "敌意"
+            },
+            {
+              "value": "惊骇",
+              "label": "惊骇"
+            },
+            {
+              "value": "忧虑",
+              "label": "忧虑"
+            }
+          ],
+          "answerKey": "忧虑",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_10",
+      "title": "第 10 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_10",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "10.jpg",
+          "options": [
+            {
+              "value": "谨慎",
+              "label": "谨慎"
+            },
+            {
+              "value": "坚持",
+              "label": "坚持"
+            },
+            {
+              "value": "无聊",
+              "label": "无聊"
+            },
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            }
+          ],
+          "answerKey": "谨慎",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_11",
+      "title": "第 11 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_11",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "11.jpg",
+          "options": [
+            {
+              "value": "恐惧",
+              "label": "恐惧"
+            },
+            {
+              "value": "愉悦",
+              "label": "愉悦"
+            },
+            {
+              "value": "后悔",
+              "label": "后悔"
+            },
+            {
+              "value": "轻浮",
+              "label": "轻浮"
+            }
+          ],
+          "answerKey": "后悔",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_12",
+      "title": "第 12 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_12",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "12.jpg",
+          "options": [
+            {
+              "value": "中立",
+              "label": "中立"
+            },
+            {
+              "value": "尴尬",
+              "label": "尴尬"
+            },
+            {
+              "value": "疑心",
+              "label": "疑心"
+            },
+            {
+              "value": "沮丧",
+              "label": "沮丧"
+            }
+          ],
+          "answerKey": "疑心",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_13",
+      "title": "第 13 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_13",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "13.jpg",
+          "options": [
+            {
+              "value": "果断",
+              "label": "果断"
+            },
+            {
+              "value": "期待",
+              "label": "期待"
+            },
+            {
+              "value": "威胁",
+              "label": "威胁"
+            },
+            {
+              "value": "害羞",
+              "label": "害羞"
+            }
+          ],
+          "answerKey": "期待",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_14",
+      "title": "第 14 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_14",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "14.jpg",
+          "options": [
+            {
+              "value": "恼怒",
+              "label": "恼怒"
+            },
+            {
+              "value": "失望",
+              "label": "失望"
+            },
+            {
+              "value": "郁闷",
+              "label": "郁闷"
+            },
+            {
+              "value": "谴责",
+              "label": "谴责"
+            }
+          ],
+          "answerKey": "谴责",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_15",
+      "title": "第 15 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_15",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "15.jpg",
+          "options": [
+            {
+              "value": "沉思",
+              "label": "沉思"
+            },
+            {
+              "value": "慌张",
+              "label": "慌张"
+            },
+            {
+              "value": "鼓励",
+              "label": "鼓励"
+            },
+            {
+              "value": "愉悦",
+              "label": "愉悦"
+            }
+          ],
+          "answerKey": "沉思",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_16",
+      "title": "第 16 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_16",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "16.jpg",
+          "options": [
+            {
+              "value": "恼怒",
+              "label": "恼怒"
+            },
+            {
+              "value": "深思",
+              "label": "深思"
+            },
+            {
+              "value": "鼓励",
+              "label": "鼓励"
+            },
+            {
+              "value": "同情",
+              "label": "同情"
+            }
+          ],
+          "answerKey": "深思",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_17",
+      "title": "第 17 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_17",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "17.jpg",
+          "options": [
+            {
+              "value": "怀疑",
+              "label": "怀疑"
+            },
+            {
+              "value": "深情",
+              "label": "深情"
+            },
+            {
+              "value": "快乐",
+              "label": "快乐"
+            },
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            }
+          ],
+          "answerKey": "怀疑",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_18",
+      "title": "第 18 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_18",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "18.jpg",
+          "options": [
+            {
+              "value": "果断",
+              "label": "果断"
+            },
+            {
+              "value": "愉悦",
+              "label": "愉悦"
+            },
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            },
+            {
+              "value": "无聊",
+              "label": "无聊"
+            }
+          ],
+          "answerKey": "果断",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_19",
+      "title": "第 19 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_19",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "19.jpg",
+          "options": [
+            {
+              "value": "自大",
+              "label": "自大"
+            },
+            {
+              "value": "感激",
+              "label": "感激"
+            },
+            {
+              "value": "刻薄",
+              "label": "刻薄"
+            },
+            {
+              "value": "踌躇",
+              "label": "踌躇"
+            }
+          ],
+          "answerKey": "踌躇",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_20",
+      "title": "第 20 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_20",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "20.jpg",
+          "options": [
+            {
+              "value": "主导",
+              "label": "主导"
+            },
+            {
+              "value": "友好",
+              "label": "友好"
+            },
+            {
+              "value": "愧疚",
+              "label": "愧疚"
+            },
+            {
+              "value": "惊骇",
+              "label": "惊骇"
+            }
+          ],
+          "answerKey": "友好",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_21",
+      "title": "第 21 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_21",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "21.jpg",
+          "options": [
+            {
+              "value": "尴尬",
+              "label": "尴尬"
+            },
+            {
+              "value": "幻想",
+              "label": "幻想"
+            },
+            {
+              "value": "迷惑",
+              "label": "迷惑"
+            },
+            {
+              "value": "恐慌",
+              "label": "恐慌"
+            }
+          ],
+          "answerKey": "幻想",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_22",
+      "title": "第 22 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_22",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "22.jpg",
+          "options": [
+            {
+              "value": "忧虑",
+              "label": "忧虑"
+            },
+            {
+              "value": "感激",
+              "label": "感激"
+            },
+            {
+              "value": "坚持",
+              "label": "坚持"
+            },
+            {
+              "value": "恳求",
+              "label": "恳求"
+            }
+          ],
+          "answerKey": "忧虑",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_23",
+      "title": "第 23 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_23",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "23.jpg",
+          "options": [
+            {
+              "value": "满足",
+              "label": "满足"
+            },
+            {
+              "value": "歉意",
+              "label": "歉意"
+            },
+            {
+              "value": "挑衅",
+              "label": "挑衅"
+            },
+            {
+              "value": "好奇",
+              "label": "好奇"
+            }
+          ],
+          "answerKey": "挑衅",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_24",
+      "title": "第 24 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_24",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "24.jpg",
+          "options": [
+            {
+              "value": "忧思",
+              "label": "忧思"
+            },
+            {
+              "value": "恼怒",
+              "label": "恼怒"
+            },
+            {
+              "value": "兴奋",
+              "label": "兴奋"
+            },
+            {
+              "value": "敌意",
+              "label": "敌意"
+            }
+          ],
+          "answerKey": "忧思",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_25",
+      "title": "第 25 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_25",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "25.jpg",
+          "options": [
+            {
+              "value": "恐慌",
+              "label": "恐慌"
+            },
+            {
+              "value": "疑虑",
+              "label": "疑虑"
+            },
+            {
+              "value": "绝望",
+              "label": "绝望"
+            },
+            {
+              "value": "有趣",
+              "label": "有趣"
+            }
+          ],
+          "answerKey": "有趣",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_26",
+      "title": "第 26 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_26",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "26.jpg",
+          "options": [
+            {
+              "value": "惊慌",
+              "label": "惊慌"
+            },
+            {
+              "value": "害羞",
+              "label": "害羞"
+            },
+            {
+              "value": "敌意",
+              "label": "敌意"
+            },
+            {
+              "value": "焦虑",
+              "label": "焦虑"
+            }
+          ],
+          "answerKey": "敌意",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_27",
+      "title": "第 27 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_27",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "27.jpg",
+          "options": [
+            {
+              "value": "玩笑",
+              "label": "玩笑"
+            },
+            {
+              "value": "谨慎",
+              "label": "谨慎"
+            },
+            {
+              "value": "自大",
+              "label": "自大"
+            },
+            {
+              "value": "安心",
+              "label": "安心"
+            }
+          ],
+          "answerKey": "谨慎",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_28",
+      "title": "第 28 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_28",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "28.jpg",
+          "options": [
+            {
+              "value": "有趣",
+              "label": "有趣"
+            },
+            {
+              "value": "玩笑",
+              "label": "玩笑"
+            },
+            {
+              "value": "深情",
+              "label": "深情"
+            },
+            {
+              "value": "满足",
+              "label": "满足"
+            }
+          ],
+          "answerKey": "有趣",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_29",
+      "title": "第 29 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_29",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "29.jpg",
+          "options": [
+            {
+              "value": "急躁",
+              "label": "急躁"
+            },
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            },
+            {
+              "value": "恼怒",
+              "label": "恼怒"
+            },
+            {
+              "value": "反思",
+              "label": "反思"
+            }
+          ],
+          "answerKey": "反思",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_30",
+      "title": "第 30 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_30",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "30.jpg",
+          "options": [
+            {
+              "value": "感激",
+              "label": "感激"
+            },
+            {
+              "value": "轻浮",
+              "label": "轻浮"
+            },
+            {
+              "value": "敌意",
+              "label": "敌意"
+            },
+            {
+              "value": "绝望",
+              "label": "绝望"
+            }
+          ],
+          "answerKey": "轻浮",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_31",
+      "title": "第 31 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_31",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "31.jpg",
+          "options": [
+            {
+              "value": "羞愧",
+              "label": "羞愧"
+            },
+            {
+              "value": "自信",
+              "label": "自信"
+            },
+            {
+              "value": "玩笑",
+              "label": "玩笑"
+            },
+            {
+              "value": "沮丧",
+              "label": "沮丧"
+            }
+          ],
+          "answerKey": "自信",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_32",
+      "title": "第 32 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_32",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "32.jpg",
+          "options": [
+            {
+              "value": "严肃",
+              "label": "严肃"
+            },
+            {
+              "value": "羞愧",
+              "label": "羞愧"
+            },
+            {
+              "value": "无措",
+              "label": "无措"
+            },
+            {
+              "value": "惊慌",
+              "label": "惊慌"
+            }
+          ],
+          "answerKey": "严肃",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_33",
+      "title": "第 33 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_33",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "33.jpg",
+          "options": [
+            {
+              "value": "尴尬",
+              "label": "尴尬"
+            },
+            {
+              "value": "愧疚",
+              "label": "愧疚"
+            },
+            {
+              "value": "幻想",
+              "label": "幻想"
+            },
+            {
+              "value": "关切",
+              "label": "关切"
+            }
+          ],
+          "answerKey": "关切",
+          "genderKey": "male"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_34",
+      "title": "第 34 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_34",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "34.jpg",
+          "options": [
+            {
+              "value": "惊恐",
+              "label": "惊恐"
+            },
+            {
+              "value": "困惑",
+              "label": "困惑"
+            },
+            {
+              "value": "警惕",
+              "label": "警惕"
+            },
+            {
+              "value": "恐惧",
+              "label": "恐惧"
+            }
+          ],
+          "answerKey": "警惕",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_35",
+      "title": "第 35 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_35",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "35.jpg",
+          "options": [
+            {
+              "value": "茫然",
+              "label": "茫然"
+            },
+            {
+              "value": "紧张",
+              "label": "紧张"
+            },
+            {
+              "value": "坚持",
+              "label": "坚持"
+            },
+            {
+              "value": "沉思",
+              "label": "沉思"
+            }
+          ],
+          "answerKey": "紧张",
+          "genderKey": "female"
+        }
+      ]
+    },
+    {
+      "id": "rmet_page_36",
+      "title": "第 36 题",
+      "audience": "formal",
+      "questions": [
+        {
+          "id": "rmet_q_36",
+          "type": "rmet_item",
+          "label": "选择最符合图中人物心理状态的词",
+          "required": true,
+          "imageFile": "36.jpg",
+          "options": [
+            {
+              "value": "羞愧",
+              "label": "羞愧"
+            },
+            {
+              "value": "紧张",
+              "label": "紧张"
+            },
+            {
+              "value": "多疑",
+              "label": "多疑"
+            },
+            {
+              "value": "犹豫",
+              "label": "犹豫"
+            }
+          ],
+          "answerKey": "多疑",
+          "genderKey": "male"
+        }
+      ]
+    }
+  ]
+}

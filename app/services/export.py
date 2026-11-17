@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..constants import BOOKING_CANCELED, DEFAULT_PIECE_INK, SCHEMA_VERSION, TIMEZONE
 from ..models import (
     Booking,
+    ComprehensionAttempt,
     GameTrial,
     InstructionVersion,
     MapGroupVersion,
@@ -30,7 +31,11 @@ from ..timeutil import isoformat_utc, utcnow
 from .map_groups import serialize_map_group_snapshot
 from .media import media_absolute_path
 from .payments import serialize_payment
-from .questionnaires import protected_question_ids, serialize_questionnaire
+from .questionnaires import (
+    protected_question_ids,
+    questionnaire_media_ids,
+    serialize_questionnaire,
+)
 
 _ASSET_REF = re.compile(r"asset://([0-9a-fA-F-]{36})")
 _SENSITIVE_PAYLOAD_KEYS = {
@@ -166,6 +171,7 @@ async def _room_instructions(db: AsyncSession, room: Room) -> dict:
                 "mapGroupPrefix": data.get("mapGroupPrefix"),
                 "role": data.get("role"),
                 "minReadingSeconds": data.get("minReadingSeconds"),
+                "comprehensionQuestions": data.get("comprehensionQuestions") or [],
                 "contentMarkdown": data.get("contentMarkdown"),
                 "contentHash": data.get("contentHash"),
                 "publishedAt": data.get("publishedAt"),
@@ -183,6 +189,7 @@ async def _room_instructions(db: AsyncSession, room: Room) -> dict:
             "mapGroupPrefix": version.map_group_prefix,
             "role": version.role,
             "minReadingSeconds": version.min_reading_seconds,
+            "comprehensionQuestions": version.comprehension_questions_json or [],
             "contentMarkdown": version.markdown,
             "contentHash": version.content_hash,
             "publishedAt": isoformat_utc(version.published_at),
@@ -249,7 +256,7 @@ async def build_archive_snapshot(db: AsyncSession, room: Room) -> dict:
     map_group = await _room_map_group(db, room)
     instructions = await _room_instructions(db, room)
     questionnaire = await _room_questionnaire(db, room)
-    assets, media_entries = await _collect_media(db, map_group, instructions)
+    assets, media_entries = await _collect_media(db, map_group, instructions, questionnaire)
     for asset in assets:
         if not media_absolute_path(asset).exists():
             raise RuntimeError(f"归档快照引用的媒体文件缺失: {asset.id}")
@@ -336,6 +343,14 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
     responses_by_participant: dict[str, list[QuestionnaireResponse]] = {}
     for response in responses_query.scalars().all():
         responses_by_participant.setdefault(response.participant_id, []).append(response)
+    attempts_query = await db.execute(
+        select(ComprehensionAttempt)
+        .where(ComprehensionAttempt.room_id == room.id)
+        .order_by(ComprehensionAttempt.attempt_number)
+    )
+    attempts_by_room_participant: dict[str, list[ComprehensionAttempt]] = {}
+    for attempt in attempts_query.scalars().all():
+        attempts_by_room_participant.setdefault(attempt.room_participant_id, []).append(attempt)
     analysis_codes = {row.participant_id: row.analysis_code for row in room_participants}
 
     def _sanitized_answers(response: QuestionnaireResponse | None) -> dict | None:
@@ -352,12 +367,32 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
         instruction_payload = None
         if row is not None:
             instruction = instructions.get(f"player{row.role}") or {}
+            questions = instruction.get("comprehensionQuestions") or []
+            attempts = attempts_by_room_participant.get(row.id, [])
             instruction_payload = {
                 "versionId": instruction.get("versionId"),
                 "startedAt": isoformat_utc(row.instruction_started_at),
                 "completedAt": isoformat_utc(row.instruction_completed_at),
                 "minReadingSeconds": instruction.get("minReadingSeconds"),
                 "connectedSeconds": row.instruction_connected_seconds,
+                "comprehension": (
+                    {
+                        "passedAt": isoformat_utc(row.comprehension_passed_at),
+                        "attemptCount": len(attempts),
+                        "attempts": [
+                            {
+                                "attempt": attempt.attempt_number,
+                                "submittedAt": isoformat_utc(attempt.submitted_at),
+                                "answers": attempt.answers_json,
+                                "results": attempt.results_json,
+                                "passed": attempt.passed,
+                            }
+                            for attempt in attempts
+                        ],
+                    }
+                    if questions
+                    else None
+                ),
             }
         questionnaire_payload = None
         if row is not None:
@@ -482,7 +517,9 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
         payments.append(data)
 
     if media_entries is None:
-        _media_assets, media_entries = await _collect_media(db, map_group, instructions)
+        _media_assets, media_entries = await _collect_media(
+            db, map_group, instructions, questionnaire
+        )
     return {
         "schemaVersion": SCHEMA_VERSION,
         "exportedAt": isoformat_utc(utcnow()),
@@ -499,7 +536,12 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
     }
 
 
-async def _collect_media(db: AsyncSession, map_group: dict, instructions: dict) -> tuple[list[MediaAsset], list[dict]]:
+async def _collect_media(
+    db: AsyncSession,
+    map_group: dict,
+    instructions: dict,
+    questionnaire: dict | None = None,
+) -> tuple[list[MediaAsset], list[dict]]:
     asset_ids: set[str] = set()
     for item in map_group.get("maps", []):
         for cell in item.get("cells") or []:
@@ -507,6 +549,11 @@ async def _collect_media(db: AsyncSession, map_group: dict, instructions: dict) 
                 asset_ids.add(cell)
     for instruction in instructions.values():
         asset_ids.update(_ASSET_REF.findall(instruction.get("contentMarkdown") or ""))
+        for question in instruction.get("comprehensionQuestions") or []:
+            if question.get("imageAssetId"):
+                asset_ids.add(question["imageAssetId"])
+    if questionnaire:
+        asset_ids.update(questionnaire_media_ids(questionnaire.get("schema") or {}))
     if not asset_ids:
         return [], []
     rows = await db.execute(select(MediaAsset).where(MediaAsset.id.in_(asset_ids)))
@@ -559,6 +606,7 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
     for participant in export["participants"]:
         instruction = participant.get("instruction") or {}
         questionnaire = participant.get("questionnaire") or {}
+        comprehension = instruction.get("comprehension") or {}
         participants_rows.append(
             [
                 participant.get("analysisCode"),
@@ -569,6 +617,8 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
                 questionnaire.get("status"),
                 questionnaire.get("completedAt"),
                 participant.get("completedAt"),
+                comprehension.get("attemptCount"),
+                comprehension.get("passedAt"),
             ]
         )
     participants_csv = _csv_bytes(
@@ -581,6 +631,8 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
             "questionnaireStatus",
             "questionnaireCompletedAt",
             "completedAt",
+            "comprehensionAttempts",
+            "comprehensionPassedAt",
         ],
         participants_rows,
     )
@@ -725,6 +777,7 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
                 payment["basePayCents"],
                 payment["performancePayCents"],
                 payment["showupPayCents"],
+                payment["scalePayCents"],
                 payment["overrideAmountCents"],
                 payment["totalCents"],
                 payment["status"],
@@ -740,6 +793,7 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
             "basePayCents",
             "performancePayCents",
             "showupPayCents",
+            "scalePayCents",
             "overrideAmountCents",
             "totalCents",
             "status",

@@ -111,7 +111,7 @@ test("技术中止到场费待问卷，提交后生成到场费且不能重新�
     await expect(pageOne.getByText("基础费", { exact: true })).toHaveCount(0);
     await expect(pageOne.getByText("绩效费", { exact: true })).toHaveCount(0);
     await expect(
-      pageOne.getByText("本次实验未完成，不产生基础费与绩效费", {
+      pageOne.getByText("本次实验未完成，不产生基础费、绩效费与量表费", {
         exact: false,
       }),
     ).toBeVisible();

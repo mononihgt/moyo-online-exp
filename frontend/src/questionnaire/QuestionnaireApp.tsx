@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import type { QuestionnaireContext } from "../shared/types";
+import type { QuestionnaireContext, QuestionnairePage } from "../shared/types";
 import "./questionnaire-extra.css";
 import QuestionField from "./QuestionField";
 import {
@@ -20,16 +20,19 @@ import {
   saveQuestionnaireDraft,
 } from "./platform";
 import {
+  answerableQuestions,
   countAnswered,
   flattenQuestions,
   hasAnswer,
+  isExampleQuestion,
   isProtectedQuestionType,
+  isQuestionRequired,
   normalizeAnswers,
   omitProtectedAnswers,
   sanitizeAnswers,
   validateAnswers,
 } from "./questions";
-import { isIdentityDocumentAnswer } from "./validation";
+import { isIdentityDocumentAnswer, isRmetAnswer } from "./validation";
 
 type Screen = "loading" | "error" | "form" | "done";
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
@@ -64,6 +67,8 @@ export default function QuestionnaireApp() {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [draftRestored, setDraftRestored] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageErrors, setPageErrors] = useState<Record<string, string>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitIssue, setSubmitIssue] = useState<string | null>(null);
@@ -74,6 +79,7 @@ export default function QuestionnaireApp() {
   const saveSequenceRef = useRef(0);
   const draftTimerRef = useRef<number | null>(null);
   const submitLockRef = useRef(false);
+  const pageTopRef = useRef<HTMLDivElement | null>(null);
 
   const initialize = useCallback(async () => {
     const runId = ++runIdRef.current;
@@ -83,6 +89,8 @@ export default function QuestionnaireApp() {
     setAnswers({});
     setDraftRestored(false);
     setSaveState("idle");
+    setPageIndex(0);
+    setPageErrors({});
     setSubmitAttempted(false);
     setSubmitIssue(null);
     setDone(null);
@@ -122,6 +130,7 @@ export default function QuestionnaireApp() {
       );
       setAnswers(restored);
       setDraftRestored(Object.keys(restored).length > 0);
+      setPageIndex(firstIncompletePage(context.questionnaire.schema.pages, restored));
       setScreen("form");
     } catch (error) {
       if (runId !== runIdRef.current) return;
@@ -177,24 +186,32 @@ export default function QuestionnaireApp() {
   }, [answers, loaded, screen]);
 
   const schema = loaded?.context.questionnaire.schema ?? null;
+  const pages = schema?.pages ?? [];
   const questions = useMemo(() => (schema ? flattenQuestions(schema) : []), [schema]);
+  const answerable = useMemo(() => answerableQuestions(questions), [questions]);
   const hasProtectedQuestions = useMemo(
     () => questions.some((question) => isProtectedQuestionType(question.type)),
     [questions],
   );
   const answeredCount = useMemo(() => countAnswered(questions, answers), [questions, answers]);
-  const validationErrors = useMemo(
-    () => (submitAttempted ? validateAnswers(questions, answers) : {}),
-    [submitAttempted, questions, answers],
-  );
-  const hasValidationErrors = Object.keys(validationErrors).length > 0;
   const progressPercent =
-    questions.length === 0 ? 0 : Math.round((answeredCount / questions.length) * 100);
+    answerable.length === 0 ? 0 : Math.round((answeredCount / answerable.length) * 100);
+  const currentPage = pages[pageIndex] ?? null;
+  const currentPageQuestions = currentPage?.questions ?? [];
+  const isLastPage = pageIndex >= pages.length - 1;
 
   function setAnswer(questionId: string, value: unknown) {
     dirtyRef.current = true;
+    setPageErrors((current) => {
+      if (!(questionId in current)) return current;
+      const next = { ...current };
+      delete next[questionId];
+      return next;
+    });
     setAnswers((previous) => {
-      if (!hasAnswer(value) && !isIdentityDocumentAnswer(value)) {
+      const keepValue =
+        hasAnswer(value) || isIdentityDocumentAnswer(value) || isRmetAnswer(value);
+      if (!keepValue) {
         if (!(questionId in previous)) return previous;
         const next = { ...previous };
         delete next[questionId];
@@ -213,6 +230,47 @@ export default function QuestionnaireApp() {
     if (target instanceof HTMLElement) target.focus();
   }
 
+  function validatePage(index: number): Record<string, string> {
+    const page = pages[index];
+    if (!page) return {};
+    const pageIds = new Set(page.questions.map((question) => question.id));
+    const errors = validateAnswers(
+      page.questions.filter((question) => !isExampleQuestion(question)),
+      answers,
+    );
+    return Object.fromEntries(
+      Object.entries(errors).filter(([questionId]) => pageIds.has(questionId)),
+    );
+  }
+
+  function scrollToTop() {
+    pageTopRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function goToPage(nextIndex: number) {
+    window.requestAnimationFrame(() => {
+      setPageIndex(nextIndex);
+      setPageErrors({});
+      window.requestAnimationFrame(scrollToTop);
+    });
+  }
+
+  function handleNext() {
+    const errors = validatePage(pageIndex);
+    if (Object.keys(errors).length > 0) {
+      setPageErrors(errors);
+      const firstInvalid = currentPageQuestions.find((question) => errors[question.id]);
+      if (firstInvalid) window.requestAnimationFrame(() => focusQuestion(firstInvalid.id));
+      return;
+    }
+    goToPage(pageIndex + 1);
+  }
+
+  function handleBack() {
+    if (pageIndex === 0) return;
+    goToPage(pageIndex - 1);
+  }
+
   async function submitAnswers(): Promise<void> {
     if (!loaded || screen !== "form" || submitLockRef.current) return;
     setSubmitAttempted(true);
@@ -221,7 +279,14 @@ export default function QuestionnaireApp() {
     const errors = validateAnswers(questions, normalizedAnswers);
     const firstInvalid = questions.find((question) => errors[question.id] !== undefined);
     if (firstInvalid) {
-      focusQuestion(firstInvalid.id);
+      const invalidPage = pages.findIndex((page) =>
+        page.questions.some((question) => question.id === firstInvalid.id),
+      );
+      if (invalidPage >= 0 && invalidPage !== pageIndex) {
+        setPageIndex(invalidPage);
+      }
+      setPageErrors(errors);
+      window.requestAnimationFrame(() => focusQuestion(firstInvalid.id));
       return;
     }
     submitLockRef.current = true;
@@ -273,6 +338,10 @@ export default function QuestionnaireApp() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isLastPage) {
+      handleNext();
+      return;
+    }
     void submitAnswers();
   }
 
@@ -343,7 +412,7 @@ export default function QuestionnaireApp() {
     );
   }
 
-  if (!loaded || !schema) {
+  if (!loaded || !schema || currentPage === null) {
     return (
       <main className="q-page">
         <div className="q-container">
@@ -355,9 +424,12 @@ export default function QuestionnaireApp() {
     );
   }
 
+  const glossary = schema.glossary ?? [];
+  const pageErrorMessages = Object.values(pageErrors);
+
   return (
     <main className="q-page">
-      <div className="q-container">
+      <div className="q-container" ref={pageTopRef}>
         <header className="q-header">
           <h1 className="q-title" data-testid="questionnaire-title">
             {schema.title}
@@ -370,15 +442,23 @@ export default function QuestionnaireApp() {
           role="progressbar"
           aria-label="答题进度"
           aria-valuemin={0}
-          aria-valuemax={questions.length}
+          aria-valuemax={answerable.length}
           aria-valuenow={answeredCount}
-          aria-valuetext={`已作答 ${answeredCount} / ${questions.length} 题`}
+          aria-valuetext={`已作答 ${answeredCount} / ${answerable.length} 题`}
         >
           <div className="q-progress-bar">
             <div className="q-progress-fill" style={{ width: `${progressPercent}%` }} />
           </div>
-          <span>{`已作答 ${answeredCount} / ${questions.length} 题`}</span>
+          <span>{`已作答 ${answeredCount} / ${answerable.length} 题`}</span>
         </div>
+
+        <p
+          className="q-page-counter"
+          data-testid="questionnaire-page-counter"
+          data-page-index={pageIndex}
+        >
+          第 {pageIndex + 1} / {pages.length} 页
+        </p>
 
         <div className="q-save-row" aria-live="polite">
           {saveState !== "idle" ? (
@@ -414,39 +494,90 @@ export default function QuestionnaireApp() {
           </div>
         ) : null}
 
-        {submitAttempted && hasValidationErrors ? (
+        {pageErrorMessages.length > 0 || (submitAttempted && Object.keys(pageErrors).length > 0) ? (
           <div className="q-error" role="alert">
-            请检查并完成标有错误的题目后再提交。
+            请检查并完成标有错误的题目后再继续。
           </div>
         ) : null}
 
         <form className="q-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
-          {questions.map((question, index) => (
-            <QuestionField
-              key={question.id}
-              question={question}
-              index={index}
-              value={answers[question.id]}
-              error={validationErrors[question.id]}
-              disabled={submitting}
-              onChange={(value) => setAnswer(question.id, value)}
+          {currentPage.title ? (
+            <h2 className="q-page-title">{currentPage.title}</h2>
+          ) : null}
+          {currentPage.descriptionHtml ? (
+            <div
+              className="q-page-description"
+              dangerouslySetInnerHTML={{ __html: currentPage.descriptionHtml }}
             />
-          ))}
+          ) : null}
+          {currentPageQuestions.map((question) => {
+            const index = questions.findIndex((item) => item.id === question.id);
+            return (
+              <QuestionField
+                key={question.id}
+                question={question}
+                index={index}
+                value={answers[question.id]}
+                error={pageErrors[question.id]}
+                disabled={submitting}
+                glossary={glossary}
+                onChange={(value) => setAnswer(question.id, value)}
+              />
+            );
+          })}
 
-          <div className="q-submit-row">
+          <div className="q-pager">
             <button
-              type="submit"
-              className="q-btn q-btn-primary"
-              data-testid="questionnaire-submit"
-              disabled={submitting}
+              type="button"
+              className="q-btn q-btn-secondary"
+              data-testid="questionnaire-back"
+              disabled={pageIndex === 0 || submitting}
+              onClick={handleBack}
             >
-              {submitting ? "正在提交…" : "提交问卷"}
+              上一页
             </button>
+            {isLastPage ? (
+              <button
+                type="submit"
+                className="q-btn q-btn-primary"
+                data-testid="questionnaire-submit"
+                disabled={submitting}
+              >
+                {submitting ? "正在提交…" : "提交问卷"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="q-btn q-btn-primary"
+                data-testid="questionnaire-next"
+                disabled={submitting}
+                onClick={handleNext}
+              >
+                下一页
+              </button>
+            )}
           </div>
         </form>
       </div>
     </main>
   );
+}
+
+function firstIncompletePage(
+  pages: QuestionnairePage[],
+  answers: Record<string, unknown>,
+): number {
+  for (let index = 0; index < pages.length; index += 1) {
+    const page = pages[index];
+    const hasRequiredUnanswered = page.questions.some(
+      (question) =>
+        !isExampleQuestion(question) &&
+        isQuestionRequired(question) &&
+        !hasAnswer(answers[question.id]),
+    );
+    if (hasRequiredUnanswered) return index;
+  }
+  return 0;
 }
 
 async function fetchCompletedContext(current: LoadedQuestionnaire): Promise<QuestionnaireContext | null> {

@@ -72,6 +72,7 @@ from .map_groups import map_group_payment, serialize_map, serialize_map_group_sn
 from .participants import current_consent_version
 from .questionnaires import (
     QuestionnaireValidationError,
+    questionnaire_has_scale_questions,
     serialize_questionnaire,
     validate_room_questionnaire_schema,
 )
@@ -105,6 +106,14 @@ async def validate_room_config(db: AsyncSession, room: Room) -> None:
         validate_room_questionnaire_schema(questionnaire.schema_json)
     except QuestionnaireValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    if (
+        map_group_payment(map_group)["scalePayCents"] > 0
+        and not questionnaire_has_scale_questions(questionnaire.schema_json)
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "量表费大于 0 时，问卷必须包含 SVO 或眼区测验题",
+        )
     if room.wait_window_seconds < 1 or room.reconnect_window_seconds < 1:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "等待窗口和重连窗口必须大于 0")
     room.map_group_version = map_group
@@ -138,6 +147,7 @@ def payment_from_map_group_snapshot(data: dict | None) -> dict | None:
         "performanceFloorCents": int(payment.get("performanceFloorCents", 0)),
         "performanceCapCents": int(payment.get("performanceCapCents", 0)),
         "showupPayCents": int(payment.get("showupPayCents", 0)),
+        "scalePayCents": int(payment.get("scalePayCents", 0)),
     }
 
 

@@ -453,6 +453,9 @@ export function PaymentsPage() {
                         <span className="admin-cell-sub">
                           到场 {formatMoney(payment.showupPayCents)}
                         </span>
+                        <span className="admin-cell-sub">
+                          量表 {formatMoney(payment.scalePayCents)}
+                        </span>
                       </div>
                     </td>
                     <td className="admin-amount">
@@ -555,11 +558,12 @@ export function PaymentsPage() {
               <dd>{formatMoney(overrideTarget.totalCents)}</dd>
             </div>
             <div>
-              <dt>基础 + 绩效 + 到场</dt>
+              <dt>基础 + 绩效 + 到场 + 量表</dt>
               <dd>
                 {formatMoney(overrideTarget.basePayCents)} +{" "}
                 {formatMoney(overrideTarget.performancePayCents)} +{" "}
-                {formatMoney(overrideTarget.showupPayCents)}
+                {formatMoney(overrideTarget.showupPayCents)} +{" "}
+                {formatMoney(overrideTarget.scalePayCents)}
               </dd>
             </div>
             <div>

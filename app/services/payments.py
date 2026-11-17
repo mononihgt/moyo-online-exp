@@ -52,6 +52,7 @@ def _payment_from_snapshot(snapshot: dict | None) -> dict | None:
         "performanceFloorCents": int(payment.get("performanceFloorCents", 0)),
         "performanceCapCents": int(payment.get("performanceCapCents", 0)),
         "showupPayCents": int(payment.get("showupPayCents", 0)),
+        "scalePayCents": int(payment.get("scalePayCents", 0)),
     }
 
 
@@ -62,6 +63,7 @@ def _payment_from_version(version: MapGroupVersion) -> dict:
         "performanceFloorCents": version.performance_floor_cents,
         "performanceCapCents": version.performance_cap_cents,
         "showupPayCents": version.showup_pay_cents,
+        "scalePayCents": version.scale_pay_cents,
     }
 
 
@@ -175,6 +177,7 @@ async def upsert_payment(
     base = 0
     performance = 0
     showup = 0
+    scale = 0
     deadline = None
     if technical_abort:
         if not completed or not attended:
@@ -202,6 +205,7 @@ async def upsert_payment(
                 return None
             base = params["basePayCents"]
             performance = performance_cents
+            scale = params["scalePayCents"]
         # 管理端已把预约改为缺席时，保留一条 0 元记录，不产生完成报酬。
     else:
         return None
@@ -225,10 +229,11 @@ async def upsert_payment(
     payment.base_pay_cents = base
     payment.performance_pay_cents = performance
     payment.showup_pay_cents = showup
+    payment.scale_pay_cents = scale
     payment.total_cents = (
         payment.override_amount_cents
         if payment.override_amount_cents is not None
-        else base + performance + showup
+        else base + performance + showup + scale
     )
     payment.deadline_at = deadline
     payment.computed_at = utcnow()
@@ -244,6 +249,7 @@ async def upsert_payment(
             "basePayCents": base,
             "performancePayCents": performance,
             "showupPayCents": showup,
+            "scalePayCents": scale,
             "totalCents": payment.total_cents,
         },
     )
@@ -374,6 +380,7 @@ def serialize_payment(payment: Payment, analysis_code: str | None = None) -> dic
         "basePayCents": payment.base_pay_cents,
         "performancePayCents": payment.performance_pay_cents,
         "showupPayCents": payment.showup_pay_cents,
+        "scalePayCents": payment.scale_pay_cents,
         "overrideAmountCents": payment.override_amount_cents,
         "totalCents": payment.total_cents,
         "source": payment.source,
@@ -418,7 +425,10 @@ def apply_override(
         payment.total_cents = (
             override_amount_cents
             if override_amount_cents is not None
-            else payment.base_pay_cents + payment.performance_pay_cents + payment.showup_pay_cents
+            else payment.base_pay_cents
+            + payment.performance_pay_cents
+            + payment.showup_pay_cents
+            + payment.scale_pay_cents
         )
     if setting_note:
         payment.admin_note = note

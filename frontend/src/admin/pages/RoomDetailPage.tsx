@@ -1295,6 +1295,10 @@ export function RoomDetailPage() {
                       <dt>到场费</dt>
                       <dd className="admin-mono">{formatMoney(room.mapGroup.payment.showupPayCents)}</dd>
                     </div>
+                    <div>
+                      <dt>量表费</dt>
+                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.scalePayCents ?? 0)}</dd>
+                    </div>
                   </dl>
                 </section>
 
@@ -1618,6 +1622,7 @@ export function RoomDetailPage() {
                           <th>角色 / 姓名</th>
                           <th>在线</th>
                           <th>指导语</th>
+                          <th>理解测验</th>
                           <th>问卷</th>
                           <th>断线至</th>
                           <th>操作</th>
@@ -1637,6 +1642,13 @@ export function RoomDetailPage() {
                               )}
                             </td>
                             <td>{participant.instructionCompleted ? "已完成" : "未完成"}</td>
+                            <td>
+                              {participant.comprehensionPassed
+                                ? `第 ${participant.comprehensionAttempts} 次提交通过`
+                                : participant.comprehensionAttempts > 0
+                                  ? `未通过，已提交 ${participant.comprehensionAttempts} 次`
+                                  : "未提交"}
+                            </td>
                             <td>
                               <QuestionnaireStatusChip status={participant.questionnaireStatus} />
                             </td>
@@ -1980,6 +1992,7 @@ export function RoomDetailPage() {
                       <th>分析编号</th>
                       <th>姓名</th>
                       <th>指导语完成</th>
+                      <th>理解测验</th>
                       <th>问卷状态</th>
                       <th>完成时间</th>
                     </tr>
@@ -1994,6 +2007,13 @@ export function RoomDetailPage() {
                           <div className="admin-cell-sub">{participant.phoneMasked}</div>
                         </td>
                         <td>{participant.instructionCompletedAt ? "已完成" : "未完成"}</td>
+                        <td>
+                          {participant.comprehensionPassedAt
+                            ? `通过（${participant.comprehensionAttempts} 次）`
+                            : participant.comprehensionAttempts > 0
+                              ? `未通过（${participant.comprehensionAttempts} 次）`
+                              : "未提交"}
+                        </td>
                         <td>
                           <QuestionnaireStatusChip status={participant.questionnaireStatus} />
                         </td>
@@ -2151,6 +2171,7 @@ export function RoomDetailPage() {
                       <th className="admin-num">基础费</th>
                       <th className="admin-num">绩效费</th>
                       <th className="admin-num">到场费</th>
+                      <th className="admin-num">量表费</th>
                       <th className="admin-num">覆盖金额</th>
                       <th className="admin-num">合计</th>
                       <th>状态</th>
@@ -2167,6 +2188,7 @@ export function RoomDetailPage() {
                         <td className="admin-amount">{formatMoney(payment.basePayCents)}</td>
                         <td className="admin-amount">{formatMoney(payment.performancePayCents)}</td>
                         <td className="admin-amount">{formatMoney(payment.showupPayCents)}</td>
+                        <td className="admin-amount">{formatMoney(payment.scalePayCents)}</td>
                         <td className="admin-amount">{formatMoney(payment.overrideAmountCents)}</td>
                         <td className="admin-amount admin-total">{formatMoney(payment.totalCents)}</td>
                         <td>
@@ -2287,7 +2309,8 @@ export function RoomDetailPage() {
               <span>自动金额 {formatMoney(
                 paymentModal.payment.basePayCents +
                   paymentModal.payment.performancePayCents +
-                  paymentModal.payment.showupPayCents,
+                  paymentModal.payment.showupPayCents +
+                  paymentModal.payment.scalePayCents,
               )}</span>
               <span>当前合计 {formatMoney(paymentModal.payment.totalCents)}</span>
             </div>

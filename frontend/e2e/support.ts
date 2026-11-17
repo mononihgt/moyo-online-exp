@@ -56,6 +56,7 @@ export interface MapGroupConfig {
   performanceFloorCents?: number;
   performanceCapCents?: number;
   showupPayCents?: number;
+  scalePayCents?: number;
 }
 
 export interface WorldConfig {
@@ -70,6 +71,8 @@ export interface WorldConfig {
   instructionMarkdownP2?: string;
   minReadingSecondsP1?: number;
   minReadingSecondsP2?: number;
+  comprehensionQuestionsP1?: unknown[];
+  comprehensionQuestionsP2?: unknown[];
   questionnaireName?: string;
 }
 
@@ -282,6 +285,7 @@ async function createMapGroup(
       performanceFloorCents: config.performanceFloorCents ?? 0,
       performanceCapCents: config.performanceCapCents ?? 2000,
       showupPayCents: config.showupPayCents ?? 1000,
+      scalePayCents: config.scalePayCents ?? 0,
     },
     maps,
     ...(config.pieceInk ? { pieceInk: config.pieceInk } : {}),
@@ -314,13 +318,22 @@ async function createInstruction(
   role: 1 | 2,
   markdown: string,
   minReadingSeconds: number,
+  comprehensionQuestions?: unknown[],
 ): Promise<string> {
   const created = await adminApi<{ instruction: { id: string } }>(
     request,
     baseURL,
     "POST",
     "/admin/api/instructions",
-    { mapGroupVersionId, role, markdown, minReadingSeconds },
+    {
+      mapGroupVersionId,
+      role,
+      markdown,
+      minReadingSeconds,
+      ...(comprehensionQuestions
+        ? { comprehensionQuestions }
+        : {}),
+    },
   );
   const published = await adminApi<{ instruction: { id: string } }>(
     request,
@@ -482,6 +495,7 @@ export async function prepareWorld(
     config.instructionMarkdownP1 ??
       "# 玩家 A\n\n请阅读本页指导语，完成后点击继续。",
     config.minReadingSecondsP1 ?? 0,
+    config.comprehensionQuestionsP1,
   );
   const instructionP2Id = await createInstruction(
     request,
@@ -491,6 +505,7 @@ export async function prepareWorld(
     config.instructionMarkdownP2 ??
       "# 玩家 B\n\n请阅读本页指导语，完成后点击继续。",
     config.minReadingSecondsP2 ?? 0,
+    config.comprehensionQuestionsP2,
   );
   const questionnaireVersionId = await createQuestionnaire(
     request,

@@ -173,6 +173,7 @@ export default function RoomPage() {
   const [notice, setNotice] = useState("");
   const [startRequestedLocal, setStartRequestedLocal] = useState(false);
   const [instructionCompleteSent, setInstructionCompleteSent] = useState(false);
+  const [comprehensionPending, setComprehensionPending] = useState(false);
   const [enterRequestedLocal, setEnterRequestedLocal] = useState(false);
   const [submittedLocal, setSubmittedLocal] = useState(false);
   const [selectionSyncKey, setSelectionSyncKey] = useState(0);
@@ -218,6 +219,7 @@ export default function RoomPage() {
         setError({ code: message.code, message: message.message });
         setStartRequestedLocal(false);
         setInstructionCompleteSent(false);
+        setComprehensionPending(false);
         setEnterRequestedLocal(false);
         setRestSelfReadyLocal(false);
         setExitPending(false);
@@ -245,6 +247,7 @@ export default function RoomPage() {
           }
           if (message.instruction) {
             setInstruction(message.instruction);
+            setComprehensionPending(false);
           }
           if (message.partner.entered && message.bookedCount >= message.capacity) {
             setWaitErrorCode(null);
@@ -317,6 +320,7 @@ export default function RoomPage() {
         }
         case "instruction_state": {
           setInstruction(message.instruction);
+          setComprehensionPending(false);
           break;
         }
         case "turn": {
@@ -635,6 +639,23 @@ export default function RoomPage() {
     }
   };
 
+  const handleComprehensionSubmit = (answers: Record<string, string>) => {
+    if (exitPending) return;
+    const clientMsgId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `quiz-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    if (sentSubmit({ type: "comprehension_submit", roomId, clientMsgId, answers })) {
+      setError(null);
+      setComprehensionPending(true);
+    } else {
+      setError({
+        code: "connection",
+        message: "连接中断，正在重新连接。请稍后重试提交。",
+      });
+    }
+  };
+
   const handleEnterGame = () => {
     if (exitPending) return;
     requestFullscreen();
@@ -917,9 +938,11 @@ export default function RoomPage() {
           partner={partner}
           connectionActive={socketStatus === "open"}
           actionPending={instructionCompleteSent && !instruction.completed}
+          submitPending={comprehensionPending}
           exitPending={exitPending}
           canExit={canExit}
           onComplete={handleInstructionComplete}
+          onSubmitComprehension={handleComprehensionSubmit}
           onEnterGame={handleEnterGame}
           onExit={handleExitRoom}
         />

@@ -1,9 +1,15 @@
 import { Lock } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import type { DocumentType, QuestionnaireQuestion } from "../shared/types";
+import type {
+  DocumentType,
+  GlossaryEntry,
+  QuestionnaireQuestion,
+  RmetAnswer,
+  RmetGender,
+} from "../shared/types";
 import { isProtectedQuestionType, isQuestionRequired } from "./questions";
-import { isIdentityDocumentAnswer } from "./validation";
+import { isIdentityDocumentAnswer, isRmetAnswer } from "./validation";
 
 interface QuestionFieldProps {
   question: QuestionnaireQuestion;
@@ -11,6 +17,7 @@ interface QuestionFieldProps {
   value: unknown;
   error?: string;
   disabled: boolean;
+  glossary?: GlossaryEntry[];
   onChange: (value: unknown) => void;
 }
 
@@ -20,6 +27,7 @@ export default function QuestionField({
   value,
   error,
   disabled,
+  glossary = [],
   onChange,
 }: QuestionFieldProps) {
   const fieldId = `q-question-${index}`;
@@ -130,6 +138,37 @@ export default function QuestionField({
           {errorMessage}
         </fieldset>
       </div>
+    );
+  }
+
+  if (question.type === "svo_slider") {
+    return (
+      <SvoSliderField
+        question={question}
+        value={value}
+        error={error}
+        disabled={disabled}
+        labelId={labelId}
+        describedBy={describedBy}
+        errorMessage={errorMessage}
+        onChange={onChange}
+      />
+    );
+  }
+
+  if (question.type === "rmet_item") {
+    return (
+      <RmetField
+        question={question}
+        value={value}
+        error={error}
+        disabled={disabled}
+        labelId={labelId}
+        describedBy={describedBy}
+        errorMessage={errorMessage}
+        glossary={glossary}
+        onChange={onChange}
+      />
     );
   }
 
@@ -346,6 +385,234 @@ export default function QuestionField({
       <p className="q-question-label">{label}</p>
       {help}
       <p className="q-question-error">题目配置不完整，请联系实验工作人员。</p>
+    </div>
+  );
+}
+
+interface SvoSliderFieldProps {
+  question: QuestionnaireQuestion;
+  value: unknown;
+  error?: string;
+  disabled: boolean;
+  labelId: string;
+  describedBy?: string;
+  errorMessage: ReactNode;
+  onChange: (value: unknown) => void;
+}
+
+function SvoSliderField({
+  question,
+  value,
+  error,
+  disabled,
+  labelId,
+  describedBy,
+  errorMessage,
+  onChange,
+}: SvoSliderFieldProps) {
+  const selfValues = question.selfValues ?? [];
+  const otherValues = question.otherValues ?? [];
+  const example = question.example === true;
+  if (selfValues.length !== 9 || otherValues.length !== 9) {
+    return (
+      <div className="q-card q-card-error">
+        <p className="q-question-label">{question.label}</p>
+        <p className="q-question-error">题目配置不完整，请联系实验工作人员。</p>
+      </div>
+    );
+  }
+  const selected = example
+    ? (question.examplePosition ?? null)
+    : typeof value === "number" && value >= 0 && value <= 8
+      ? value
+      : null;
+  const groupName = `${question.id}-slider`;
+  return (
+    <div className={`q-card${error ? " q-card-error" : ""}`}>
+      <div className="q-group">
+        {example ? (
+          <p className="q-question-label">{question.label}</p>
+        ) : (
+          <p className="q-question-label" id={labelId}>
+            {question.label}
+          </p>
+        )}
+        {question.help ? <p className="q-help">{question.help}</p> : null}
+        <div
+          className={`q-svo${example ? " q-svo-example" : ""}`}
+          role={example ? undefined : "radiogroup"}
+          aria-labelledby={example ? undefined : labelId}
+          aria-describedby={describedBy}
+        >
+          <div className="q-svo-columns">
+            {selfValues.map((selfValue, position) => {
+              const checked = selected === position;
+              return (
+                <label
+                  key={position}
+                  className={`q-svo-column${checked ? " selected" : ""}`}
+                >
+                  <span className="q-svo-value">{selfValue}</span>
+                  <input
+                    type="radio"
+                    name={groupName}
+                    value={position}
+                    checked={checked}
+                    disabled={disabled || example}
+                    onChange={() => onChange(position)}
+                    aria-label={`你获得 ${selfValue}，对方获得 ${otherValues[position]}`}
+                    aria-invalid={error ? true : undefined}
+                  />
+                  <span className="q-svo-mark" aria-hidden="true" />
+                  <span className="q-svo-value q-svo-other">{otherValues[position]}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="q-svo-legend" aria-hidden="true">
+            <span>上行：你获得</span>
+            <span>下行：对方获得</span>
+          </div>
+          {selected !== null ? (
+            <p className="q-svo-choice" aria-live="polite">
+              {example ? "示例" : "你选择"}：你获得 {selfValues[selected]}，对方获得{" "}
+              {otherValues[selected]}
+            </p>
+          ) : null}
+        </div>
+        {errorMessage}
+      </div>
+    </div>
+  );
+}
+
+interface RmetFieldProps {
+  question: QuestionnaireQuestion;
+  value: unknown;
+  error?: string;
+  disabled: boolean;
+  labelId: string;
+  describedBy?: string;
+  errorMessage: ReactNode;
+  glossary: GlossaryEntry[];
+  onChange: (value: unknown) => void;
+}
+
+const RMET_GENDERS: { value: RmetGender; label: string }[] = [
+  { value: "male", label: "男" },
+  { value: "female", label: "女" },
+];
+
+const RMET_POSITIONS = ["q-rmet-pos-0", "q-rmet-pos-1", "q-rmet-pos-2", "q-rmet-pos-3"];
+
+function RmetField({
+  question,
+  value,
+  error,
+  disabled,
+  labelId,
+  describedBy,
+  errorMessage,
+  glossary,
+  onChange,
+}: RmetFieldProps) {
+  const options = question.options ?? [];
+  const answer: RmetAnswer = isRmetAnswer(value) ? value : {};
+  const imageSource = question.imageUrl ?? (question.imageAssetId ? `/media/${question.imageAssetId}` : null);
+  const entries = glossary.filter((entry) =>
+    options.some((option) => option.label === entry.term),
+  );
+  if (options.length !== 4) {
+    return (
+      <div className="q-card q-card-error">
+        <p className="q-question-label">{question.label}</p>
+        <p className="q-question-error">题目配置不完整，请联系实验工作人员。</p>
+      </div>
+    );
+  }
+  function update(patch: Partial<RmetAnswer>) {
+    onChange({ ...answer, ...patch });
+  }
+  return (
+    <div className={`q-card${error ? " q-card-error" : ""}`}>
+      <div className="q-group">
+        <p className="q-question-label" id={labelId}>
+          {question.label}
+        </p>
+        {question.help ? <p className="q-help">{question.help}</p> : null}
+        <div
+          className="q-rmet-grid"
+          role="radiogroup"
+          aria-labelledby={labelId}
+          aria-describedby={describedBy}
+        >
+          {options.map((option, position) => (
+            <label
+              key={option.value}
+              className={`q-rmet-option ${RMET_POSITIONS[position]}${answer.state === option.value ? " selected" : ""}`}
+            >
+              <input
+                type="radio"
+                name={`${question.id}-state`}
+                value={option.value}
+                checked={answer.state === option.value}
+                disabled={disabled}
+                onChange={() => update({ state: option.value })}
+                aria-invalid={error ? true : undefined}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+          {imageSource ? (
+            <img className="q-rmet-image" src={imageSource} alt="眼区测验图片" />
+          ) : (
+            <div className="q-rmet-image q-rmet-image-missing">
+              图片未加载，请联系实验工作人员。
+            </div>
+          )}
+        </div>
+        <fieldset className="q-rmet-gender">
+          <legend>该图人物的性别是</legend>
+          <div className="q-rmet-gender-options">
+            {RMET_GENDERS.map((option) => (
+              <label
+                key={option.value}
+                className={`q-rmet-gender-option${answer.gender === option.value ? " selected" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name={`${question.id}-gender`}
+                  value={option.value}
+                  checked={answer.gender === option.value}
+                  disabled={disabled}
+                  onChange={() => update({ gender: option.value })}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {entries.length > 0 ? (
+          <details className="q-rmet-glossary">
+            <summary>查看词义</summary>
+            <dl>
+              {entries.map((entry) => (
+                <div key={entry.term} className="q-rmet-glossary-entry">
+                  <dt>
+                    {entry.term}
+                    {entry.english ? `（${entry.english}）` : ""}
+                  </dt>
+                  <dd>
+                    {entry.chineseNote ?? entry.englishNote ?? ""}
+                    {entry.example ? ` 例句：${entry.example}` : ""}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        ) : null}
+        {errorMessage}
+      </div>
     </div>
   );
 }

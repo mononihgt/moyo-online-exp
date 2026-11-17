@@ -128,6 +128,7 @@ class MapGroupVersion(Base):
     performance_floor_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=3500)
     performance_cap_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=5500)
     showup_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=1000)
+    scale_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     factors_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     content_hash: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -196,6 +197,7 @@ class InstructionVersion(Base):
     role: Mapped[int] = mapped_column(Integer, nullable=False)
     markdown: Mapped[str] = mapped_column(Text, nullable=False)
     min_reading_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
+    comprehension_questions_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     content_hash: Mapped[str | None] = mapped_column(String(80), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -329,12 +331,38 @@ class RoomParticipant(Base):
     instruction_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     instruction_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     instruction_connected_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    comprehension_passed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     questionnaire_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=QUESTIONNAIRE_NOT_STARTED
     )
     questionnaire_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class ComprehensionAttempt(Base):
+    __tablename__ = "comprehension_attempts"
+    __table_args__ = (
+        UniqueConstraint(
+            "room_participant_id", "attempt_number", name="uq_comprehension_attempts_attempt"
+        ),
+        UniqueConstraint(
+            "room_participant_id", "client_msg_id", name="uq_comprehension_attempts_client_msg"
+        ),
+        Index("ix_comprehension_attempts_room_participant", "room_id", "room_participant_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    room_id: Mapped[str] = mapped_column(String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False)
+    room_participant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("room_participants.id", ondelete="CASCADE"), nullable=False
+    )
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    client_msg_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    answers_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    results_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
 
 class QuestionnaireDraft(Base):
@@ -486,6 +514,7 @@ class Payment(Base):
     base_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     performance_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     showup_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    scale_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     override_amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     source: Mapped[str] = mapped_column(

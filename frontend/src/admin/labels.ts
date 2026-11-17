@@ -202,6 +202,8 @@ export const QUESTION_TYPE_LABELS: Record<string, string> = {
   real_name: "真实姓名",
   alipay_phone: "支付宝手机号",
   identity_document: "身份证明",
+  svo_slider: "SVO 分配题",
+  rmet_item: "眼区测验题",
 };
 
 export const MAP_GROUP_MODE_LABELS: Record<MapGroupMode, string> = {

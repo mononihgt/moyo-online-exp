@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ImagePlus, Lock, Plus, Save, Upload } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Copy,
+  ImagePlus,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import type {
+  ComprehensionQuestion,
   InstructionVersion,
   MapGroupVersion,
   MediaAsset,
@@ -33,11 +45,27 @@ import { MAP_GROUP_MODE_LABELS } from "../labels";
 type Selection = string | "new" | null;
 type Role = 1 | 2;
 
+interface DraftQuizOption {
+  value: string;
+  label: string;
+}
+
+interface DraftQuizQuestion {
+  id: string;
+  prompt: string;
+  imageAssetId: string;
+  options: DraftQuizOption[];
+  correctValue: string;
+  hint: string;
+  explanation: string;
+}
+
 interface DraftState {
   mapGroupVersionId: string;
   role: Role;
   markdown: string;
   minReadingSeconds: string;
+  comprehensionQuestions: DraftQuizQuestion[];
 }
 
 const DEFAULT_MIN_SECONDS = "120";
@@ -48,6 +76,25 @@ function emptyDraft(mapGroupVersionId = ""): DraftState {
     role: 1,
     markdown: "",
     minReadingSeconds: DEFAULT_MIN_SECONDS,
+    comprehensionQuestions: [],
+  };
+}
+
+function draftQuizQuestion(questions: DraftQuizQuestion[]): DraftQuizQuestion {
+  let index = questions.length + 1;
+  const existing = new Set(questions.map((question) => question.id));
+  while (existing.has(`quiz_${index}`)) index += 1;
+  return {
+    id: `quiz_${index}`,
+    prompt: "",
+    imageAssetId: "",
+    options: [
+      { value: "opt_1", label: "" },
+      { value: "opt_2", label: "" },
+    ],
+    correctValue: "",
+    hint: "",
+    explanation: "",
   };
 }
 
@@ -57,7 +104,61 @@ function draftFromVersion(version: InstructionVersion): DraftState {
     role: version.role,
     markdown: version.contentMarkdown,
     minReadingSeconds: String(version.minReadingSeconds),
+    comprehensionQuestions: (version.comprehensionQuestions ?? []).map((question) => ({
+      id: question.id,
+      prompt: question.prompt,
+      imageAssetId: question.imageAssetId ?? "",
+      options: question.options.map((option) => ({ ...option })),
+      correctValue: question.correctValue,
+      hint: question.hint ?? "",
+      explanation: question.explanation ?? "",
+    })),
   };
+}
+
+function buildComprehensionPayload(
+  draft: DraftQuizQuestion[],
+): { questions: ComprehensionQuestion[]; errors: string[] } {
+  const errors: string[] = [];
+  const questions: ComprehensionQuestion[] = [];
+  const seenIds = new Set<string>();
+  draft.forEach((question, index) => {
+    const prefix = `理解测验第 ${index + 1} 题`;
+    const id = question.id.trim();
+    if (!id) errors.push(`${prefix}缺少 id`);
+    if (seenIds.has(id)) errors.push(`${prefix}的 id 重复`);
+    seenIds.add(id);
+    const prompt = question.prompt.trim();
+    if (!prompt) errors.push(`${prefix}的题干不能为空`);
+    const options: { value: string; label: string }[] = [];
+    const seenLabels = new Set<string>();
+    question.options.forEach((option, optionIndex) => {
+      const label = option.label.trim();
+      if (!label) errors.push(`${prefix}第 ${optionIndex + 1} 个选项的文字不能为空`);
+      if (label && seenLabels.has(label)) errors.push(`${prefix}的选项文字重复：${label}`);
+      seenLabels.add(label);
+      if (label) options.push({ value: option.value, label });
+    });
+    if (options.length < 2 || options.length > 6) {
+      errors.push(`${prefix}需要 2 到 6 个选项`);
+    }
+    if (!options.some((option) => option.value === question.correctValue)) {
+      errors.push(`${prefix}需要标记一个正确答案`);
+    }
+    const payload: ComprehensionQuestion = {
+      id,
+      prompt,
+      options,
+      correctValue: question.correctValue,
+    };
+    if (question.imageAssetId) payload.imageAssetId = question.imageAssetId;
+    const hint = question.hint.trim();
+    if (hint) payload.hint = hint;
+    const explanation = question.explanation.trim();
+    if (explanation) payload.explanation = explanation;
+    questions.push(payload);
+  });
+  return { questions, errors };
 }
 
 function derivedName(prefix: string, role: Role): string {
@@ -78,6 +179,10 @@ export function InstructionsPage() {
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyGroupId, setCopyGroupId] = useState("");
+  const [copyRole, setCopyRole] = useState<Role>(1);
+  const [copying, setCopying] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -98,11 +203,16 @@ export function InstructionsPage() {
   const previewName =
     selectedGroupPrefix !== null ? derivedName(selectedGroupPrefix, draft.role) : null;
 
+  const savedComprehension =
+    selected !== null
+      ? JSON.stringify(draftFromVersion(selected).comprehensionQuestions)
+      : "[]";
   const dirty =
     isNew ||
     (selected !== null &&
       (draft.markdown !== savedMarkdown ||
-        draft.minReadingSeconds !== String(selected.minReadingSeconds)));
+        draft.minReadingSeconds !== String(selected.minReadingSeconds) ||
+        JSON.stringify(draft.comprehensionQuestions) !== savedComprehension));
 
   const applyVersion = useCallback((version: InstructionVersion | null) => {
     if (version === null) {
@@ -189,6 +299,40 @@ export function InstructionsPage() {
     setError(null);
   }
 
+  function openCopy() {
+    if (selected === null) return;
+    const matchingGroup =
+      publishedGroups.find((group) => group.name === selected.mapGroupPrefix) ??
+      publishedGroups[0] ??
+      null;
+    setCopyGroupId(matchingGroup?.versionId ?? "");
+    setCopyRole(selected.role);
+    setCopyOpen(true);
+    setError(null);
+  }
+
+  async function handleCopy() {
+    if (selected === null || !copyGroupId || copying) return;
+    setCopying(true);
+    setError(null);
+    try {
+      const response = await adminApi.post<{ instruction: InstructionVersion }>(
+        `/instructions/${selected.id}/copy`,
+        { mapGroupVersionId: copyGroupId, role: copyRole },
+      );
+      await loadVersions(response.instruction.id);
+      setCopyOpen(false);
+      notify(
+        `已复制为 ${response.instruction.name} 第 ${response.instruction.version} 版草稿`,
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setCopying(false);
+    }
+  }
+
   function insertAsset(asset: MediaAsset) {
     const snippet = `![${asset.filename}](asset://${asset.id})`;
     const textarea = textareaRef.current;
@@ -228,6 +372,117 @@ export function InstructionsPage() {
     }
   }
 
+  async function uploadQuizImage(file: File, questionIndex: number) {
+    setUploading(true);
+    setMediaError(null);
+    try {
+      const response = await adminApi.upload<MediaUploadResponse>(
+        "/media",
+        imageUploadForm(file, "instruction-image"),
+      );
+      setMedia((current) => [response.asset, ...current]);
+      patchQuizQuestion(questionIndex, { imageAssetId: response.asset.id });
+      notify(`已为理解测验第 ${questionIndex + 1} 题设置配图`);
+    } catch (err) {
+      setMediaError(errorMessage(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function patchQuizQuestion(
+    index: number,
+    patch: Partial<DraftQuizQuestion>,
+  ) {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: current.comprehensionQuestions.map((question, position) =>
+        position === index ? { ...question, ...patch } : question,
+      ),
+    }));
+  }
+
+  function patchQuizOption(index: number, optionIndex: number, label: string) {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: current.comprehensionQuestions.map((question, position) =>
+        position === index
+          ? {
+              ...question,
+              options: question.options.map((option, optionPosition) =>
+                optionPosition === optionIndex ? { ...option, label } : option,
+              ),
+            }
+          : question,
+      ),
+    }));
+  }
+
+  function addQuizOption(index: number) {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: current.comprehensionQuestions.map((question, position) => {
+        if (position !== index || question.options.length >= 6) return question;
+        let optionIndex = question.options.length + 1;
+        const existing = new Set(question.options.map((option) => option.value));
+        while (existing.has(`opt_${optionIndex}`)) optionIndex += 1;
+        return {
+          ...question,
+          options: [
+            ...question.options,
+            { value: `opt_${optionIndex}`, label: "" },
+          ],
+        };
+      }),
+    }));
+  }
+
+  function removeQuizOption(index: number, optionIndex: number) {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: current.comprehensionQuestions.map((question, position) => {
+        if (position !== index || question.options.length <= 2) return question;
+        const removed = question.options[optionIndex];
+        const options = question.options.filter((_option, position2) => position2 !== optionIndex);
+        return {
+          ...question,
+          options,
+          correctValue:
+            question.correctValue === removed.value ? "" : question.correctValue,
+        };
+      }),
+    }));
+  }
+
+  function addQuizQuestion() {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: [
+        ...current.comprehensionQuestions,
+        draftQuizQuestion(current.comprehensionQuestions),
+      ],
+    }));
+  }
+
+  function removeQuizQuestion(index: number) {
+    setDraft((current) => ({
+      ...current,
+      comprehensionQuestions: current.comprehensionQuestions.filter(
+        (_question, position) => position !== index,
+      ),
+    }));
+  }
+
+  function moveQuizQuestion(index: number, direction: -1 | 1) {
+    setDraft((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.comprehensionQuestions.length) return current;
+      const next = [...current.comprehensionQuestions];
+      [next[index], next[target]] = [next[target], next[index]];
+      return { ...current, comprehensionQuestions: next };
+    });
+  }
+
   function validateDraft(): string | null {
     if (isNew) {
       if (!draft.mapGroupVersionId) return "请选择已发布的地图组";
@@ -238,6 +493,8 @@ export function InstructionsPage() {
     if (!Number.isInteger(seconds) || seconds < 0) {
       return "最短阅读时间必须是非负整数";
     }
+    const quiz = buildComprehensionPayload(draft.comprehensionQuestions);
+    if (quiz.errors.length > 0) return quiz.errors[0];
     return null;
   }
 
@@ -248,6 +505,9 @@ export function InstructionsPage() {
       return null;
     }
     const minReadingSeconds = Number(draft.minReadingSeconds);
+    const comprehensionQuestions = buildComprehensionPayload(
+      draft.comprehensionQuestions,
+    ).questions;
     try {
       if (isNew) {
         const response = await adminApi.post<{ instruction: InstructionVersion }>(
@@ -257,6 +517,7 @@ export function InstructionsPage() {
             role: draft.role,
             markdown: draft.markdown,
             minReadingSeconds,
+            comprehensionQuestions,
           },
         );
         await loadVersions(response.instruction.id);
@@ -272,6 +533,7 @@ export function InstructionsPage() {
           {
             markdown: draft.markdown,
             minReadingSeconds,
+            comprehensionQuestions,
           },
         );
         await loadVersions(selected.id);
@@ -448,32 +710,106 @@ export function InstructionsPage() {
                 ) : undefined
               }
               actions={
-                readOnly ? undefined : (
-                  <>
+                <>
+                  {selected !== null ? (
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"
-                      onClick={() => void handleSave()}
-                      disabled={saving || publishing || (!dirty && !isNew)}
-                      data-testid="instruction-save"
+                      onClick={openCopy}
+                      data-testid="instruction-copy"
                     >
-                      <Save size={15} />
-                      {saving ? "保存中" : "保存草稿"}
+                      <Copy size={15} />
+                      复制为新草稿
                     </button>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-primary"
-                      onClick={() => void handlePublish()}
-                      disabled={saving || publishing}
-                      data-testid="instruction-publish"
-                    >
-                      <CheckCircle2 size={15} />
-                      {publishing ? "发布中" : "发布"}
-                    </button>
-                  </>
-                )
+                  ) : null}
+                  {readOnly ? null : (
+                    <>
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-secondary"
+                        onClick={() => void handleSave()}
+                        disabled={saving || publishing || (!dirty && !isNew)}
+                        data-testid="instruction-save"
+                      >
+                        <Save size={15} />
+                        {saving ? "保存中" : "保存草稿"}
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-primary"
+                        onClick={() => void handlePublish()}
+                        disabled={saving || publishing}
+                        data-testid="instruction-publish"
+                      >
+                        <CheckCircle2 size={15} />
+                        {publishing ? "发布中" : "发布"}
+                      </button>
+                    </>
+                  )}
+                </>
               }
             />
+
+            {copyOpen && selected !== null ? (
+              <div className="admin-form-section" data-testid="instruction-copy-panel">
+                <SectionHeader
+                  title="复制为新草稿"
+                  meta={<span>正文、最短阅读时间和理解测验会一起复制</span>}
+                />
+                <div className="admin-form-row">
+                  <Field label="目标地图组" htmlFor="instruction-copy-group">
+                    <select
+                      id="instruction-copy-group"
+                      className="admin-select"
+                      value={copyGroupId}
+                      onChange={(event) => setCopyGroupId(event.target.value)}
+                    >
+                      {publishedGroups.map((group) => (
+                        <option key={group.versionId} value={group.versionId}>
+                          {group.name} · 第 {group.version} 版
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="目标角色" htmlFor="instruction-copy-role">
+                    <select
+                      id="instruction-copy-role"
+                      className="admin-select"
+                      value={copyRole}
+                      onChange={(event) =>
+                        setCopyRole(Number(event.target.value) === 2 ? 2 : 1)
+                      }
+                    >
+                      <option value={1}>玩家 A（角色 1）</option>
+                      <option value={2}>玩家 B（角色 2）</option>
+                    </select>
+                  </Field>
+                </div>
+                {copyRole !== selected.role ? (
+                  <InlineNotice tone="warning">
+                    目标角色与来源不同，请核对与角色有关的题目答案。
+                  </InlineNotice>
+                ) : null}
+                <div className="admin-inline-actions">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-primary"
+                    onClick={() => void handleCopy()}
+                    disabled={copying || !copyGroupId}
+                    data-testid="instruction-copy-confirm"
+                  >
+                    {copying ? "复制中" : "复制"}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    onClick={() => setCopyOpen(false)}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {readOnly ? (
               <>
@@ -506,6 +842,46 @@ export function InstructionsPage() {
                 <div className="admin-preview" style={{ border: "1px solid var(--admin-border)" }}>
                   <MarkdownPreview markdown={draft.markdown} />
                 </div>
+                <section className="admin-form-section">
+                  <SectionHeader
+                    title="理解测验"
+                    meta={
+                      <span>
+                        {selected.comprehensionQuestions.length === 0
+                          ? "未设置理解测验"
+                          : `${selected.comprehensionQuestions.length} 道题`}
+                      </span>
+                    }
+                  />
+                  {selected.comprehensionQuestions.map((question, index) => (
+                    <div key={question.id} className="admin-quiz-readonly">
+                      <p className="admin-label">
+                        第 {index + 1} 题：{question.prompt}
+                      </p>
+                      {question.imageAssetId ? (
+                        <img
+                          src={`/media/${question.imageAssetId}`}
+                          alt={`第 ${index + 1} 题配图`}
+                          style={{ maxWidth: "320px", borderRadius: "8px" }}
+                        />
+                      ) : null}
+                      <ul className="admin-validation-list">
+                        {question.options.map((option) => (
+                          <li key={option.value}>
+                            {option.label}
+                            {option.value === question.correctValue ? "（正确答案）" : ""}
+                          </li>
+                        ))}
+                      </ul>
+                      {question.hint ? (
+                        <p className="admin-hint">答错提示：{question.hint}</p>
+                      ) : null}
+                      {question.explanation ? (
+                        <p className="admin-hint">答对解释：{question.explanation}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </section>
               </>
             ) : (
               <form
@@ -685,6 +1061,175 @@ export function InstructionsPage() {
                     <MarkdownPreview markdown={draft.markdown} />
                   </div>
                 </div>
+
+                <section className="admin-form-section" data-testid="instruction-quiz-editor">
+                  <SectionHeader
+                    title="理解测验"
+                    meta={<span>全部答对后才能进入实验；不添加题目表示不测验</span>}
+                    actions={
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-secondary admin-btn-sm"
+                        onClick={addQuizQuestion}
+                        data-testid="instruction-quiz-add"
+                      >
+                        <Plus size={14} />
+                        添加题目
+                      </button>
+                    }
+                  />
+                  {draft.comprehensionQuestions.length === 0 ? (
+                    <p className="admin-hint">尚未添加理解测验题目。</p>
+                  ) : null}
+                  {draft.comprehensionQuestions.map((question, index) => (
+                    <div key={question.id} className="admin-card admin-quiz-editor-card">
+                      <div className="admin-version-item-head">
+                        <strong>第 {index + 1} 题</strong>
+                        <div className="admin-inline-actions">
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            onClick={() => moveQuizQuestion(index, -1)}
+                            disabled={index === 0}
+                            aria-label={`上移第 ${index + 1} 题`}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            onClick={() => moveQuizQuestion(index, 1)}
+                            disabled={index === draft.comprehensionQuestions.length - 1}
+                            aria-label={`下移第 ${index + 1} 题`}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            onClick={() => removeQuizQuestion(index)}
+                            aria-label={`删除第 ${index + 1} 题`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                      <Field label="题干" htmlFor={`quiz-prompt-${index}`}>
+                        <textarea
+                          id={`quiz-prompt-${index}`}
+                          className="admin-textarea"
+                          value={question.prompt}
+                          onChange={(event) =>
+                            patchQuizQuestion(index, { prompt: event.target.value })
+                          }
+                          style={{ minHeight: "60px" }}
+                        />
+                      </Field>
+                      <div className="admin-form-row">
+                        <Field label="配图（可选）" htmlFor={`quiz-image-${index}`}>
+                          <select
+                            id={`quiz-image-${index}`}
+                            className="admin-select"
+                            value={question.imageAssetId}
+                            onChange={(event) =>
+                              patchQuizQuestion(index, {
+                                imageAssetId: event.target.value,
+                              })
+                            }
+                          >
+                            <option value="">不使用配图</option>
+                            {media.map((asset) => (
+                              <option key={asset.id} value={asset.id}>
+                                {asset.filename}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label="上传配图" htmlFor={`quiz-upload-${index}`}>
+                          <input
+                            id={`quiz-upload-${index}`}
+                            type="file"
+                            accept="image/png,image/jpeg"
+                            disabled={uploading}
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              if (file) void uploadQuizImage(file, index);
+                              event.target.value = "";
+                            }}
+                          />
+                        </Field>
+                      </div>
+                      <div className="admin-quiz-options">
+                        <span className="admin-label">选项与正确答案</span>
+                        {question.options.map((option, optionIndex) => (
+                          <div key={option.value} className="admin-quiz-option-row">
+                            <input
+                              type="radio"
+                              name={`quiz-correct-${index}`}
+                              checked={question.correctValue === option.value}
+                              onChange={() =>
+                                patchQuizQuestion(index, { correctValue: option.value })
+                              }
+                              aria-label={`第 ${optionIndex + 1} 个选项为正确答案`}
+                            />
+                            <input
+                              className="admin-input"
+                              value={option.label}
+                              onChange={(event) =>
+                                patchQuizOption(index, optionIndex, event.target.value)
+                              }
+                              placeholder={`选项 ${optionIndex + 1}`}
+                            />
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-secondary admin-btn-sm"
+                              onClick={() => removeQuizOption(index, optionIndex)}
+                              disabled={question.options.length <= 2}
+                              aria-label={`删除第 ${optionIndex + 1} 个选项`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={() => addQuizOption(index)}
+                          disabled={question.options.length >= 6}
+                        >
+                          <Plus size={14} />
+                          添加选项
+                        </button>
+                      </div>
+                      <div className="admin-form-row">
+                        <Field label="答错提示（可选）" htmlFor={`quiz-hint-${index}`}>
+                          <textarea
+                            id={`quiz-hint-${index}`}
+                            className="admin-textarea"
+                            value={question.hint}
+                            onChange={(event) =>
+                              patchQuizQuestion(index, { hint: event.target.value })
+                            }
+                            style={{ minHeight: "56px" }}
+                          />
+                        </Field>
+                        <Field label="答对解释（可选）" htmlFor={`quiz-explanation-${index}`}>
+                          <textarea
+                            id={`quiz-explanation-${index}`}
+                            className="admin-textarea"
+                            value={question.explanation}
+                            onChange={(event) =>
+                              patchQuizQuestion(index, {
+                                explanation: event.target.value,
+                              })
+                            }
+                            style={{ minHeight: "56px" }}
+                          />
+                        </Field>
+                      </div>
+                    </div>
+                  ))}
+                </section>
               </form>
             )}
 

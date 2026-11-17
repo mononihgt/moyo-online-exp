@@ -1,5 +1,9 @@
 import { formatShanghaiDate } from "../shared/format";
-import type { IdentityDocumentAnswer, QuestionnaireQuestion } from "../shared/types";
+import type {
+  IdentityDocumentAnswer,
+  QuestionnaireQuestion,
+  RmetAnswer,
+} from "../shared/types";
 
 const ALIPAY_PHONE_PATTERN = /^1[3-9]\d{9}$/;
 const ID_CARD_PATTERN = /^\d{17}[\dX]$/;
@@ -20,6 +24,25 @@ export function isIdentityDocumentAnswer(value: unknown): value is IdentityDocum
   const record = value as Record<string, unknown>;
   if (record.documentType !== "id_card" && record.documentType !== "passport") return false;
   return typeof record.number === "string";
+}
+
+export function isRmetAnswer(value: unknown): value is RmetAnswer {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (record.state !== undefined && typeof record.state !== "string") return false;
+  if (record.gender !== undefined && record.gender !== "male" && record.gender !== "female") {
+    return false;
+  }
+  return true;
+}
+
+export function isRmetAnswerComplete(value: unknown): value is Required<RmetAnswer> {
+  return (
+    isRmetAnswer(value) &&
+    typeof value.state === "string" &&
+    value.state !== "" &&
+    (value.gender === "male" || value.gender === "female")
+  );
 }
 
 export function isValidAlipayPhone(value: string): boolean {
@@ -82,6 +105,22 @@ export function validateAnswerValue(question: QuestionnaireQuestion, value: unkn
         return isValidIdCardNumber(number) ? null : ID_CARD_MESSAGE;
       }
       return isValidPassportNumber(number) ? null : PASSPORT_MESSAGE;
+    }
+    case "svo_slider": {
+      if (value === undefined || value === null) return null;
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 8) {
+        return "请选择一个分配方案。";
+      }
+      return null;
+    }
+    case "rmet_item": {
+      if (value === undefined || value === null) return null;
+      if (!isRmetAnswer(value)) return "请选择最符合图中人物心理状态的词，并判断人物性别。";
+      const allowed = new Set((question.options ?? []).map((option) => option.value));
+      if (value.state !== undefined && !allowed.has(value.state)) {
+        return "请选择最符合图中人物心理状态的词，并判断人物性别。";
+      }
+      return null;
     }
     default:
       return null;

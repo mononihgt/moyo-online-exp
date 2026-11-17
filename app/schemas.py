@@ -93,6 +93,7 @@ class MapPaymentInput(ApiModel):
     performance_floor_cents: int = Field(default=3500, ge=0)
     performance_cap_cents: int = Field(default=5500, ge=0)
     showup_pay_cents: int = Field(default=1000, ge=0)
+    scale_pay_cents: int = Field(default=0, ge=0)
 
 
 class MapDefinition(ApiModel):
@@ -149,11 +150,18 @@ class InstructionVersionCreate(ApiModel):
     role: Literal[1, 2]
     markdown: str
     min_reading_seconds: int = Field(default=120, ge=0)
+    comprehension_questions: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class InstructionVersionPatch(ApiModel):
     markdown: str | None = None
     min_reading_seconds: int | None = Field(default=None, ge=0)
+    comprehension_questions: list[dict[str, Any]] | None = None
+
+
+class InstructionVersionCopy(ApiModel):
+    map_group_version_id: str
+    role: Literal[1, 2]
 
 
 class QuestionnaireVersionCreate(ApiModel):

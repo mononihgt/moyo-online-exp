@@ -422,6 +422,10 @@ export function RoomConfigFields({
               <span>到场费</span>
               <strong>{formatMoney(selectedGroup.payment.showupPayCents)}</strong>
             </div>
+            <div className="admin-derived-item">
+              <span>量表费</span>
+              <strong>{formatMoney(selectedGroup.payment.scalePayCents ?? 0)}</strong>
+            </div>
           </div>
         ) : (
           <p className="admin-hint admin-derived-placeholder">

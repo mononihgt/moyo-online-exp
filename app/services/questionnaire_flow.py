@@ -1,5 +1,7 @@
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -24,12 +26,15 @@ from ..models import (
 from ..timeutil import isoformat_utc, utcnow
 from .events import add_event
 from .identities import create_identity_if_absent
+from .instructions import render_markdown
 from .jatos import build_questionnaire_token, read_questionnaire_token
 from .locking import room_lock
 from .payments import serialize_payment, upsert_payment
 from .questionnaires import (
     QuestionnaireValidationError,
+    participant_schema,
     protected_question_ids,
+    questionnaire_kind,
     serialize_questionnaire,
     split_protected_answers,
 )
@@ -51,12 +56,37 @@ def _strip_protected_answers(schema: dict, answers: dict | None) -> dict | None:
 
 
 def _split_answers(
-    schema: dict, answers: dict, *, enforce_required: bool
+    schema: dict, answers: dict, *, enforce_required: bool, kind: str
 ) -> tuple[dict, dict | None]:
     try:
-        return split_protected_answers(schema, answers, enforce_required=enforce_required)
+        return split_protected_answers(
+            schema, answers, enforce_required=enforce_required, kind=kind
+        )
     except QuestionnaireValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+def _participant_questionnaire(questionnaire: QuestionnaireVersion, kind: str, token: str) -> dict:
+    data = serialize_questionnaire(questionnaire)
+    schema = participant_schema(questionnaire.schema_json, kind)
+    base_url = get_settings().public_base_url.rstrip("/")
+    media_url = f"{base_url}/api/jatos/questionnaire/media"
+    token_suffix = f"?token={quote(token)}"
+    for page in schema["pages"]:
+        if page.get("description"):
+            description_html = render_markdown(page["description"])
+            page["descriptionHtml"] = re.sub(
+                r"/media/([0-9a-fA-F-]{36})",
+                lambda match: f"{media_url}/{match.group(1)}{token_suffix}",
+                description_html,
+            )
+        for question in page["questions"]:
+            if question.get("imageAssetId"):
+                question["imageUrl"] = (
+                    f"{media_url}/{question['imageAssetId']}{token_suffix}"
+                )
+    data["schema"] = schema
+    return data
 
 
 async def _upsert_identity(
@@ -151,13 +181,15 @@ async def _questionnaire_context_locked(db: AsyncSession, token: str) -> dict:
             room_participant.questionnaire_started_at = room_participant.questionnaire_started_at or utcnow()
     await db.commit()
     settings = get_settings()
+    kind = questionnaire_kind(room)
     return {
         "roomId": room.id,
         "roomStatus": room.status,
         "archiveReason": room.archive_reason,
         "analysisCode": room_participant.analysis_code,
         "completed": room_participant.questionnaire_status == QUESTIONNAIRE_COMPLETED,
-        "questionnaire": serialize_questionnaire(questionnaire),
+        "questionnaireKind": kind,
+        "questionnaire": _participant_questionnaire(questionnaire, kind, token),
         "draftAnswers": (
             _strip_protected_answers(questionnaire.schema_json, draft_row.answers_json)
             if draft_row is not None and existing is None
@@ -203,7 +235,10 @@ async def _save_draft_locked(db: AsyncSession, token: str, answers: dict) -> dic
     if room.status not in (ROOM_QUESTIONNAIRE, ROOM_ARCHIVED):
         raise HTTPException(status.HTTP_409_CONFLICT, "当前实验不在问卷阶段")
     sanitized_answers, _identity = _split_answers(
-        questionnaire.schema_json, answers, enforce_required=False
+        questionnaire.schema_json,
+        answers,
+        enforce_required=False,
+        kind=questionnaire_kind(room),
     )
     row = await db.execute(
         select(QuestionnaireDraft).where(
@@ -261,7 +296,10 @@ async def complete_questionnaire(
     existing_attempt = existing_attempt_query.scalars().first()
     questionnaire = await db.get(QuestionnaireVersion, room.questionnaire_version_id)
     sanitized_answers, identity = _split_answers(
-        questionnaire.schema_json, answers, enforce_required=True
+        questionnaire.schema_json,
+        answers,
+        enforce_required=True,
+        kind=questionnaire_kind(room),
     )
     if identity is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "缺少受保护身份字段")

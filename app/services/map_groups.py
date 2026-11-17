@@ -34,6 +34,7 @@ PAYMENT_FIELDS = (
     ("performance_floor_cents", "performanceFloorCents"),
     ("performance_cap_cents", "performanceCapCents"),
     ("showup_pay_cents", "showupPayCents"),
+    ("scale_pay_cents", "scalePayCents"),
 )
 
 
@@ -232,10 +233,16 @@ def _validate_payment(payment: Any) -> dict:
     if not isinstance(payment, dict):
         raise MapGroupValidationError("费用参数必须是对象")
     normalized = {}
+    zero_allowed = ("performance_floor_cents", "scale_pay_cents")
     for field, _camel in PAYMENT_FIELDS:
-        value = _require_int(payment.get(field), field)
-        if value < 0 or (field != "performance_floor_cents" and value == 0):
-            raise MapGroupValidationError("回合上限、倒计时、休息和费用必须为正数")
+        raw = payment.get(field)
+        if field == "scale_pay_cents" and raw is None:
+            raw = 0
+        value = _require_int(raw, field)
+        if value < 0 or (field not in zero_allowed and value == 0):
+            raise MapGroupValidationError(
+                "回合上限、倒计时、休息和费用必须为正数，绩效保底和量表费可以为 0"
+            )
         normalized[field] = value
     if normalized["performance_floor_cents"] > normalized["performance_cap_cents"]:
         raise MapGroupValidationError("绩效保底不能高于绩效上限")
@@ -399,6 +406,7 @@ def map_group_payment(version: MapGroupVersion) -> dict:
         "performanceFloorCents": version.performance_floor_cents,
         "performanceCapCents": version.performance_cap_cents,
         "showupPayCents": version.showup_pay_cents,
+        "scalePayCents": version.scale_pay_cents,
     }
 
 
@@ -546,6 +554,7 @@ def _version_payload(version: MapGroupVersion) -> dict:
             "performance_floor_cents": version.performance_floor_cents,
             "performance_cap_cents": version.performance_cap_cents,
             "showup_pay_cents": version.showup_pay_cents,
+            "scale_pay_cents": version.scale_pay_cents,
         },
         "maps": [
             {
@@ -585,6 +594,7 @@ def _apply_validated(version: MapGroupVersion, data: dict) -> None:
     version.performance_floor_cents = data["payment"]["performance_floor_cents"]
     version.performance_cap_cents = data["payment"]["performance_cap_cents"]
     version.showup_pay_cents = data["payment"]["showup_pay_cents"]
+    version.scale_pay_cents = data["payment"]["scale_pay_cents"]
     version.content_hash = map_group_content_hash(data)
 
 

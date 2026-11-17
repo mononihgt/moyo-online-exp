@@ -98,6 +98,7 @@ export interface Payment {
   basePayCents: number;
   performancePayCents: number;
   showupPayCents: number;
+  scalePayCents: number;
   overrideAmountCents: number | null;
   totalCents: number;
   source?: PaymentSource;
@@ -176,6 +177,7 @@ export interface MapGroupPayment {
   performanceFloorCents: number;
   performanceCapCents: number;
   showupPayCents: number;
+  scalePayCents: number;
 }
 
 export interface TroopProfileRef {
@@ -257,12 +259,49 @@ export interface InstructionVersion {
   role: Role;
   mapGroupPrefix: string;
   minReadingSeconds: number;
+  comprehensionQuestions: ComprehensionQuestion[];
   contentMarkdown: string;
   contentHtml: string;
   contentHash: string | null;
   status: VersionStatus;
   publishedAt: string | null;
   createdAt: string;
+}
+
+export interface ComprehensionOption {
+  value: string;
+  label: string;
+}
+
+export interface ComprehensionQuestion {
+  id: string;
+  prompt: string;
+  imageAssetId?: string;
+  options: ComprehensionOption[];
+  correctValue: string;
+  hint?: string;
+  explanation?: string;
+}
+
+export interface ComprehensionResult {
+  correct: boolean;
+  hint?: string;
+  explanation?: string;
+}
+
+export interface ComprehensionAttempt {
+  attempt: number;
+  answers: Record<string, string>;
+  results: Record<string, ComprehensionResult>;
+  passed: boolean;
+}
+
+export interface ComprehensionState {
+  required: boolean;
+  questions: Omit<ComprehensionQuestion, "correctValue" | "hint" | "explanation">[];
+  passed: boolean;
+  attemptCount: number;
+  lastAttempt: ComprehensionAttempt | null;
 }
 
 export type QuestionType =
@@ -274,7 +313,9 @@ export type QuestionType =
   | "number"
   | "real_name"
   | "alipay_phone"
-  | "identity_document";
+  | "identity_document"
+  | "svo_slider"
+  | "rmet_item";
 
 export type ProtectedQuestionType = "real_name" | "alipay_phone" | "identity_document";
 
@@ -295,6 +336,21 @@ export interface QuestionnaireQuestion {
   maxLabel?: string;
   maxLength?: number;
   help?: string;
+  selfValues?: number[];
+  otherValues?: number[];
+  example?: boolean;
+  examplePosition?: number;
+  imageAssetId?: string;
+  imageUrl?: string;
+  answerKey?: string;
+  genderKey?: RmetGender;
+}
+
+export type RmetGender = "male" | "female";
+
+export interface RmetAnswer {
+  state?: string;
+  gender?: RmetGender;
 }
 
 export interface IdentityDocumentAnswer {
@@ -302,14 +358,27 @@ export interface IdentityDocumentAnswer {
   number: string;
 }
 
+export interface GlossaryEntry {
+  term: string;
+  english?: string;
+  englishNote?: string;
+  chineseNote?: string;
+  example?: string;
+}
+
 export interface QuestionnairePage {
   id: string;
+  title?: string;
+  description?: string;
+  descriptionHtml?: string;
+  audience?: "formal";
   questions: QuestionnaireQuestion[];
 }
 
 export interface QuestionnaireSchema {
   title: string;
   description?: string;
+  glossary?: GlossaryEntry[];
   pages: QuestionnairePage[];
 }
 
@@ -383,6 +452,8 @@ export interface AdminRoomParticipant {
   instructionStartedAt: string | null;
   instructionCompletedAt: string | null;
   instructionConnectedSeconds: number;
+  comprehensionPassedAt: string | null;
+  comprehensionAttempts: number;
   questionnaireStatus: QuestionnaireStatus;
   completedAt: string | null;
   online: boolean;
@@ -413,6 +484,8 @@ export interface RoomMonitor {
     name: string;
     online: boolean;
     instructionCompleted: boolean;
+    comprehensionPassed: boolean;
+    comprehensionAttempts: number;
     questionnaireStatus: QuestionnaireStatus;
     disconnectedUntil: string | null;
   }[];
@@ -490,6 +563,7 @@ export interface QuestionnaireContext {
   analysisCode: string;
   completed: boolean;
   questionnaire: QuestionnaireVersion;
+  questionnaireKind?: "formal" | "technical_abort";
   draftAnswers: Record<string, unknown> | null;
   existingAnswers: Record<string, unknown> | null;
   redirectUrl: string;
@@ -521,6 +595,8 @@ export interface PartnerState {
   entered: boolean;
   startRequested: boolean;
   instructionCompleted: boolean;
+  comprehensionRequired?: boolean;
+  comprehensionPassed?: boolean;
   submitted?: boolean;
   ready?: boolean;
   disconnectedUntil: string | null;
@@ -533,8 +609,13 @@ export interface InstructionState {
   minReadingSeconds: number;
   connectedSeconds: number;
   completed: boolean;
+  ready: boolean;
+  comprehension: ComprehensionState;
   partnerCompleted: boolean;
+  partnerComprehensionRequired: boolean;
+  partnerReady: boolean;
   bothCompleted: boolean;
+  bothReady: boolean;
   canEnterGame: boolean;
   enterRequested: boolean;
   bothEnterRequested: boolean;
@@ -585,6 +666,7 @@ export interface RoomStateMessage {
   self: {
     startRequested: boolean;
     instructionCompleted: boolean;
+    comprehensionPassed: boolean;
     questionnaireStatus: QuestionnaireStatus | null;
     completedAt: string | null;
     canExit: boolean;

@@ -11,6 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..constants import VERSION_ARCHIVED, VERSION_DRAFT, VERSION_PUBLISHED
 from ..models import InstructionVersion, MapGroupVersion, MediaAsset
 from ..timeutil import isoformat_utc, utcnow
+from .comprehension import (
+    ComprehensionValidationError,
+    validate_comprehension_questions,
+)
 
 _MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": False}).enable("table").enable("strikethrough")
 _ASSET_REF = re.compile(r"asset://([0-9a-fA-F-]{36})")
@@ -32,17 +36,31 @@ def instruction_name(map_group_prefix: str, role: int) -> str:
     return f"{map_group_prefix}-{'A' if role == 1 else 'B'}"
 
 
-def validate_instruction(markdown: str, role: int, min_reading_seconds: int) -> None:
+def validate_instruction(
+    markdown: str,
+    role: int,
+    min_reading_seconds: int,
+    comprehension_questions: list[dict] | None = None,
+) -> None:
     if role not in (1, 2):
         raise ValueError("role 必须是 1 或 2")
     if not markdown.strip():
         raise ValueError("指导语正文不能为空")
     if min_reading_seconds < 0:
         raise ValueError("最短阅读时间不能为负")
+    try:
+        validate_comprehension_questions(comprehension_questions or [])
+    except ComprehensionValidationError as exc:
+        raise ValueError(str(exc)) from exc
 
 
-async def validate_instruction_assets(db: AsyncSession, markdown: str) -> None:
+async def validate_instruction_assets(
+    db: AsyncSession, markdown: str, comprehension_questions: list[dict] | None = None
+) -> None:
     asset_ids = set(_ASSET_REF.findall(markdown))
+    for question in comprehension_questions or []:
+        if question.get("imageAssetId"):
+            asset_ids.add(question["imageAssetId"])
     if not asset_ids:
         return
     rows = await db.execute(select(MediaAsset).where(MediaAsset.id.in_(asset_ids)))
@@ -75,6 +93,7 @@ def instruction_content_hash(payload: dict) -> str:
         "role": payload["role"],
         "markdown": payload["markdown"],
         "minReadingSeconds": payload["min_reading_seconds"],
+        "comprehensionQuestions": payload.get("comprehension_questions") or [],
     }
     encoded = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
@@ -89,6 +108,7 @@ def serialize_instruction(instruction: InstructionVersion, include_html: bool = 
         "version": instruction.version,
         "role": instruction.role,
         "minReadingSeconds": instruction.min_reading_seconds,
+        "comprehensionQuestions": instruction.comprehension_questions_json or [],
         "contentMarkdown": instruction.markdown,
         "contentHash": instruction.content_hash,
         "status": instruction.status,
@@ -119,8 +139,9 @@ async def create_instruction(db: AsyncSession, data: dict) -> InstructionVersion
     role = data["role"]
     markdown = data["markdown"]
     min_reading_seconds = data["min_reading_seconds"]
-    validate_instruction(markdown, role, min_reading_seconds)
-    await validate_instruction_assets(db, markdown)
+    comprehension_questions = data.get("comprehension_questions") or []
+    validate_instruction(markdown, role, min_reading_seconds, comprehension_questions)
+    await validate_instruction_assets(db, markdown, comprehension_questions)
     map_group = await _map_group_for_instruction(db, data["map_group_version_id"])
     name = instruction_name(map_group.name, role)
     payload = {
@@ -129,6 +150,7 @@ async def create_instruction(db: AsyncSession, data: dict) -> InstructionVersion
         "role": role,
         "markdown": markdown,
         "min_reading_seconds": min_reading_seconds,
+        "comprehension_questions": comprehension_questions,
     }
     instruction = InstructionVersion(
         name=name,
@@ -137,6 +159,7 @@ async def create_instruction(db: AsyncSession, data: dict) -> InstructionVersion
         role=role,
         markdown=markdown,
         min_reading_seconds=min_reading_seconds,
+        comprehension_questions_json=comprehension_questions,
         status=VERSION_DRAFT,
         content_hash=instruction_content_hash(payload),
     )
@@ -150,10 +173,14 @@ async def update_instruction(db: AsyncSession, instruction: InstructionVersion, 
         raise HTTPException(status.HTTP_409_CONFLICT, "已发布的指导语版本不可修改，请创建新版本")
     markdown = patch.get("markdown", instruction.markdown)
     min_reading_seconds = patch.get("min_reading_seconds", instruction.min_reading_seconds)
-    validate_instruction(markdown, instruction.role, min_reading_seconds)
-    await validate_instruction_assets(db, markdown)
+    comprehension_questions = patch.get(
+        "comprehension_questions", instruction.comprehension_questions_json or []
+    )
+    validate_instruction(markdown, instruction.role, min_reading_seconds, comprehension_questions)
+    await validate_instruction_assets(db, markdown, comprehension_questions)
     instruction.markdown = markdown
     instruction.min_reading_seconds = min_reading_seconds
+    instruction.comprehension_questions_json = comprehension_questions
     instruction.content_hash = instruction_content_hash(
         {
             "name": instruction.name,
@@ -161,6 +188,7 @@ async def update_instruction(db: AsyncSession, instruction: InstructionVersion, 
             "role": instruction.role,
             "markdown": markdown,
             "min_reading_seconds": min_reading_seconds,
+            "comprehension_questions": comprehension_questions,
         }
     )
     await db.flush()
@@ -168,8 +196,15 @@ async def update_instruction(db: AsyncSession, instruction: InstructionVersion, 
 
 
 async def publish_instruction(db: AsyncSession, instruction: InstructionVersion) -> InstructionVersion:
-    validate_instruction(instruction.markdown, instruction.role, instruction.min_reading_seconds)
-    await validate_instruction_assets(db, instruction.markdown)
+    validate_instruction(
+        instruction.markdown,
+        instruction.role,
+        instruction.min_reading_seconds,
+        instruction.comprehension_questions_json or [],
+    )
+    await validate_instruction_assets(
+        db, instruction.markdown, instruction.comprehension_questions_json or []
+    )
     rows = await db.execute(
         select(InstructionVersion).where(
             InstructionVersion.name == instruction.name,
@@ -188,7 +223,48 @@ async def publish_instruction(db: AsyncSession, instruction: InstructionVersion)
             "role": instruction.role,
             "markdown": instruction.markdown,
             "min_reading_seconds": instruction.min_reading_seconds,
+            "comprehension_questions": instruction.comprehension_questions_json or [],
         }
     )
+    await db.flush()
+    return instruction
+
+
+async def copy_instruction(
+    db: AsyncSession, source: InstructionVersion, data: dict
+) -> InstructionVersion:
+    map_group = await _map_group_for_instruction(db, data["map_group_version_id"])
+    target_role = data["role"]
+    target_name = instruction_name(map_group.name, target_role)
+    comprehension_questions = [
+        dict(question) for question in (source.comprehension_questions_json or [])
+    ]
+    validate_instruction(
+        source.markdown,
+        target_role,
+        source.min_reading_seconds,
+        comprehension_questions,
+    )
+    await validate_instruction_assets(db, source.markdown, comprehension_questions)
+    payload = {
+        "name": target_name,
+        "map_group_prefix": map_group.name,
+        "role": target_role,
+        "markdown": source.markdown,
+        "min_reading_seconds": source.min_reading_seconds,
+        "comprehension_questions": comprehension_questions,
+    }
+    instruction = InstructionVersion(
+        name=target_name,
+        map_group_prefix=map_group.name,
+        version=await next_instruction_version(db, target_name),
+        role=target_role,
+        markdown=source.markdown,
+        min_reading_seconds=source.min_reading_seconds,
+        comprehension_questions_json=comprehension_questions,
+        status=VERSION_DRAFT,
+        content_hash=instruction_content_hash(payload),
+    )
+    db.add(instruction)
     await db.flush()
     return instruction

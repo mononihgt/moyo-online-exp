@@ -294,9 +294,16 @@ export default function CompletePage() {
                     </span>
                   </div>
                 ) : null}
+                {payment.scalePayCents > 0 ? (
+                  <div className="p-payment-row">
+                    <span>量表费</span>
+                    <span className="p-mono">{formatMoney(payment.scalePayCents)}</span>
+                  </div>
+                ) : null}
                 {payment.showupPayCents === 0 &&
                 payment.basePayCents === 0 &&
-                payment.performancePayCents === 0 ? (
+                payment.performancePayCents === 0 &&
+                payment.scalePayCents === 0 ? (
                   <div className="p-payment-row">
                     <span>补偿金额</span>
                     <span className="p-mono">
@@ -416,6 +423,12 @@ export default function CompletePage() {
                       <span>绩效费</span>
                       <span className="p-mono">
                         {formatMoney(payment.performancePayCents)}
+                      </span>
+                    </div>
+                    <div className="p-payment-row">
+                      <span>量表费</span>
+                      <span className="p-mono">
+                        {formatMoney(payment.scalePayCents)}
                       </span>
                     </div>
                     <div className="p-payment-row p-payment-total">

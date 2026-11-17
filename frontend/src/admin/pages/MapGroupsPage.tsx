@@ -84,6 +84,7 @@ interface MapGroupFormState {
   performanceFloorYuan: string;
   performanceCapYuan: string;
   showupPayYuan: string;
+  scalePayYuan: string;
 }
 
 interface ProfileEntry {
@@ -99,6 +100,7 @@ const DEFAULT_PAYMENT = {
   performanceFloorCents: 3500,
   performanceCapCents: 5500,
   showupPayCents: 1000,
+  scalePayCents: 1000,
 };
 
 function emptyCells(total: number): (string | null)[] {
@@ -260,6 +262,7 @@ function newFormState(profileVersionId: string, formalTrials: number): MapGroupF
     performanceFloorYuan: yuanFromCents(DEFAULT_PAYMENT.performanceFloorCents),
     performanceCapYuan: yuanFromCents(DEFAULT_PAYMENT.performanceCapCents),
     showupPayYuan: yuanFromCents(DEFAULT_PAYMENT.showupPayCents),
+    scalePayYuan: yuanFromCents(DEFAULT_PAYMENT.scalePayCents),
   };
 }
 
@@ -303,6 +306,7 @@ function formFromVersion(version: MapGroupVersion): MapGroupFormState {
     performanceFloorYuan: yuanFromCents(version.payment.performanceFloorCents),
     performanceCapYuan: yuanFromCents(version.payment.performanceCapCents),
     showupPayYuan: yuanFromCents(version.payment.showupPayCents),
+    scalePayYuan: yuanFromCents(version.payment.scalePayCents ?? 0),
   };
 }
 
@@ -966,11 +970,13 @@ export function MapGroupsPage() {
     const performanceFloorCents = parseNonNegativeCents(form.performanceFloorYuan);
     const performanceCapCents = parsePositiveCents(form.performanceCapYuan);
     const showupPayCents = parsePositiveCents(form.showupPayYuan);
+    const scalePayCents = parseNonNegativeCents(form.scalePayYuan);
     if (basePayCents === null) errors.push("基础被试费必须是大于 0 的金额");
     if (performanceRateCents === null) errors.push("绩效单价必须是大于 0 的金额");
     if (performanceFloorCents === null) errors.push("绩效保底必须是非负金额");
     if (performanceCapCents === null) errors.push("绩效上限必须是大于 0 的金额");
     if (showupPayCents === null) errors.push("到场费必须是大于 0 的金额");
+    if (scalePayCents === null) errors.push("量表费必须是非负金额");
     if (
       performanceFloorCents !== null &&
       performanceCapCents !== null &&
@@ -1001,6 +1007,7 @@ export function MapGroupsPage() {
         performanceFloorCents: performanceFloorCents as number,
         performanceCapCents: performanceCapCents as number,
         showupPayCents: showupPayCents as number,
+        scalePayCents: scalePayCents as number,
       },
       maps: mapSlots.map((slot) => ({
         slot,
@@ -1902,7 +1909,7 @@ export function MapGroupsPage() {
             <div className="admin-form-section">
               <h3 className="admin-group-title">费用参数</h3>
               <p className="admin-hint">
-                完成报酬为基础费加绩效费，绩效费截断在保底与上限之间。金额以元输入，按分存储。
+                完成报酬为基础费、绩效费与量表费之和，绩效费截断在保底与上限之间。金额以元输入，按分存储。
               </p>
               <div className="admin-form-grid">
                 <Field className="admin-col-4" label="基础被试费（元）" htmlFor="map-group-base-pay">
@@ -1976,7 +1983,7 @@ export function MapGroupsPage() {
                   />
                 </Field>
                 <Field
-                  className="admin-col-6"
+                  className="admin-col-4"
                   label="到场费（元）"
                   htmlFor="map-group-showup-pay"
                 >
@@ -1990,6 +1997,23 @@ export function MapGroupsPage() {
                     onChange={(event) => patchForm({ showupPayYuan: event.target.value })}
                     disabled={readOnly}
                     data-testid="map-group-showup-pay"
+                  />
+                </Field>
+                <Field
+                  className="admin-col-4"
+                  label="量表费（元）"
+                  htmlFor="map-group-scale-pay"
+                >
+                  <input
+                    id="map-group-scale-pay"
+                    className="admin-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.scalePayYuan}
+                    onChange={(event) => patchForm({ scalePayYuan: event.target.value })}
+                    disabled={readOnly}
+                    data-testid="map-group-scale-pay"
                   />
                 </Field>
               </div>

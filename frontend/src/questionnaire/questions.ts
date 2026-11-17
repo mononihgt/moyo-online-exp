@@ -4,7 +4,12 @@ import type {
   QuestionnaireQuestion,
   QuestionnaireSchema,
 } from "../shared/types";
-import { isIdentityDocumentAnswer, normalizeAnswerValue, validateAnswerValue } from "./validation";
+import {
+  isIdentityDocumentAnswer,
+  isRmetAnswerComplete,
+  normalizeAnswerValue,
+  validateAnswerValue,
+} from "./validation";
 
 const PROTECTED_QUESTION_TYPES: ReadonlySet<QuestionType> = new Set<QuestionType>([
   "real_name",
@@ -22,7 +27,13 @@ const REQUIRED_MESSAGES: Record<QuestionType, string> = {
   real_name: "请填写真实姓名。",
   alipay_phone: "请填写支付宝手机号。",
   identity_document: "请选择证件类型并填写证件号码。",
+  svo_slider: "请选择一个分配方案。",
+  rmet_item: "请选择最符合图中人物心理状态的词，并判断人物性别。",
 };
+
+export function isExampleQuestion(question: QuestionnaireQuestion): boolean {
+  return question.type === "svo_slider" && question.example === true;
+}
 
 export function isProtectedQuestionType(type: QuestionType): type is ProtectedQuestionType {
   return PROTECTED_QUESTION_TYPES.has(type);
@@ -38,6 +49,7 @@ export function hasAnswer(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (Array.isArray(value)) return value.length > 0;
   if (isIdentityDocumentAnswer(value)) return value.number.trim() !== "";
+  if (typeof value === "object" && "gender" in value) return isRmetAnswerComplete(value);
   return false;
 }
 
@@ -49,7 +61,17 @@ export function countAnswered(
   questions: QuestionnaireQuestion[],
   answers: Record<string, unknown>,
 ): number {
-  return questions.reduce((count, question) => (hasAnswer(answers[question.id]) ? count + 1 : count), 0);
+  return questions.reduce(
+    (count, question) =>
+      !isExampleQuestion(question) && hasAnswer(answers[question.id]) ? count + 1 : count,
+    0,
+  );
+}
+
+export function answerableQuestions(
+  questions: QuestionnaireQuestion[],
+): QuestionnaireQuestion[] {
+  return questions.filter((question) => !isExampleQuestion(question));
 }
 
 export function sanitizeAnswers(
@@ -102,6 +124,7 @@ export function validateAnswers(
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const question of questions) {
+    if (isExampleQuestion(question)) continue;
     const value = answers[question.id];
     const formatError = validateAnswerValue(question, value);
     if (formatError !== null) {

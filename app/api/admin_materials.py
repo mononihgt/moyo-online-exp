@@ -4,6 +4,7 @@ from sqlalchemy import select
 from ..constants import VERSION_DRAFT
 from ..models import InstructionVersion, QuestionnaireVersion
 from ..schemas import (
+    InstructionVersionCopy,
     InstructionVersionCreate,
     InstructionVersionPatch,
     MapGroupCreate,
@@ -15,6 +16,7 @@ from ..schemas import (
     TroopProfilePatch,
 )
 from ..services.instructions import (
+    copy_instruction,
     create_instruction,
     publish_instruction,
     serialize_instruction,
@@ -36,6 +38,7 @@ from ..services.questionnaires import (
     serialize_questionnaire,
     update_questionnaire,
 )
+from ..services.scale_presets import list_presets, materialize_preset
 from ..services.troop_profiles import (
     TroopProfileValidationError,
     copy_troop_profile,
@@ -230,6 +233,27 @@ async def post_publish_instruction(instruction_id: str, admin: AdminDep, db: DbS
     return {"instruction": serialize_instruction(instruction)}
 
 
+@router.post("/instructions/{instruction_id}/copy", dependencies=[Depends(require_csrf)])
+async def post_copy_instruction(
+    instruction_id: str, payload: InstructionVersionCopy, admin: AdminDep, db: DbSession
+):
+    source = await _get_instruction(db, instruction_id)
+    try:
+        instruction = await copy_instruction(
+            db,
+            source,
+            {
+                "map_group_version_id": payload.map_group_version_id,
+                "role": payload.role,
+            },
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(db, admin, "instruction_copied", "instruction_version", instruction.id)
+    await db.commit()
+    return {"instruction": serialize_instruction(instruction)}
+
+
 @router.get("/questionnaires")
 async def list_questionnaires(admin: AdminDep, db: DbSession):
     rows = await db.execute(
@@ -290,3 +314,18 @@ async def post_publish_questionnaire(questionnaire_id: str, admin: AdminDep, db:
     audit(db, admin, "questionnaire_published", "questionnaire_version", questionnaire.id)
     await db.commit()
     return {"questionnaire": serialize_questionnaire(questionnaire)}
+
+
+@router.get("/questionnaire-presets")
+async def get_questionnaire_presets(admin: AdminDep):
+    return {"presets": list_presets()}
+
+
+@router.post(
+    "/questionnaire-presets/{key}/materialize", dependencies=[Depends(require_csrf)]
+)
+async def post_materialize_questionnaire_preset(key: str, admin: AdminDep, db: DbSession):
+    result = await materialize_preset(db, key)
+    audit(db, admin, "questionnaire_preset_materialized", "questionnaire_preset", key)
+    await db.commit()
+    return result
