@@ -28,6 +28,7 @@ from test_runtime_flows import (
     STAY_ROWS,
     _book,
     _complete_instructions,
+    _connect,
     _open_room,
     _play_to_questionnaire,
     _playing_state,
@@ -195,6 +196,35 @@ def test_comprehension_quiz_required_before_game(server):
         if participant["instruction"] is not None
     )
     assert attempt_counts == [1, 2]
+
+
+@pytest.mark.integration
+def test_comprehension_state_survives_restart(server):
+    _, _, _, room = _setup_room(server)
+    participant_a, participant_b = _participants(server)
+    _book(SimpleNamespace(room=room), participant_a, participant_b)
+    ws_a, ws_b, _waiting_a, _waiting_b = _open_room(server, participant_a, participant_b)
+    _start_instructions(ws_a, ws_b)
+    _complete_instructions(ws_a, ws_b)
+    _submit_quiz(ws_a, "quiz-before-restart", {"q1": "a", "q2": "b"}, 1)
+    ws_a.close()
+    ws_b.close()
+
+    server.restart()
+
+    ws_a, snapshot_a = _connect(server, participant_a)
+    comprehension = snapshot_a["instruction"]["comprehension"]
+    assert snapshot_a["status"] == "instructions"
+    assert comprehension["attemptCount"] == 1
+    assert comprehension["passed"] is False
+    assert comprehension["lastAttempt"]["results"]["q2"]["hint"] == "请查看操作方法。"
+
+    ws_b, _snapshot_b = _connect(server, participant_b)
+    _submit_quiz(ws_a, "quiz-after-restart", {"q1": "a", "q2": "a"}, 2)
+    _submit_quiz(ws_b, "quiz-b-after-restart", {"q1": "a", "q2": "a"}, 1)
+    ws_a.send("enter_game")
+    ws_b.send("enter_game")
+    assert _playing_state(ws_a)["status"] == "playing"
 
 
 @pytest.mark.integration
