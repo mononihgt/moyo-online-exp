@@ -107,6 +107,28 @@ export function InstructionsView({
   const answeredCount = comprehension.questions.filter((question) =>
     Boolean(answers[question.id]),
   ).length;
+  const showQuizView = view === "quiz" && instruction.completed && comprehension.required;
+  const readingHint = instruction.completed
+    ? comprehension.required && !comprehension.passed
+      ? "请完成理解测验。"
+      : instruction.partnerCompleted
+        ? "双方均已完成阅读。"
+        : "等待另一名参与者完成阅读。"
+    : remaining > 0
+      ? `至少还需阅读 ${formatClock(remaining)}。`
+      : "现在可以确认完成阅读。";
+  const quizHint = `已作答 ${answeredCount} / ${comprehension.questions.length} 题`;
+  const dockHint = bothReady
+    ? instruction.bothEnterRequested
+      ? "双方均已确认进入，正在开始实验…"
+      : instruction.enterRequested
+        ? "等待另一名参与者确认进入。"
+        : comprehension.required
+          ? "双方已完成阅读和理解测验，确认后将进入实验。"
+          : "双方已完成阅读，确认后将进入实验。"
+    : showQuizView
+      ? quizHint
+      : readingHint;
 
   function focusQuestion(questionId: string) {
     const target = quizRef.current?.querySelector<HTMLElement>(
@@ -136,8 +158,6 @@ export function InstructionsView({
     setQuizError(null);
     onSubmitComprehension(payload);
   }
-
-  const showQuizView = view === "quiz" && instruction.completed && comprehension.required;
 
   return (
     <div className="exp-instructions">
@@ -174,19 +194,9 @@ export function InstructionsView({
 
       {showQuizView ? (
         <div className="exp-quiz" data-testid="comprehension-quiz" ref={quizRef}>
-          <div className="exp-quiz-bar">
-            <p className="p-muted exp-quiz-intro">
-              全部回答正确后才能进入实验。答错的题目可以修改后重新提交。答对的题目会锁定并显示答案解释。
-            </p>
-            <button
-              type="button"
-              className="p-btn p-btn-secondary"
-              data-testid="comprehension-show-reading"
-              onClick={() => setView("reading")}
-            >
-              查看指导语
-            </button>
-          </div>
+          <p className="p-muted exp-quiz-intro">
+            全部回答正确后才能进入实验。答错的题目可以修改后重新提交。答对的题目会锁定并显示答案解释。
+          </p>
 
           {comprehension.passed ? (
             <p className="exp-quiz-passed" role="status">
@@ -252,37 +262,58 @@ export function InstructionsView({
               );
             })}
           </div>
-
-          <div className="exp-quiz-actions">
-            {comprehension.passed ? (
-              <span className="p-muted">
-                你已通过理解测验（第 {comprehension.attemptCount} 次提交）。
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="p-btn p-btn-primary"
-                data-testid="comprehension-submit"
-                disabled={submitPending || exitPending}
-                onClick={submitQuiz}
-              >
-                {submitPending ? "正在提交…" : "提交答案"}
-              </button>
-            )}
-            <span className="p-muted">
-              已作答 {answeredCount} / {comprehension.questions.length} 题
-            </span>
-          </div>
         </div>
       ) : (
-        <>
-          <article
-            className="exp-instruction-content"
-            data-testid="instruction-content"
-            dangerouslySetInnerHTML={{ __html: instruction.contentHtml }}
-          />
+        <article
+          className="exp-instruction-content"
+          data-testid="instruction-content"
+          dangerouslySetInnerHTML={{ __html: instruction.contentHtml }}
+        />
+      )}
 
-          <div className="exp-instruction-actions">
+      <div className="exp-action-dock" data-testid="instruction-action-dock">
+        <p
+          className="exp-action-dock-hint"
+          id={!showQuizView && !bothReady ? "reading-remaining" : undefined}
+        >
+          {dockHint}
+        </p>
+        <div className="exp-action-dock-actions">
+          {showQuizView ? (
+            <button
+              type="button"
+              className="p-btn p-btn-secondary"
+              data-testid="comprehension-show-reading"
+              onClick={() => setView("reading")}
+            >
+              查看指导语
+            </button>
+          ) : null}
+          {!showQuizView &&
+          instruction.completed &&
+          comprehension.required &&
+          !comprehension.passed ? (
+            <button
+              type="button"
+              className="p-btn p-btn-secondary"
+              data-testid="comprehension-return"
+              onClick={() => setView("quiz")}
+            >
+              返回答题
+            </button>
+          ) : null}
+          {showQuizView && !comprehension.passed ? (
+            <button
+              type="button"
+              className="p-btn p-btn-primary"
+              data-testid="comprehension-submit"
+              disabled={submitPending || exitPending}
+              onClick={submitQuiz}
+            >
+              {submitPending ? "正在提交…" : "提交答案"}
+            </button>
+          ) : null}
+          {!showQuizView && !bothReady ? (
             <button
               type="button"
               className="p-btn p-btn-primary"
@@ -301,52 +332,20 @@ export function InstructionsView({
                     ? "阅读完成，开始答题"
                     : "阅读完成"}
             </button>
-            <span className="p-muted" id="reading-remaining">
-              {instruction.completed
-                ? comprehension.required && !comprehension.passed
-                  ? "请完成理解测验。"
-                  : instruction.partnerCompleted
-                    ? "双方均已完成阅读。"
-                    : "等待另一名参与者完成阅读。"
-                : remaining > 0
-                  ? `至少还需阅读 ${formatClock(remaining)}。`
-                  : "现在可以确认完成阅读。"}
-            </span>
-            {instruction.completed && comprehension.required && !comprehension.passed ? (
-              <button
-                type="button"
-                className="p-btn p-btn-secondary"
-                data-testid="comprehension-return"
-                onClick={() => setView("quiz")}
-              >
-                返回答题
-              </button>
-            ) : null}
-          </div>
-        </>
-      )}
-
-      {bothReady ? (
-        <div className="exp-enter-card">
-          <h2 className="p-section-title">
-            {comprehension.required ? "双方已完成阅读和理解测验" : "双方已完成阅读"}
-          </h2>
-          <p className="p-muted">
-            {instruction.bothEnterRequested
-              ? "双方均已确认进入，正在开始实验…"
-              : "确认后将进入实验。若浏览器仍未全屏，点击时会再次尝试进入全屏。"}
-          </p>
-          <button
-            type="button"
-            className="p-btn p-btn-primary"
-            data-testid="enter-game"
-            disabled={instruction.enterRequested || actionPending || exitPending}
-            onClick={onEnterGame}
-          >
-            {instruction.enterRequested ? "已确认，等待另一名参与者" : "进入实验"}
-          </button>
+          ) : null}
+          {bothReady ? (
+            <button
+              type="button"
+              className="p-btn p-btn-primary"
+              data-testid="enter-game"
+              disabled={instruction.enterRequested || actionPending || exitPending}
+              onClick={onEnterGame}
+            >
+              {instruction.enterRequested ? "已确认，等待另一名参与者" : "进入实验"}
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

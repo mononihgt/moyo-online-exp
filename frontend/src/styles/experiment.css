@@ -97,7 +97,7 @@
 .exp-instructions {
   width: min(760px, calc(100% - 32px));
   margin: 0 auto;
-  padding: 48px 0 64px;
+  padding: 48px 0 180px;
   flex: 1 1 auto;
 }
 
@@ -157,22 +157,37 @@
   border-radius: var(--radius-participant-sm);
 }
 
-.exp-instruction-actions {
+.exp-action-dock {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 5;
   display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-top: 32px;
-  border-top: 1px solid #e5e5ea;
-  margin-top: 40px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100% - 48px);
+  padding: 14px 18px;
+  border: 1px solid #e5e5ea;
+  border-radius: var(--radius-participant-lg);
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
 }
 
-.exp-enter-card {
-  margin-top: 32px;
-  border: 1px solid #e5e5ea;
-  border-radius: var(--radius-participant-md);
-  padding: 24px;
-  background: #ffffff;
+.exp-action-dock-hint {
+  margin: 0;
+  color: var(--participant-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.exp-action-dock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .exp-quiz {
@@ -181,16 +196,7 @@
   gap: 20px;
 }
 
-.exp-quiz-bar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
 .exp-quiz-intro {
-  max-width: 520px;
   line-height: 1.6;
 }
 
@@ -281,15 +287,6 @@
   color: #1d7a36;
   font-size: 1rem;
   font-weight: 600;
-}
-
-.exp-quiz-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-top: 24px;
-  border-top: 1px solid #e5e5ea;
 }
 
 .exp-game {
@@ -542,9 +539,18 @@
   }
   .exp-instructions {
     padding-top: 24px;
+    padding-bottom: 220px;
   }
   .exp-instruction-title {
     font-size: 1.5rem;
+  }
+  .exp-action-dock {
+    right: 12px;
+    bottom: 12px;
+    max-width: calc(100% - 24px);
+  }
+  .exp-action-dock-actions .p-btn {
+    flex: 1 1 auto;
   }
   .exp-game {
     padding: 8px 8px 0;
