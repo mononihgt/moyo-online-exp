@@ -276,6 +276,46 @@ def test_instruction_copy_and_preset_materialize(server):
     assert len(svo["pages"][0]["questions"]) == 7
     assert svo["pages"][0]["questions"][0]["example"] is True
 
+    comprehension_presets = admin.json("GET", "/admin/api/comprehension-presets")[
+        "presets"
+    ]
+    assert [preset["key"] for preset in comprehension_presets] == ["horizontal_a"]
+    role_a = admin.json(
+        "POST",
+        "/admin/api/comprehension-presets/horizontal_a/materialize",
+        json={"role": 1},
+    )
+    role_b = admin.json(
+        "POST",
+        "/admin/api/comprehension-presets/horizontal_a/materialize",
+        json={"role": 2},
+    )
+    role_a_repeat = admin.json(
+        "POST",
+        "/admin/api/comprehension-presets/horizontal_a/materialize",
+        json={"role": 1},
+    )
+    assert len(role_a["questions"]) == 9
+    by_id_a = {question["id"]: question for question in role_a["questions"]}
+    by_id_b = {question["id"]: question for question in role_b["questions"]}
+    assert by_id_a["q7"]["correctValue"] == "circle"
+    assert by_id_a["q8"]["correctValue"] == "diamond"
+    assert by_id_a["q9"]["correctValue"] == "circle"
+    assert by_id_b["q9"]["correctValue"] == "diamond"
+    assert by_id_a["q7"]["imageAssetId"] == by_id_b["q7"]["imageAssetId"]
+    assert (
+        by_id_a["q7"]["imageAssetId"]
+        == role_a_repeat["questions"][6]["imageAssetId"]
+    )
+    materialized = create_instruction(
+        admin,
+        map_group["id"],
+        2,
+        "玩家2指导语",
+        comprehension_questions=role_b["questions"],
+    )
+    assert materialized["comprehensionQuestions"][8]["correctValue"] == "diamond"
+
 
 @pytest.mark.integration
 def test_scale_fee_requires_scale_questionnaire(server):

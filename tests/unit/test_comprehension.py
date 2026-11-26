@@ -1,3 +1,6 @@
+import copy
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -124,3 +127,27 @@ def test_participant_ready_requires_reading_and_quiz():
     questions = _questions()
     assert participant_ready(questions, object(), None) is False
     assert participant_ready(questions, object(), object()) is True
+
+
+def test_builtin_comprehension_preset_resolves_role_answers():
+    preset_dir = (
+        Path(__file__).resolve().parents[2] / "app" / "comprehension_presets"
+    )
+    payload = json.loads(
+        (preset_dir / "horizontal_a.json").read_text(encoding="utf-8")
+    )
+    assert len(payload["questions"]) == 9
+    for role, expected_shape in ((1, "circle"), (2, "diamond")):
+        questions = copy.deepcopy(payload["questions"])
+        for question in questions:
+            correct_by_role = question.pop("correctByRole", None)
+            if correct_by_role is not None:
+                question["correctValue"] = correct_by_role[str(role)]
+            image_file = question.get("imageFile")
+            if image_file:
+                assert (preset_dir / "images" / "horizontal_a" / image_file).exists()
+        validated = validate_comprehension_questions(questions)
+        by_id = {question["id"]: question for question in validated}
+        assert by_id["q7"]["correctValue"] == "circle"
+        assert by_id["q8"]["correctValue"] == "diamond"
+        assert by_id["q9"]["correctValue"] == expected_shape
