@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   ImagePlus,
+  ListChecks,
   Lock,
   Plus,
   Save,
@@ -196,6 +197,7 @@ export function InstructionsPage() {
   const [copyRole, setCopyRole] = useState<Role>(1);
   const [copying, setCopying] = useState(false);
   const [quizPresetBusy, setQuizPresetBusy] = useState(false);
+  const quizSectionRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -490,6 +492,9 @@ export function InstructionsPage() {
         comprehensionQuestions: response.questions.map(draftQuizFromPreset),
       }));
       await loadMedia();
+      window.requestAnimationFrame(() => {
+        quizSectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
       notify(`已填入${response.preset.label}，共 ${response.questions.length} 道题`);
     } catch (err) {
       setError(errorMessage(err));
@@ -756,6 +761,18 @@ export function InstructionsPage() {
               }
               actions={
                 <>
+                  {readOnly ? null : (
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={() => void insertBuiltinQuiz()}
+                      disabled={quizPresetBusy}
+                      data-testid="instruction-quiz-preset-top"
+                    >
+                      <ListChecks size={15} />
+                      {quizPresetBusy ? "填入中" : "填入内置测验"}
+                    </button>
+                  )}
                   {selected !== null ? (
                     <button
                       type="button"
@@ -1107,7 +1124,11 @@ export function InstructionsPage() {
                   </div>
                 </div>
 
-                <section className="admin-form-section" data-testid="instruction-quiz-editor">
+                <section
+                  className="admin-form-section"
+                  data-testid="instruction-quiz-editor"
+                  ref={quizSectionRef}
+                >
                   <SectionHeader
                     title="理解测验"
                     meta={<span>全部答对后才能进入实验；不添加题目表示不测验</span>}

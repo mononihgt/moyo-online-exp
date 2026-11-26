@@ -23,9 +23,10 @@ test("管理端一键填入内置理解测验题目", async ({ page, request, ba
   await page.getByTestId("instruction-copy").click();
   await page.getByTestId("instruction-copy-confirm").click();
 
-  const presetButton = page.getByTestId("instruction-quiz-preset");
+  const presetButton = page.getByTestId("instruction-quiz-preset-top");
   await expect(presetButton).toBeVisible({ timeout: 20000 });
   await presetButton.click();
+  await expect(page.getByTestId("instruction-quiz-preset")).toBeVisible();
 
   const cards = page.locator(".admin-quiz-editor-card");
   await expect(cards).toHaveCount(9, { timeout: 20000 });
