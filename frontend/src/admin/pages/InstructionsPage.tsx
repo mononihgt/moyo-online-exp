@@ -116,6 +116,18 @@ function draftFromVersion(version: InstructionVersion): DraftState {
   };
 }
 
+function draftQuizFromPreset(question: ComprehensionQuestion): DraftQuizQuestion {
+  return {
+    id: question.id,
+    prompt: question.prompt,
+    imageAssetId: question.imageAssetId ?? "",
+    options: question.options.map((option) => ({ ...option })),
+    correctValue: question.correctValue,
+    hint: question.hint ?? "",
+    explanation: question.explanation ?? "",
+  };
+}
+
 function buildComprehensionPayload(
   draft: DraftQuizQuestion[],
 ): { questions: ComprehensionQuestion[]; errors: string[] } {
@@ -183,6 +195,7 @@ export function InstructionsPage() {
   const [copyGroupId, setCopyGroupId] = useState("");
   const [copyRole, setCopyRole] = useState<Role>(1);
   const [copying, setCopying] = useState(false);
+  const [quizPresetBusy, setQuizPresetBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -452,6 +465,38 @@ export function InstructionsPage() {
         };
       }),
     }));
+  }
+
+  async function insertBuiltinQuiz() {
+    if (quizPresetBusy) return;
+    const role = isNew ? draft.role : selected?.role ?? draft.role;
+    if (draft.comprehensionQuestions.length > 0) {
+      const ok = await confirm({
+        title: "替换理解测验",
+        message: "将用内置的 9 道题替换当前理解测验。",
+        confirmLabel: "替换",
+      });
+      if (!ok) return;
+    }
+    setQuizPresetBusy(true);
+    setError(null);
+    try {
+      const response = await adminApi.post<{
+        preset: { label: string };
+        questions: ComprehensionQuestion[];
+      }>("/comprehension-presets/horizontal_a/materialize", { role });
+      setDraft((current) => ({
+        ...current,
+        comprehensionQuestions: response.questions.map(draftQuizFromPreset),
+      }));
+      await loadMedia();
+      notify(`已填入${response.preset.label}，共 ${response.questions.length} 道题`);
+    } catch (err) {
+      setError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setQuizPresetBusy(false);
+    }
   }
 
   function addQuizQuestion() {
@@ -1067,15 +1112,27 @@ export function InstructionsPage() {
                     title="理解测验"
                     meta={<span>全部答对后才能进入实验；不添加题目表示不测验</span>}
                     actions={
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-secondary admin-btn-sm"
-                        onClick={addQuizQuestion}
-                        data-testid="instruction-quiz-add"
-                      >
-                        <Plus size={14} />
-                        添加题目
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={() => void insertBuiltinQuiz()}
+                          disabled={quizPresetBusy}
+                          data-testid="instruction-quiz-preset"
+                        >
+                          <Plus size={14} />
+                          {quizPresetBusy ? "填入中" : "填入内置题目"}
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={addQuizQuestion}
+                          data-testid="instruction-quiz-add"
+                        >
+                          <Plus size={14} />
+                          添加题目
+                        </button>
+                      </>
                     }
                   />
                   {draft.comprehensionQuestions.length === 0 ? (

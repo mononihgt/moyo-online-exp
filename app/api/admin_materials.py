@@ -4,6 +4,7 @@ from sqlalchemy import select
 from ..constants import VERSION_DRAFT
 from ..models import InstructionVersion, QuestionnaireVersion
 from ..schemas import (
+    ComprehensionPresetRequest,
     InstructionVersionCopy,
     InstructionVersionCreate,
     InstructionVersionPatch,
@@ -14,6 +15,10 @@ from ..schemas import (
     TroopProfileCopy,
     TroopProfileCreate,
     TroopProfilePatch,
+)
+from ..services.comprehension_presets import (
+    list_presets as list_comprehension_presets,
+    materialize_preset as materialize_comprehension_preset,
 )
 from ..services.instructions import (
     copy_instruction,
@@ -252,6 +257,23 @@ async def post_copy_instruction(
     audit(db, admin, "instruction_copied", "instruction_version", instruction.id)
     await db.commit()
     return {"instruction": serialize_instruction(instruction)}
+
+
+@router.get("/comprehension-presets")
+async def get_comprehension_presets(admin: AdminDep):
+    return {"presets": list_comprehension_presets()}
+
+
+@router.post(
+    "/comprehension-presets/{key}/materialize", dependencies=[Depends(require_csrf)]
+)
+async def post_materialize_comprehension_preset(
+    key: str, payload: ComprehensionPresetRequest, admin: AdminDep, db: DbSession
+):
+    result = await materialize_comprehension_preset(db, key, payload.role)
+    audit(db, admin, "comprehension_preset_materialized", "comprehension_preset", key)
+    await db.commit()
+    return result
 
 
 @router.get("/questionnaires")

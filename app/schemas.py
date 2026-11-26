@@ -164,6 +164,10 @@ class InstructionVersionCopy(ApiModel):
     role: Literal[1, 2]
 
 
+class ComprehensionPresetRequest(ApiModel):
+    role: Literal[1, 2]
+
+
 class QuestionnaireVersionCreate(ApiModel):
     name: str = Field(min_length=1, max_length=120)
     definition: dict[str, Any] = Field(alias="schemaJson")

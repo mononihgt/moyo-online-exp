@@ -1,0 +1,105 @@
+{
+  "key": "horizontal_a",
+  "label": "横向边界 A 版理解测验",
+  "questions": [
+    {
+      "id": "q1",
+      "prompt": "在对局中，对局的目的是：",
+      "options": [
+        {"value": "max_soldiers", "label": "获得最大的士兵收益"},
+        {"value": "max_territory", "label": "占领最多的领地"},
+        {"value": "eliminate", "label": "完全消灭对方"}
+      ],
+      "correctValue": "max_soldiers",
+      "explanation": "游戏目的是合理分配士兵、减少战争损耗，使对局结束时己方士兵总量最多；双方收益独立计算，进攻和防守只是手段。"
+    },
+    {
+      "id": "q2",
+      "prompt": "如何选择和取消一个集合区？",
+      "options": [
+        {"value": "right_right", "label": "鼠标右键选择，鼠标右键取消"},
+        {"value": "right_left", "label": "鼠标右键选择，鼠标左键取消"},
+        {"value": "left_left", "label": "鼠标左键选择，鼠标左键取消"},
+        {"value": "left_right", "label": "鼠标左键选择，鼠标右键取消"}
+      ],
+      "correctValue": "left_left"
+    },
+    {
+      "id": "q3",
+      "prompt": "回合内，如果自己已经点击确认选择，对方还没提交，自己想修改选择，此时应该：",
+      "options": [
+        {"value": "wait", "label": "无法修改，等待对方确认，回合结算"},
+        {"value": "direct", "label": "直接在地图上进行操作，操作完后重新点击确认选择"},
+        {"value": "button", "label": "点击某个按钮后开始修改"}
+      ],
+      "correctValue": "direct"
+    },
+    {
+      "id": "q4",
+      "prompt": "最终的实验报酬和什么有关？",
+      "options": [
+        {"value": "territory", "label": "占领的领地越多，实验报酬越多"},
+        {"value": "soldiers", "label": "自己的兵力总数越多，实验报酬越多"},
+        {"value": "elimination", "label": "消灭对方的次数越多，实验报酬越多"},
+        {"value": "selections", "label": "设置的集合区越多，实验报酬越多"}
+      ],
+      "correctValue": "soldiers",
+      "explanation": "绩效按正式对局己方士兵平均总量计算；占领领地、消灭对方和设置集合区本身不直接增加报酬。"
+    },
+    {
+      "id": "q5",
+      "prompt": "单个回合内，最多可以选择几个集合区？",
+      "options": [
+        {"value": "one", "label": "1个"},
+        {"value": "two", "label": "2个"},
+        {"value": "five", "label": "5个"},
+        {"value": "unlimited", "label": "没有限制，整个地图都可以选择"}
+      ],
+      "correctValue": "unlimited",
+      "explanation": "单个回合内集合区的数量和位置没有限制，已占领、未占领和对方占领的格子都可以选择。"
+    },
+    {
+      "id": "q6",
+      "prompt": "地图上不同的领地（有树/没树）在兵力增长、战争、集合区选择上有区别吗？",
+      "options": [
+        {"value": "no_difference", "label": "没区别"},
+        {"value": "difference", "label": "有区别"}
+      ],
+      "correctValue": "no_difference",
+      "explanation": "地图由程序随机生成，草地和树的格子完全等价，规则相同。"
+    },
+    {
+      "id": "q7",
+      "prompt": "若双方本回合的策略如图，下回合哪位玩家占领战争领地的概率更大？",
+      "options": [
+        {"value": "circle", "label": "○ 玩家"},
+        {"value": "diamond", "label": "◇ 玩家"}
+      ],
+      "correctValue": "circle",
+      "imageFile": "q7.png",
+      "hint": "比较双方进入战争格的兵力总数。",
+      "explanation": "○ 的左上 30 与左中 20 共 50 兵力进入战争格，◇ 只有 40；50 大于 40，○ 占领。"
+    },
+    {
+      "id": "q8",
+      "prompt": "若双方本回合的策略如图，下回合哪位玩家占领左中（B 玩家选择的）这个领地？",
+      "options": [
+        {"value": "circle", "label": "○ 玩家"},
+        {"value": "diamond", "label": "◇ 玩家"}
+      ],
+      "correctValue": "diamond",
+      "imageFile": "q8.png",
+      "hint": "注意 ○ 把左中的兵力撤到了左上。",
+      "explanation": "○ 将集合区设在左上，左中的 30 兵力撤到左上，左中只剩 ◇ 的 20 兵力进入，因此 ◇ 占领。"
+    },
+    {
+      "id": "q9",
+      "prompt": "你操作的是什么形状？",
+      "options": [
+        {"value": "circle", "label": "○ 玩家"},
+        {"value": "diamond", "label": "◇ 玩家"}
+      ],
+      "correctByRole": {"1": "circle", "2": "diamond"}
+    }
+  ]
+}
