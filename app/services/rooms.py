@@ -12,6 +12,7 @@ from ..constants import (
     ARCHIVE_ADMIN_ABORTED,
     ARCHIVE_ADMIN_CANCELLED,
     ARCHIVE_COMPLETED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     ARCHIVE_NO_SHOW,
     ARCHIVE_NO_START,
     ARCHIVE_NOT_FULL,
@@ -298,15 +299,14 @@ async def blocking_booking_for_participant(db: AsyncSession, participant_id: str
     return query.scalars().first()
 
 
-async def technical_abort_showup_eligible(
+async def early_exit_questionnaire_eligible(
     db: AsyncSession,
     room: Room,
     participant_id: str,
     *,
     room_participant: RoomParticipant | None = None,
-    booking: Booking | None = None,
 ) -> bool:
-    if room.status != ROOM_ARCHIVED or room.archive_reason != ARCHIVE_TECHNICAL_ABORT:
+    if room.status != ROOM_ARCHIVED or room.archive_reason not in ARCHIVE_EARLY_EXIT_REASONS:
         return False
     if room_participant is None:
         query = await db.execute(
@@ -318,25 +318,14 @@ async def technical_abort_showup_eligible(
         room_participant = query.scalars().first()
     if room_participant is None:
         return False
-    if booking is None:
-        query = await db.execute(
-            select(Booking).where(
-                Booking.room_id == room.id,
-                Booking.participant_id == participant_id,
-                Booking.status == BOOKING_ATTENDED,
-            )
-        )
-        booking = query.scalars().first()
-    if booking is None or booking.status != BOOKING_ATTENDED:
-        return False
-    return get_room_payment(room)["showupPayCents"] > 0
+    return room_participant.instruction_started_at is not None
 
 
 @dataclass(frozen=True)
 class ExperimentLock:
     locked: bool
     pending_questionnaire: bool
-    pending_showup_questionnaire: bool
+    pending_early_exit_questionnaire: bool
     has_payment: bool
     reason: str | None
 
@@ -361,18 +350,9 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
     )
     statuses = list(rows.scalars().all())
     pending = any(status != QUESTIONNAIRE_COMPLETED for status in statuses)
-    showup_rows = await db.execute(
+    early_exit_rows = await db.execute(
         select(RoomParticipant.id)
         .join(Room, Room.id == RoomParticipant.room_id)
-        .join(
-            Booking,
-            and_(
-                Booking.room_id == RoomParticipant.room_id,
-                Booking.participant_id == RoomParticipant.participant_id,
-                Booking.status == BOOKING_ATTENDED,
-            ),
-        )
-        .join(MapGroupVersion, MapGroupVersion.id == Room.map_group_version_id)
         .outerjoin(
             Payment,
             and_(
@@ -383,32 +363,43 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
         .where(
             RoomParticipant.participant_id == participant_id,
             Room.status == ROOM_ARCHIVED,
-            Room.archive_reason == ARCHIVE_TECHNICAL_ABORT,
-            MapGroupVersion.showup_pay_cents > 0,
+            Room.archive_reason.in_(ARCHIVE_EARLY_EXIT_REASONS),
+            RoomParticipant.instruction_started_at.is_not(None),
             RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
             Payment.id.is_(None),
         )
         .limit(1)
     )
-    pending_showup = showup_rows.first() is not None
+    pending_early_exit = early_exit_rows.first() is not None
+    started_rows = await db.execute(
+        select(RoomParticipant.id)
+        .where(
+            RoomParticipant.participant_id == participant_id,
+            RoomParticipant.instruction_started_at.is_not(None),
+        )
+        .limit(1)
+    )
+    has_started = started_rows.first() is not None
     payment_query = await db.execute(
         select(Payment.id).where(Payment.participant_id == participant_id).limit(1)
     )
     has_payment = payment_query.first() is not None
     if pending:
         reason = "pending_questionnaire"
-    elif pending_showup:
-        reason = "pending_showup_questionnaire"
+    elif pending_early_exit:
+        reason = "pending_early_exit_questionnaire"
     elif participant.status == PARTICIPANT_COMPLETED or bool(statuses):
         reason = "completed"
     elif has_payment:
         reason = "payment"
+    elif has_started:
+        reason = "started_experiment"
     else:
         reason = None
     return ExperimentLock(
         locked=reason is not None,
         pending_questionnaire=pending,
-        pending_showup_questionnaire=pending_showup,
+        pending_early_exit_questionnaire=pending_early_exit,
         has_payment=has_payment,
         reason=reason,
     )
@@ -417,10 +408,12 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
 def booking_lock_message(lock: ExperimentLock) -> str:
     if lock.reason == "pending_questionnaire":
         return "你已完成本次正式实验，但后测问卷尚未提交。请先提交问卷；提交问卷前后都无法预约新的场次。"
-    if lock.reason == "pending_showup_questionnaire":
-        return "本次实验因网络或系统故障提前结束，你已到场。请先填写并提交后测问卷，提交后生成到场费；本次实验结束后，你不能再预约新的实验。"
+    if lock.reason == "pending_early_exit_questionnaire":
+        return "本次实验已开始但未完成。请先填写并提交后测问卷，提交后生成到场费；本次实验结束后，你不能再预约新的实验。"
     if lock.reason == "payment":
         return "你已产生实验报酬，无法再预约新的场次。如有疑问，请联系实验工作人员。"
+    if lock.reason == "started_experiment":
+        return "你已参加过实验，无法再预约新的场次。如有疑问，请联系实验工作人员。"
     return "你已完成全部实验，无法再预约新的场次。"
 
 
@@ -442,11 +435,7 @@ def participant_reward_kind(payment: Payment | None) -> str:
     return "completion"
 
 
-CORRECTABLE_ARCHIVE_REASONS = (
-    ARCHIVE_ABANDONED,
-    ARCHIVE_TECHNICAL_ABORT,
-    ARCHIVE_ADMIN_ABORTED,
-)
+CORRECTABLE_ARCHIVE_REASONS = ARCHIVE_EARLY_EXIT_REASONS
 
 
 def _update_archive_snapshot_reason(room: Room, reason: str) -> None:

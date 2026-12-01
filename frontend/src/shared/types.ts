@@ -123,6 +123,7 @@ export interface ExperimentRecord {
   selfAttended: boolean;
   selfExited: boolean;
   selfExitReason: ExitReason | null;
+  earlyExit: boolean;
   canRebook: boolean;
   questionnaireRequired: boolean;
   showupPayCents: number;
@@ -563,7 +564,7 @@ export interface QuestionnaireContext {
   analysisCode: string;
   completed: boolean;
   questionnaire: QuestionnaireVersion;
-  questionnaireKind?: "formal" | "technical_abort";
+  questionnaireKind?: "formal" | "early_exit";
   draftAnswers: Record<string, unknown> | null;
   existingAnswers: Record<string, unknown> | null;
   redirectUrl: string;
@@ -682,6 +683,7 @@ export interface RoomStateMessage {
     selfExitReason: ExitReason | null;
     partnerExitReason: ExitReason | null;
     selfAttended: boolean;
+    earlyExit: boolean;
     questionnaireRequired: boolean;
     showupPayCents: number;
     hasManualPayment: boolean;
@@ -787,6 +789,7 @@ export type ServerMessage =
       selfExitReason: ExitReason | null;
       partnerExitReason: ExitReason | null;
       selfAttended: boolean;
+      earlyExit: boolean;
       selfQuestionnaireStatus: QuestionnaireStatus | null;
       selfCompleted: boolean;
       questionnaireRequired: boolean;

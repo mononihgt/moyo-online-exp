@@ -109,18 +109,26 @@ function findParticipantForBooking(
 
 function canMarkAbsent(detail: RoomDetail, booking: AdminBooking): boolean {
   if (!["booked", "attended"].includes(booking.status)) return false;
-  if (
-    detail.room.status === "archived" &&
-    detail.room.archiveReason === "technical_abort" &&
-    booking.status === "attended"
-  ) {
-    return false;
-  }
   const participant = findParticipantForBooking(detail, booking);
+  if (participant?.instructionStartedAt) return false;
   if (participant === undefined) return true;
   if (participant.questionnaireStatus === "completed") return false;
   return !detail.payments.some(
     (payment) => payment.analysisCode === participant.analysisCode,
+  );
+}
+
+const EARLY_EXIT_ARCHIVE_REASONS: ArchiveReason[] = [
+  "abandoned",
+  "technical_abort",
+  "admin_aborted",
+];
+
+function isEarlyExitArchive(room: RoomDetail["room"]): boolean {
+  return (
+    room.status === "archived" &&
+    room.archiveReason !== null &&
+    EARLY_EXIT_ARCHIVE_REASONS.includes(room.archiveReason)
   );
 }
 
@@ -325,7 +333,10 @@ export function RoomDetailPage() {
   const canResendQuestionnaire =
     room !== null &&
     (room.status === "questionnaire" ||
-      (room.status === "archived" && room.archiveReason === "technical_abort"));
+      (isEarlyExitArchive(room) &&
+        (detail?.participants.some(
+          (participant) => participant.instructionStartedAt !== null,
+        ) ?? false)));
   const roomStarted = room !== null && Date.parse(room.startsAt) <= Date.now();
   const canEdit =
     room !== null &&
@@ -1654,8 +1665,7 @@ export function RoomDetailPage() {
                             </td>
                             <td>{formatDateTime(participant.disconnectedUntil)}</td>
                             <td className="admin-actions-cell">
-                              {room.status === "archived" &&
-                              room.archiveReason === "technical_abort" ? null : (
+                              {detailParticipant?.instructionStartedAt != null ? null : (
                                 <button
                                   type="button"
                                   className="admin-btn admin-btn-ghost admin-btn-sm"
@@ -1775,8 +1785,8 @@ export function RoomDetailPage() {
                       <div className="admin-action-detail">
                         {room.status === "questionnaire"
                           ? "问卷阶段"
-                          : room.archiveReason === "technical_abort"
-                            ? "技术中止待问卷"
+                          : isEarlyExitArchive(room)
+                            ? "提前结束待问卷"
                             : "当前不在问卷阶段"}
                       </div>
                     </div>
@@ -2158,7 +2168,7 @@ export function RoomDetailPage() {
                 icon={Wallet}
                 compact
                 title="暂无付款记录"
-                description="完成问卷后生成完成报酬；技术中止到场者提交后测问卷后生成到场费。"
+                description="完成问卷后生成完成报酬；进入过指导语者提交后测问卷后生成到场费。"
               />
             ) : (
               <div className="admin-table-wrap">

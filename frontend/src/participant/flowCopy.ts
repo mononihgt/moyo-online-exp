@@ -24,15 +24,15 @@ export const ACCOUNT_PENDING_QUESTIONNAIRE =
 export const ACCOUNT_PAYMENT_LOCKED =
   "你已产生实验报酬，无法再预约新的场次。如有疑问，请联系实验工作人员。";
 export const ACCOUNT_SHOWUP_QUESTIONNAIRE =
-  "本次实验因网络或系统故障提前结束，你已到场。请先填写并提交后测问卷，提交后会生成到场费；本次实验结束后，你不能再预约新的实验。";
+  "本次实验在完成前结束，你已进入实验。请先填写并提交后测问卷，提交后会生成到场费；本次实验结束后，你不能再预约新的实验。";
 export const SHOWUP_QUESTIONNAIRE_TITLE = "实验提前结束：待填写问卷";
 export const SHOWUP_QUESTIONNAIRE_PENDING_DETAIL =
-  "本次实验因网络或系统故障提前结束，你已到场。填写并提交后测问卷后会生成到场费；本次实验结束后，你不能再预约新的实验。";
+  "本次实验在完成前结束，你已进入实验。填写并提交后测问卷后会生成到场费；本次实验结束后，你不能再预约新的实验。";
 export const SHOWUP_QUESTIONNAIRE_SUBMITTED_DETAIL =
-  "本次实验因网络或系统故障提前结束，后测问卷已提交。到场费按到场规则结算，本次实验不产生基础费、绩效费与量表费。";
+  "本次实验在完成前结束，后测问卷已提交。到场费按到场规则结算，本次实验不产生基础费、绩效费与量表费。";
 export const SHOWUP_FEE_PENDING = "到场费待问卷提交后生成。";
 export const BOOKABLE_HIDDEN_SHOWUP_NOTE =
-  "你目前不能预约新的实验：本次实验因网络或系统故障提前结束。";
+  "你目前不能预约新的实验：本次实验在完成前结束。";
 export const VIEW_REWARD_INFO = "查看报酬信息";
 export const REBOOK = "重新预约";
 export const CONTACT_EXPERIMENTER = "联系实验工作人员";
@@ -61,7 +61,7 @@ export const WAIT_EXIT_CONFIRM = "确认退出";
 export const EXIT_BUTTON = "退出实验";
 export const EXIT_TITLE = "确认退出实验？";
 export const EXIT_DETAIL =
-  "退出后本次实验未完成，无实验报酬，另一名参与者也会结束实验。";
+  "退出后本次实验未完成，另一名参与者也会结束实验。你已进入实验，不能再次预约；需要填写后测问卷后才能领取到场费。";
 export const EXIT_CONTINUE = "继续实验";
 export const EXIT_CONFIRM = "确认退出";
 export const SELF_EXIT_NOTICE =
@@ -101,12 +101,12 @@ export const COMPLETE_TRANSFER_NOTE =
   "报酬将在提交后测问卷后的第一个周日 24:00 前通过支付宝完成转账。如逾期未收到，请通过“联系实验工作人员”与实验组织者核对。";
 export const COMPLETE_ARCHIVED_SUBMITTED_NOTE =
   "实验记录已保存，不影响你的完成状态与报酬。";
-export const COMPLETE_TECH_SHOWUP_NOTE =
+export const COMPLETE_EARLY_EXIT_SHOWUP_NOTE =
   "本次实验未完成，不产生基础费、绩效费与量表费。到场费将在提交后测问卷后的第一个周日 24:00 前通过支付宝完成转账。";
-export const COMPLETE_TECH_SHOWUP_PENDING_NOTE =
+export const COMPLETE_EARLY_EXIT_SHOWUP_PENDING_NOTE =
   "本次实验未完成，不产生基础费、绩效费与量表费。填写并提交后测问卷后生成到场费。";
-export const COMPLETE_TECH_ZERO_NOTE =
-  "因断线重连超时或系统故障，本次实验未完成，不产生报酬，也没有到场费。";
+export const COMPLETE_EARLY_EXIT_ZERO_NOTE =
+  "本次实验在完成前结束，不产生报酬，也没有到场费。";
 export const COMPLETE_REBOOK_NOTE = "你可以重新预约其他时间段参与实验。";
 export const COMPLETE_QUESTIONNAIRE_ARCHIVE_NOTE =
   "本次实验已结束，结束原因为后测问卷未完成。你仍可继续填写并提交问卷。";
@@ -114,7 +114,7 @@ export const HISTORY_QUESTIONNAIRE_LOCK_NOTE =
   "提交问卷前后，你都不能预约新的实验。";
 export const HISTORY_ARCHIVED_SUBMITTED_NOTE =
   "实验记录已保存，不影响你的完成状态与报酬。";
-export const HISTORY_TECH_NOTE = "本次实验未完成，不产生基础费、绩效费与量表费。";
+export const HISTORY_EARLY_EXIT_NOTE = "本次实验未完成，不产生基础费、绩效费与量表费。";
 export const HISTORY_LABEL_NO_REWARD = NO_REWARD;
 export const HISTORY_VIEW_REWARD = VIEW_REWARD_INFO;
 
@@ -143,6 +143,7 @@ export interface ArchiveCopyState {
   questionnaireCompleted: boolean;
   questionnaireRequired: boolean;
   hasShowupPay: boolean;
+  earlyExit: boolean;
   canRebook: boolean;
 }
 
@@ -157,6 +158,28 @@ export function archiveCopyFor(
   reason: ArchiveReason | null,
   state: ArchiveCopyState,
 ): ArchiveCopy {
+  if (state.earlyExit) {
+    if (state.questionnaireRequired) {
+      return {
+        title: "实验提前结束",
+        detail: SHOWUP_QUESTIONNAIRE_PENDING_DETAIL,
+        showContact: true,
+      };
+    }
+    if (state.hasShowupPay) {
+      return {
+        title: "实验提前结束",
+        detail: `${SHOWUP_QUESTIONNAIRE_SUBMITTED_DETAIL}${SHOWUP_LOCK_DETAIL}`,
+        showContact: true,
+      };
+    }
+    return {
+      title: "实验提前结束",
+      detail:
+        "本次实验在完成前结束，后测问卷已提交。本次实验不产生基础费、绩效费与量表费。",
+      showContact: true,
+    };
+  }
   switch (reason) {
     case "completed":
       return {
@@ -231,26 +254,6 @@ export function archiveCopyFor(
         ),
         showContact: false,
       };
-    case "technical_abort": {
-      if (state.questionnaireRequired) {
-        return {
-          title: "实验提前结束",
-          detail: SHOWUP_QUESTIONNAIRE_PENDING_DETAIL,
-          showContact: true,
-        };
-      }
-      const base = state.hasShowupPay
-        ? "因网络或系统故障，本次实验未完成，不产生基础费、绩效费与量表费。到场费按到场规则结算，你可以在报酬信息中查看金额、支付状态和支付截止日期。"
-        : "因网络或系统故障，本次实验未完成，不产生报酬，也没有到场费。";
-      return {
-        title: "实验提前结束",
-        detail:
-          state.hasShowupPay && !state.canRebook
-            ? `${base}${SHOWUP_LOCK_DETAIL}`
-            : withRebook(base, state.canRebook),
-        showContact: true,
-      };
-    }
     case "questionnaire_incomplete":
       return state.questionnaireCompleted
         ? {

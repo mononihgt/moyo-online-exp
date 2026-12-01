@@ -14,8 +14,8 @@ import { ContinueQuestionnaireButton } from "./ContinueQuestionnaireButton";
 import {
   ARCHIVE_REASON_LABELS,
   HISTORY_ARCHIVED_SUBMITTED_NOTE,
+  HISTORY_EARLY_EXIT_NOTE,
   HISTORY_QUESTIONNAIRE_LOCK_NOTE,
-  HISTORY_TECH_NOTE,
   HISTORY_VIEW_REWARD,
   NO_REWARD,
   REBOOK,
@@ -31,22 +31,21 @@ interface HistoryEntryState {
   formal: string;
   awaitingQuestionnaire: boolean;
   completion: boolean;
-  techShowup: boolean;
+  showup: boolean;
 }
 
 function entryState(item: ExperimentRecord): HistoryEntryState {
-  const technicalAbort = item.archiveReason === "technical_abort";
-  const techShowup =
+  const showup =
     item.rewardKind === "showup" ||
-    (technicalAbort && (item.payment?.showupPayCents ?? 0) > 0);
-  if (technicalAbort) {
+    (item.earlyExit && (item.payment?.showupPayCents ?? 0) > 0);
+  if (item.earlyExit) {
     return {
       label: "提前结束",
       tone: "warning",
       formal: "未完成",
-      awaitingQuestionnaire: false,
+      awaitingQuestionnaire: item.questionnaireRequired,
       completion: false,
-      techShowup,
+      showup,
     };
   }
   const completion = item.questionnaireStatus === "completed";
@@ -61,7 +60,7 @@ function entryState(item: ExperimentRecord): HistoryEntryState {
       formal: "正式实验已完成",
       awaitingQuestionnaire: true,
       completion: false,
-      techShowup: false,
+      showup: false,
     };
   }
   if (completion) {
@@ -71,7 +70,7 @@ function entryState(item: ExperimentRecord): HistoryEntryState {
       formal: "已完成",
       awaitingQuestionnaire: false,
       completion: true,
-      techShowup: false,
+      showup: false,
     };
   }
   if (item.bookingStatus === "no_show") {
@@ -81,14 +80,14 @@ function entryState(item: ExperimentRecord): HistoryEntryState {
       formal: "未完成",
       awaitingQuestionnaire: false,
       completion: false,
-      techShowup: false,
+      showup: false,
     };
   }
   const base = {
     formal: "未完成",
     awaitingQuestionnaire: false,
     completion: false,
-    techShowup,
+    showup,
   };
   switch (item.archiveReason) {
     case "abandoned":
@@ -126,7 +125,7 @@ function entryState(item: ExperimentRecord): HistoryEntryState {
 }
 
 function questionnaireLabel(item: ExperimentRecord): string {
-  if (item.archiveReason === "technical_abort") {
+  if (item.earlyExit) {
     return item.questionnaireStatus === "completed" ? "已提交" : "未提交";
   }
   if (item.questionnaireStatus === "completed") return "已完成";
@@ -209,9 +208,10 @@ export default function HistoryPage() {
                     ? "完成报酬补偿"
                     : "补偿";
               const showReward =
-                state.completion || state.techShowup || hasManual;
+                state.completion || state.showup || hasManual;
               const rebookAllowed =
                 item.canRebook &&
+                !item.earlyExit &&
                 item.archiveReason !== "completed" &&
                 item.archiveReason !== "questionnaire_incomplete";
               return (
@@ -247,14 +247,11 @@ export default function HistoryPage() {
                           ? `${manualLabel}：${formatMoney(item.payment?.totalCents)}`
                           : state.completion
                             ? formatMoney(item.payment?.totalCents)
-                            : state.techShowup
+                            : state.showup
                               ? `到场费：${formatMoney(item.payment?.showupPayCents)}`
                               : item.questionnaireRequired
                                 ? SHOWUP_FEE_PENDING
-                                : item.archiveReason === "technical_abort" &&
-                                    item.questionnaireStatus === "completed"
-                                  ? "报酬记录尚未同步，请联系实验工作人员。"
-                                  : NO_REWARD}
+                                : NO_REWARD}
                       </dd>
                     </div>
                     {showReward && item.payment !== null ? (
@@ -294,8 +291,8 @@ export default function HistoryPage() {
                       </div>
                     ) : null}
                   </dl>
-                  {state.techShowup ? (
-                    <p className="p-muted history-note">{HISTORY_TECH_NOTE}</p>
+                  {state.showup ? (
+                    <p className="p-muted history-note">{HISTORY_EARLY_EXIT_NOTE}</p>
                   ) : null}
                   {archivedQuestionnaire && state.completion ? (
                     <p className="p-muted history-note">
@@ -319,7 +316,9 @@ export default function HistoryPage() {
                     >
                       {HISTORY_VIEW_REWARD}
                     </Link>
-                    {state.awaitingQuestionnaire || item.questionnaireRequired ? (
+                    {state.awaitingQuestionnaire ||
+                    item.questionnaireRequired ||
+                    (item.earlyExit && item.questionnaireStatus !== "completed") ? (
                       <ContinueQuestionnaireButton
                         roomId={item.roomId}
                         className="p-btn p-btn-secondary"

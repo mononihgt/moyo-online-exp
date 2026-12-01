@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
 from ..constants import (
+    ARCHIVE_EARLY_EXIT_REASONS,
     PARTICIPANT_COMPLETED,
     QUESTIONNAIRE_COMPLETED,
     QUESTIONNAIRE_IN_PROGRESS,
@@ -38,7 +39,7 @@ from .questionnaires import (
     serialize_questionnaire,
     split_protected_answers,
 )
-from .rooms import archive_room, technical_abort_showup_eligible
+from .rooms import archive_room, early_exit_questionnaire_eligible
 
 
 @asynccontextmanager
@@ -121,10 +122,10 @@ async def load_context(db: AsyncSession, token: str) -> tuple[Room, RoomParticip
     return room, room_participant, questionnaire
 
 
-async def _technical_abort_questionnaire_allowed(
+async def _early_exit_questionnaire_allowed(
     db: AsyncSession, room: Room, room_participant: RoomParticipant
 ) -> bool:
-    return await technical_abort_showup_eligible(
+    return await early_exit_questionnaire_eligible(
         db,
         room,
         room_participant.participant_id,
@@ -137,7 +138,7 @@ async def _questionnaire_archive_allowed(
 ) -> bool:
     if room.archive_reason in ("questionnaire_incomplete", "completed"):
         return True
-    return await _technical_abort_questionnaire_allowed(db, room, room_participant)
+    return await _early_exit_questionnaire_allowed(db, room, room_participant)
 
 
 async def _questionnaire_draft_allowed(
@@ -145,7 +146,7 @@ async def _questionnaire_draft_allowed(
 ) -> bool:
     if room.archive_reason == "questionnaire_incomplete":
         return True
-    return await _technical_abort_questionnaire_allowed(db, room, room_participant)
+    return await _early_exit_questionnaire_allowed(db, room, room_participant)
 
 
 async def questionnaire_context(db: AsyncSession, token: str) -> dict:
@@ -279,8 +280,10 @@ async def complete_questionnaire(
         db, room, room_participant
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, "本次实验已结束")
-    technical_abort = (
-        room.status == ROOM_ARCHIVED and room.archive_reason == "technical_abort"
+    early_exit = (
+        room.status == ROOM_ARCHIVED
+        and room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
+        and room_participant.instruction_started_at is not None
     )
     completion_time = completed_at or utcnow()
     if completion_time.tzinfo is not None:
@@ -352,14 +355,12 @@ async def complete_questionnaire(
         payment = await upsert_payment(
             db, room, room_participant.participant_id, room_participant=room_participant
         )
-        if payment is None:
+        if payment is None and not early_exit:
             raise HTTPException(
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
-                "到场费计算失败，请联系实验工作人员"
-                if technical_abort
-                else "报酬计算失败，请联系实验工作人员",
+                "报酬计算失败，请联系实验工作人员",
             )
-        if not technical_abort:
+        if not early_exit:
             participant = await db.get(Participant, room_participant.participant_id)
             participant.status = PARTICIPANT_COMPLETED
 
@@ -372,20 +373,15 @@ async def complete_questionnaire(
             )
             if all_completed and room.status == ROOM_QUESTIONNAIRE:
                 await archive_room(db, room, "completed")
-    elif technical_abort:
+    elif early_exit:
         await _upsert_identity(db, room, room_participant, identity)
         room_participant.questionnaire_status = QUESTIONNAIRE_COMPLETED
         room_participant.completed_at = (
             room_participant.completed_at or canonical.completed_at or completion_time
         )
-        payment = await upsert_payment(
+        await upsert_payment(
             db, room, room_participant.participant_id, room_participant=room_participant
         )
-        if payment is None:
-            raise HTTPException(
-                status.HTTP_500_INTERNAL_SERVER_ERROR,
-                "到场费计算失败，请联系实验工作人员",
-            )
     await db.commit()
     redirect = f"{get_settings().public_base_url.rstrip('/')}/complete?room={room.id}"
     return {

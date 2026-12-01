@@ -3,8 +3,7 @@ from sqlalchemy import and_, func, or_, select
 
 from ..config import get_settings
 from ..constants import (
-    ARCHIVE_TECHNICAL_ABORT,
-    BOOKING_ATTENDED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     PARTICIPANT_MERGED,
     QUESTIONNAIRE_COMPLETED,
     ROOM_ARCHIVED,
@@ -20,9 +19,7 @@ from ..constants import (
 )
 from ..models import (
     AdminAuditLog,
-    Booking,
     ConsentVersion,
-    MapGroupVersion,
     MediaAsset,
     Participant,
     Payment,
@@ -68,25 +65,16 @@ async def dashboard(admin: AdminDep, db: DbSession):
     pending_questionnaires = await db.execute(
         select(func.count(Room.id)).where(Room.status == ROOM_QUESTIONNAIRE)
     )
-    showup_filter = (
+    early_exit_filter = (
         Room.status == ROOM_ARCHIVED,
-        Room.archive_reason == ARCHIVE_TECHNICAL_ABORT,
+        Room.archive_reason.in_(ARCHIVE_EARLY_EXIT_REASONS),
+        RoomParticipant.instruction_started_at.is_not(None),
         RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
-        Booking.status == BOOKING_ATTENDED,
-        MapGroupVersion.showup_pay_cents > 0,
         Payment.id.is_(None),
     )
-    pending_showup = await db.execute(
+    pending_early_exit = await db.execute(
         select(func.count(func.distinct(Room.id)))
         .join(RoomParticipant, RoomParticipant.room_id == Room.id)
-        .join(
-            Booking,
-            and_(
-                Booking.room_id == RoomParticipant.room_id,
-                Booking.participant_id == RoomParticipant.participant_id,
-            ),
-        )
-        .join(MapGroupVersion, MapGroupVersion.id == Room.map_group_version_id)
         .outerjoin(
             Payment,
             and_(
@@ -94,19 +82,11 @@ async def dashboard(admin: AdminDep, db: DbSession):
                 Payment.participant_id == RoomParticipant.participant_id,
             ),
         )
-        .where(*showup_filter)
+        .where(*early_exit_filter)
     )
-    pending_showup_rooms = await db.execute(
+    pending_early_exit_rooms = await db.execute(
         select(Room)
         .join(RoomParticipant, RoomParticipant.room_id == Room.id)
-        .join(
-            Booking,
-            and_(
-                Booking.room_id == RoomParticipant.room_id,
-                Booking.participant_id == RoomParticipant.participant_id,
-            ),
-        )
-        .join(MapGroupVersion, MapGroupVersion.id == Room.map_group_version_id)
         .outerjoin(
             Payment,
             and_(
@@ -114,7 +94,7 @@ async def dashboard(admin: AdminDep, db: DbSession):
                 Payment.participant_id == RoomParticipant.participant_id,
             ),
         )
-        .where(*showup_filter)
+        .where(*early_exit_filter)
         .distinct()
         .order_by(Room.starts_at)
         .limit(10)
@@ -142,13 +122,15 @@ async def dashboard(admin: AdminDep, db: DbSession):
     )
     upcoming_items = [await room_summary(db, room) for room in upcoming.scalars().all()]
     attention_items = [await room_summary(db, room) for room in attention.scalars().all()]
-    showup_items = [await room_summary(db, room) for room in pending_showup_rooms.scalars().all()]
+    early_exit_items = [
+        await room_summary(db, room) for room in pending_early_exit_rooms.scalars().all()
+    ]
     return {
         "roomCounts": counts,
         "pendingPayments": pending_payments.scalar_one(),
         "pendingQuestionnaireRooms": pending_questionnaires.scalar_one(),
-        "pendingShowupQuestionnaireCount": pending_showup.scalar_one(),
-        "pendingShowupQuestionnaireRooms": showup_items,
+        "pendingShowupQuestionnaireCount": pending_early_exit.scalar_one(),
+        "pendingShowupQuestionnaireRooms": early_exit_items,
         "upcomingCount": upcoming_count.scalar_one(),
         "upcomingRooms": upcoming_items,
         "attentionRooms": attention_items,

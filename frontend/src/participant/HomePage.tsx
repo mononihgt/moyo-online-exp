@@ -290,7 +290,7 @@ export default function HomePage() {
         <>
           {pendingItems.map((item, index) => {
             const archived = item.archiveReason === "questionnaire_incomplete";
-            const technicalAbort = item.kind === "technical_abort";
+            const earlyExit = item.kind === "early_exit";
             return (
               <section
                 key={item.roomId}
@@ -303,17 +303,17 @@ export default function HomePage() {
                     className="p-section-title"
                     id={`pending-questionnaire-title-${index}`}
                   >
-                    {technicalAbort
+                    {earlyExit
                       ? SHOWUP_QUESTIONNAIRE_TITLE
                       : PENDING_QUESTIONNAIRE_TITLE}
                   </h2>
                   <StatusChip tone="warning">
-                    {technicalAbort ? "提前结束" : archived ? "待补交" : "待填写"}
+                    {earlyExit ? "提前结束" : archived ? "待补交" : "待填写"}
                   </StatusChip>
                 </div>
                 <p className="p-muted">{formatDateTime(item.startsAt)}</p>
                 <div className="p-banner p-banner-warning" role="status">
-                  {technicalAbort
+                  {earlyExit
                     ? SHOWUP_QUESTIONNAIRE_PENDING_DETAIL
                     : archived
                       ? PENDING_QUESTIONNAIRE_ARCHIVED_DETAIL

@@ -720,7 +720,7 @@ def test_room_sections_follow_status_and_pending_payment(server):
 
 
 @pytest.mark.integration
-def test_marked_absent_participant_gets_zero_payment_after_questionnaire(server):
+def test_started_participant_cannot_be_marked_absent(server):
     setup = Setup(server)
     participant_a, participant_b = _login(
         server, setup.admin, [("缺席甲", "13700001046"), ("缺席乙", "13700001047")]
@@ -749,11 +749,13 @@ def test_marked_absent_participant_gets_zero_payment_after_questionnaire(server)
             "reason": "参与者无法自行填写，主试核对证件后录入",
         },
     )
-    setup.admin.json(
+    blocked_absent = setup.admin.request(
         "POST",
         f"/admin/api/rooms/{room['id']}/actions",
         json={"action": "mark_absent", "participantId": participant_a_id},
     )
+    assert blocked_absent.status_code == 409
+    assert blocked_absent.json()["detail"] == "已进入指导语的参与者不能标记缺席"
     participant_a.json(
         "POST",
         "/api/questionnaire/complete",
@@ -772,50 +774,13 @@ def test_marked_absent_participant_gets_zero_payment_after_questionnaire(server)
         for item in detail["payments"]
         if item["analysisCode"] == participant["analysisCode"]
     )
-    assert payment["basePayCents"] == 0
-    assert payment["performancePayCents"] == 0
     assert payment["showupPayCents"] == 0
-    assert payment["totalCents"] == 0
-    setup.admin.json(
-        "POST",
-        f"/admin/api/rooms/{room['id']}/actions",
-        json={"action": "force_archive", "reason": "questionnaire_incomplete"},
+    assert payment["totalCents"] > 0
+    booking = next(
+        item for item in detail["bookings"] if item["name"] == "缺席甲"
     )
-    archived_detail = setup.admin.json("GET", f"/admin/api/rooms/{room['id']}")
-    participant_booking = next(
-        item
-        for item in archived_detail["bookings"]
-        if item["name"] == "缺席甲"
-    )
-    assert participant_booking["status"] == "no_show"
-    assert participant_booking["attendedAt"] is not None
-    assert participant_booking["canRestoreAttendance"] is True
-    restored = setup.admin.json(
-        "POST",
-        f"/admin/api/rooms/{room['id']}/actions",
-        json={
-            "action": "restore_attendance",
-            "bookingId": participant_booking["id"],
-            "note": "核对入场记录后恢复到场",
-        },
-    )
-    assert restored["ok"] is True
-    assert restored["payment"]["totalCents"] > 0
-    restored_detail = setup.admin.json("GET", f"/admin/api/rooms/{room['id']}")
-    assert restored_detail["room"]["archiveReason"] == "questionnaire_incomplete"
-    restored_booking = next(
-        item
-        for item in restored_detail["bookings"]
-        if item["name"] == "缺席甲"
-    )
-    assert restored_booking["status"] == "attended"
-    restored_payment = next(
-        item
-        for item in restored_detail["payments"]
-        if item["analysisCode"] == participant["analysisCode"]
-    )
-    assert restored_payment["basePayCents"] > 0
-    assert restored_payment["totalCents"] > 0
+    assert booking["status"] == "attended"
+    assert booking["attendedAt"] is not None
     ws_a.close()
     ws_b.close()
     participant_a.close()
@@ -1222,15 +1187,24 @@ def test_exit_rules_waiting_instructions_playing_rest(server):
     assert archived_a["reason"] == "abandoned"
     assert archived_a["selfExited"] is True
     assert archived_b["selfExited"] is False
-    assert archived_a["canRebook"] is True
-    assert archived_b["canRebook"] is True
+    assert archived_a["earlyExit"] is True
+    assert archived_b["earlyExit"] is True
+    assert archived_a["canRebook"] is False
+    assert archived_b["canRebook"] is False
+    assert archived_a["questionnaireRequired"] is True
+    assert archived_b["questionnaireRequired"] is True
+    assert archived_a["showupPayCents"] == 1000
     assert archived_a["rewardKind"] == "none"
     detail = setup.admin.json("GET", f"/admin/api/rooms/{instructions_room['id']}")
     assert detail["room"]["archiveReason"] == "abandoned"
     assert setup.admin.json("GET", "/admin/api/payments")["payments"] == []
     rebook_room = setup.room(starts_in_seconds=120, label="退赛后重订房间")
-    rebook = instructions_a.json("POST", f"/api/rooms/{rebook_room['id']}/book")
-    assert rebook["bookedCount"] == 1
+    rebook = instructions_a.request("POST", f"/api/rooms/{rebook_room['id']}/book")
+    assert rebook.status_code == 409
+    assert rebook.json()["detail"] == (
+        "本次实验已开始但未完成。请先填写并提交后测问卷，提交后生成到场费；"
+        "本次实验结束后，你不能再预约新的实验。"
+    )
     ws_ia.close()
     ws_ib.close()
 
@@ -1255,6 +1229,13 @@ def test_exit_rules_waiting_instructions_playing_rest(server):
     assert archived_pa["reason"] == "abandoned"
     assert archived_pa["selfExited"] is True
     assert archived_pb["selfExited"] is False
+    assert archived_pa["earlyExit"] is True
+    assert archived_pb["earlyExit"] is True
+    assert archived_pa["canRebook"] is False
+    assert archived_pb["canRebook"] is False
+    assert archived_pa["questionnaireRequired"] is True
+    assert archived_pb["questionnaireRequired"] is True
+    assert archived_pa["showupPayCents"] == 1000
     assert setup.admin.json("GET", "/admin/api/payments")["payments"] == []
     ws_pa.close()
     ws_pb.close()
@@ -1295,6 +1276,13 @@ def test_exit_rules_waiting_instructions_playing_rest(server):
     assert archived_rb["reason"] == "abandoned"
     assert archived_rb["selfExited"] is True
     assert archived_ra["selfExited"] is False
+    assert archived_rb["earlyExit"] is True
+    assert archived_ra["earlyExit"] is True
+    assert archived_rb["canRebook"] is False
+    assert archived_ra["canRebook"] is False
+    assert archived_rb["questionnaireRequired"] is True
+    assert archived_ra["questionnaireRequired"] is True
+    assert archived_ra["showupPayCents"] == 1000
     assert archived_ra["rewardKind"] == "none"
     detail = setup.admin.json("GET", f"/admin/api/rooms/{rest_room['id']}")
     assert detail["room"]["archiveReason"] == "abandoned"
@@ -1337,7 +1325,7 @@ def test_technical_abort_showup_payment(server):
     assert me_a["canBook"] is False
     pending = participant_a.json("GET", "/api/my-room")["pendingQuestionnaires"]
     pending_item = next(item for item in pending if item["roomId"] == room["id"])
-    assert pending_item["kind"] == "technical_abort"
+    assert pending_item["kind"] == "early_exit"
     assert pending_item["showupPayCents"] == 1000
     assert pending_item["questionnaireRequired"] is True
     context = participant_a.json(
@@ -1361,7 +1349,7 @@ def test_technical_abort_showup_payment(server):
     )
     assert mark_completed_blocked.status_code == 409
     assert mark_completed_blocked.json()["detail"] == (
-        "技术中止参与者请通过提交后测问卷生成到场费"
+        "已进入指导语的参与者请通过提交后测问卷生成到场费"
     )
     experiment_a = next(
         item
@@ -1376,8 +1364,8 @@ def test_technical_abort_showup_payment(server):
     blocked = participant_a.request("POST", f"/api/rooms/{new_room['id']}/book")
     assert blocked.status_code == 409
     assert blocked.json()["detail"] == (
-        "本次实验因网络或系统故障提前结束，你已到场。请先填写并提交后测问卷，"
-        "提交后生成到场费；本次实验结束后，你不能再预约新的实验。"
+        "本次实验已开始但未完成。请先填写并提交后测问卷，提交后生成到场费；"
+        "本次实验结束后，你不能再预约新的实验。"
     )
     participant_b_id = participant_b.json("GET", "/api/me")["me"]["id"]
     admin_blocked = setup.admin.request(
@@ -1456,6 +1444,165 @@ def test_technical_abort_showup_payment(server):
     ).replace(tzinfo=None)
     assert actual_deadline == expected_deadline
     ws_a.close()
+    participant_a.close()
+    participant_b.close()
+    setup.close()
+
+
+@pytest.mark.integration
+def test_abandoned_early_exit_showup_payment_and_lock(server):
+    setup = Setup(server)
+    participant_a, participant_b = _login(
+        server, setup.admin, [("退出付款甲", "13700001081"), ("退出付款乙", "13700001082")]
+    )
+    room = setup.room(
+        starts_in_seconds=3, wait_window_seconds=600, label="主动退出待问卷房间"
+    )
+    participant_a.json("POST", f"/api/rooms/{room['id']}/book")
+    participant_b.json("POST", f"/api/rooms/{room['id']}/book")
+    _wait_my_room_status(participant_a, "waiting")
+    ws_a = WsClient(server, participant_a.cookie_value("moyo_participant"))
+    ws_b = WsClient(server, participant_b.cookie_value("moyo_participant"))
+    _enter_both(ws_a, ws_b, setup.admin, room["id"])
+    _start_instructions(ws_a, ws_b, room["id"])
+    ws_a.send("exit_room", roomId=room["id"])
+    archived_a = ws_a.recv_until("room_archived")
+    archived_b = ws_b.recv_until("room_archived")
+    assert archived_a["reason"] == "abandoned"
+    assert archived_b["reason"] == "abandoned"
+    assert archived_a["selfExited"] is True
+    assert archived_b["selfExited"] is False
+    assert archived_a["earlyExit"] is True
+    assert archived_b["earlyExit"] is True
+    assert archived_a["canRebook"] is False
+    assert archived_b["canRebook"] is False
+    assert archived_a["questionnaireRequired"] is True
+    assert archived_b["questionnaireRequired"] is True
+    assert archived_a["showupPayCents"] == 1000
+    assert archived_a["rewardKind"] == "none"
+
+    me_a = participant_a.json("GET", "/api/me")["me"]
+    me_b = participant_b.json("GET", "/api/me")["me"]
+    assert me_a["hasShowupQuestionnaire"] is True
+    assert me_b["hasShowupQuestionnaire"] is True
+    assert me_a["canBook"] is False
+    assert me_b["canBook"] is False
+    pending_a = participant_a.json("GET", "/api/my-room")["pendingQuestionnaires"]
+    pending_item = next(item for item in pending_a if item["roomId"] == room["id"])
+    assert pending_item["kind"] == "early_exit"
+    assert pending_item["showupPayCents"] == 1000
+    context_b = participant_b.json(
+        "GET", "/api/questionnaire/context", params={"roomId": room["id"]}
+    )
+    assert context_b["url"]
+
+    completed = participant_a.json(
+        "POST",
+        "/api/questionnaire/complete",
+        json=_complete_payload(room["id"], IDENTITY_A, q1="female", q2="主动退出"),
+    )
+    assert completed["canonical"] is True
+    payments = setup.admin.json("GET", "/admin/api/payments")["payments"]
+    assert len(payments) == 1
+    payment = payments[0]
+    assert payment["participantId"] == me_a["id"]
+    assert payment["showupPayCents"] == 1000
+    assert payment["basePayCents"] == 0
+    assert payment["performancePayCents"] == 0
+    assert payment["totalCents"] == 1000
+    me_a_after = participant_a.json("GET", "/api/me")["me"]
+    assert me_a_after["status"] == "eligible"
+    assert me_a_after["isCompleted"] is False
+    assert me_a_after["hasShowupQuestionnaire"] is False
+    assert me_a_after["hasPayment"] is True
+    assert me_a_after["canBook"] is False
+    experiment_a = next(
+        item
+        for item in participant_a.json("GET", "/api/my-experiments")["experiments"]
+        if item["roomId"] == room["id"]
+    )
+    assert experiment_a["archiveReason"] == "abandoned"
+    assert experiment_a["earlyExit"] is True
+    assert experiment_a["rewardKind"] == "showup"
+    assert experiment_a["questionnaireStatus"] == "completed"
+    assert experiment_a["questionnaireRequired"] is False
+    assert experiment_a["canRebook"] is False
+    assert experiment_a["payment"]["totalCents"] == 1000
+    new_room = setup.room(starts_in_seconds=180, label="退出付款后重订房间")
+    blocked = participant_a.request("POST", f"/api/rooms/{new_room['id']}/book")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"] == (
+        "你已产生实验报酬，无法再预约新的场次。如有疑问，请联系实验工作人员。"
+    )
+    me_b_after = participant_b.json("GET", "/api/me")["me"]
+    assert me_b_after["hasShowupQuestionnaire"] is True
+    assert me_b_after["hasPayment"] is False
+    assert me_b_after["canBook"] is False
+    ws_a.close()
+    ws_b.close()
+    participant_a.close()
+    participant_b.close()
+    setup.close()
+
+
+@pytest.mark.integration
+def test_admin_aborted_early_exit_requires_questionnaire_and_pays_showup(server):
+    setup = Setup(server)
+    participant_a, participant_b = _login(
+        server, setup.admin, [("主试终止甲", "13700001091"), ("主试终止乙", "13700001092")]
+    )
+    room = setup.room(
+        starts_in_seconds=3, wait_window_seconds=600, label="主试终止待问卷房间"
+    )
+    participant_a.json("POST", f"/api/rooms/{room['id']}/book")
+    participant_b.json("POST", f"/api/rooms/{room['id']}/book")
+    _wait_my_room_status(participant_a, "waiting")
+    ws_a = WsClient(server, participant_a.cookie_value("moyo_participant"))
+    ws_b = WsClient(server, participant_b.cookie_value("moyo_participant"))
+    _enter_both(ws_a, ws_b, setup.admin, room["id"])
+    _start_instructions(ws_a, ws_b, room["id"])
+    setup.admin.json(
+        "POST",
+        f"/admin/api/rooms/{room['id']}/archive",
+        json={"reason": "admin_aborted"},
+    )
+    archived_a = ws_a.recv_until("room_archived")
+    archived_b = ws_b.recv_until("room_archived")
+    assert archived_a["reason"] == "admin_aborted"
+    assert archived_b["reason"] == "admin_aborted"
+    assert archived_a["earlyExit"] is True
+    assert archived_b["earlyExit"] is True
+    assert archived_a["canRebook"] is False
+    assert archived_b["canRebook"] is False
+    assert archived_a["questionnaireRequired"] is True
+    assert archived_b["questionnaireRequired"] is True
+    assert archived_a["showupPayCents"] == 1000
+    me_a = participant_a.json("GET", "/api/me")["me"]
+    me_b = participant_b.json("GET", "/api/me")["me"]
+    assert me_a["hasShowupQuestionnaire"] is True
+    assert me_b["hasShowupQuestionnaire"] is True
+    context_b = participant_b.json(
+        "GET", "/api/questionnaire/context", params={"roomId": room["id"]}
+    )
+    assert context_b["url"]
+    completed = participant_a.json(
+        "POST",
+        "/api/questionnaire/complete",
+        json=_complete_payload(room["id"], IDENTITY_A, q1="female", q2="主试终止"),
+    )
+    assert completed["canonical"] is True
+    payments = setup.admin.json("GET", "/admin/api/payments")["payments"]
+    assert len(payments) == 1
+    payment = payments[0]
+    assert payment["participantId"] == me_a["id"]
+    assert payment["showupPayCents"] == 1000
+    assert payment["basePayCents"] == 0
+    assert payment["performancePayCents"] == 0
+    assert payment["totalCents"] == 1000
+    assert participant_a.json("GET", "/api/me")["me"]["canBook"] is False
+    assert participant_b.json("GET", "/api/me")["me"]["canBook"] is False
+    ws_a.close()
+    ws_b.close()
     participant_a.close()
     participant_b.close()
     setup.close()

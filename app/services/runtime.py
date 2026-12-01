@@ -14,6 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 from ..config import get_settings
 from ..constants import (
     ARCHIVE_ABANDONED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     ARCHIVE_TECHNICAL_ABORT,
     BOOKING_ATTENDED,
     BOOKING_BOOKED,
@@ -1889,6 +1890,7 @@ class RuntimeManager:
                 "selfExitReason": archive_payload["selfExitReason"],
                 "partnerExitReason": archive_payload["partnerExitReason"],
                 "selfAttended": archive_payload["selfAttended"],
+                "earlyExit": archive_payload["earlyExit"],
                 "selfQuestionnaireStatus": archive_payload["selfQuestionnaireStatus"],
                 "selfCompleted": archive_payload["selfCompleted"],
                 "questionnaireRequired": archive_payload["questionnaireRequired"],
@@ -2219,21 +2221,26 @@ class RuntimeManager:
         )
         payment = payment_query.scalars().first()
         self_attended = booking is not None and booking.status == BOOKING_ATTENDED
-        showup_pay_cents = 0
-        if room.archive_reason == ARCHIVE_TECHNICAL_ABORT and self_attended:
-            showup_pay_cents = get_room_payment(room)["showupPayCents"]
+        instruction_started = bool(
+            role_row is not None and role_row.instruction_started_at is not None
+        )
+        early_exit = (
+            room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS and instruction_started
+        )
+        showup_pay_cents = get_room_payment(room)["showupPayCents"] if early_exit else 0
         return {
             "reason": room.archive_reason,
             "selfExited": self_exited,
             "selfExitReason": self_exit_reason,
             "partnerExitReason": partner_exit_reason,
             "selfAttended": self_attended,
+            "earlyExit": early_exit,
             "selfQuestionnaireStatus": role_row.questionnaire_status if role_row else None,
             "selfCompleted": bool(
                 role_row is not None and role_row.questionnaire_status == QUESTIONNAIRE_COMPLETED
             ),
             "questionnaireRequired": (
-                showup_pay_cents > 0
+                early_exit
                 and payment is None
                 and (role_row is None or role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED)
             ),

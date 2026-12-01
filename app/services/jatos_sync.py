@@ -8,7 +8,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from ..config import get_settings
-from ..constants import ROOM_ARCHIVED, ROOM_QUESTIONNAIRE
+from ..constants import (
+    ARCHIVE_COMPLETED,
+    ARCHIVE_EARLY_EXIT_REASONS,
+    ARCHIVE_QUESTIONNAIRE_INCOMPLETE,
+    ROOM_ARCHIVED,
+    ROOM_QUESTIONNAIRE,
+)
 from ..db import session_scope
 from ..models import QuestionnaireResponse, Room, RoomParticipant, SystemSetting
 from ..timeutil import isoformat_utc, utcnow
@@ -30,9 +36,9 @@ logger = logging.getLogger(__name__)
 
 SYNC_STATE_KEY = "jatos_sync_state"
 ALLOWED_ARCHIVE_REASONS = {
-    "technical_abort",
-    "questionnaire_incomplete",
-    "completed",
+    *ARCHIVE_EARLY_EXIT_REASONS,
+    ARCHIVE_QUESTIONNAIRE_INCOMPLETE,
+    ARCHIVE_COMPLETED,
 }
 
 

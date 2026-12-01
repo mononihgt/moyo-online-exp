@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..constants import (
-    ARCHIVE_TECHNICAL_ABORT,
+    ARCHIVE_EARLY_EXIT_REASONS,
     PARTICIPANT_COMPLETED,
     PARTICIPANT_DISABLED,
     PARTICIPANT_ELIGIBLE,
@@ -209,7 +209,10 @@ async def participant_me(db: AsyncSession, participant: Participant) -> dict:
         .where(
             RoomParticipant.participant_id == participant.id,
             RoomParticipant.completed_at.is_not(None),
-            or_(Room.archive_reason.is_(None), Room.archive_reason != ARCHIVE_TECHNICAL_ABORT),
+            or_(
+                Room.archive_reason.is_(None),
+                Room.archive_reason.notin_(ARCHIVE_EARLY_EXIT_REASONS),
+            ),
         )
     )
     completed_count = completed_count_query.scalar_one()
@@ -221,7 +224,7 @@ async def participant_me(db: AsyncSession, participant: Participant) -> dict:
         "status": participant.status,
         "canBook": participant.status == PARTICIPANT_ELIGIBLE and not consent_required and not lock.locked,
         "hasPendingQuestionnaire": lock.pending_questionnaire,
-        "hasShowupQuestionnaire": lock.pending_showup_questionnaire,
+        "hasShowupQuestionnaire": lock.pending_early_exit_questionnaire,
         "hasPayment": lock.has_payment,
         "consentRequired": consent_required,
         "consentVersion": (

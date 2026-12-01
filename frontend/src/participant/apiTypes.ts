@@ -41,7 +41,7 @@ export interface PendingQuestionnaire {
   questionnaireStatus: QuestionnaireStatus;
   archiveReason: ArchiveReason | null;
   canContinue: boolean;
-  kind: "formal" | "technical_abort";
+  kind: "formal" | "early_exit";
   showupPayCents: number;
   questionnaireRequired: boolean;
 }

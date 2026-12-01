@@ -389,7 +389,7 @@ def test_payment_override_note_and_paid_preserved(server):
         json={"action": "mark_absent", "participantId": participant_id},
     )
     assert blocked_absent.status_code == 409
-    assert _error_detail(blocked_absent) == "技术中止后不能把到场参与者标记缺席"
+    assert _error_detail(blocked_absent) == "参与者已完成问卷，不能改为缺席"
     preserved = next(
         item
         for item in _payments_for_room(context.admin, setup.room["id"])

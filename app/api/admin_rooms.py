@@ -6,9 +6,9 @@ from ..constants import (
     ARCHIVE_ADMIN_ABORTED,
     ARCHIVE_ADMIN_CANCELLED,
     ARCHIVE_COMPLETED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     ARCHIVE_QUESTIONNAIRE_INCOMPLETE,
     ARCHIVE_REASONS,
-    ARCHIVE_TECHNICAL_ABORT,
     BOOKING_ATTENDED,
     BOOKING_BOOKED,
     BOOKING_CANCELED,
@@ -64,12 +64,12 @@ from ..services.rooms import (
     correct_archive_reason,
     count_room_sections,
     create_room,
+    early_exit_questionnaire_eligible,
     list_rooms_by_section,
     publish_room,
     restore_attendance,
     room_config_dict,
     room_summary,
-    technical_abort_showup_eligible,
     update_room,
 )
 from ..services.runtime import runtime_manager
@@ -689,11 +689,11 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
             result = {"ok": True, "waitWindowSeconds": room.wait_window_seconds}
             notify = True
         elif action == "resend_questionnaire":
-            technical_abort = (
+            early_exit = (
                 room.status == ROOM_ARCHIVED
-                and room.archive_reason == ARCHIVE_TECHNICAL_ABORT
+                and room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
             )
-            if room.status != ROOM_QUESTIONNAIRE and not technical_abort:
+            if room.status != ROOM_QUESTIONNAIRE and not early_exit:
                 raise HTTPException(status.HTTP_409_CONFLICT, "房间不在问卷阶段")
             rows_query = await db.execute(
                 select(RoomParticipant).where(RoomParticipant.room_id == room.id)
@@ -701,12 +701,12 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
             rows = list(rows_query.scalars().all())
             if payload.participant_id:
                 rows = [row for row in rows if row.participant_id == payload.participant_id]
-            if technical_abort:
+            if early_exit:
                 eligible_rows = []
                 for row in rows:
                     if row.questionnaire_status == QUESTIONNAIRE_COMPLETED:
                         continue
-                    if await technical_abort_showup_eligible(
+                    if await early_exit_questionnaire_eligible(
                         db, room, row.participant_id, room_participant=row
                     ):
                         eligible_rows.append(row)
@@ -747,17 +747,6 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
                 ).scalars().first()
                 if booking is None:
                     raise HTTPException(status.HTTP_404_NOT_FOUND, "预约不存在")
-            if (
-                room.status == ROOM_ARCHIVED
-                and room.archive_reason == ARCHIVE_TECHNICAL_ABORT
-                and booking.status == BOOKING_ATTENDED
-            ):
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT,
-                    "技术中止后不能把到场参与者标记缺席",
-                )
-            if booking.status not in (BOOKING_BOOKED, BOOKING_ATTENDED):
-                raise HTTPException(status.HTTP_409_CONFLICT, "预约当前状态不允许标记缺席")
             room_participant_query = await db.execute(
                 select(RoomParticipant).where(
                     RoomParticipant.room_id == room.id,
@@ -772,6 +761,16 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
                 raise HTTPException(
                     status.HTTP_409_CONFLICT, "参与者已完成问卷，不能改为缺席"
                 )
+            if (
+                room_participant is not None
+                and room_participant.instruction_started_at is not None
+            ):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "已进入指导语的参与者不能标记缺席",
+                )
+            if booking.status not in (BOOKING_BOOKED, BOOKING_ATTENDED):
+                raise HTTPException(status.HTTP_409_CONFLICT, "预约当前状态不允许标记缺席")
             payment_query = await db.execute(
                 select(Payment).where(
                     Payment.room_id == room.id,
@@ -791,13 +790,19 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
         elif action == "mark_completed":
             if payload.participant_id is None:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "必须提供参与者")
-            if (
-                room.status == ROOM_ARCHIVED
-                and room.archive_reason == ARCHIVE_TECHNICAL_ABORT
-            ):
+            started_row = (
+                await db.execute(
+                    select(RoomParticipant).where(
+                        RoomParticipant.room_id == room.id,
+                        RoomParticipant.participant_id == payload.participant_id,
+                        RoomParticipant.instruction_started_at.is_not(None),
+                    )
+                )
+            ).scalars().first()
+            if started_row is not None:
                 raise HTTPException(
                     status.HTTP_409_CONFLICT,
-                    "技术中止参与者请通过提交后测问卷生成到场费",
+                    "已进入指导语的参与者请通过提交后测问卷生成到场费",
                 )
             participant = await db.get(Participant, payload.participant_id)
             if participant is None:

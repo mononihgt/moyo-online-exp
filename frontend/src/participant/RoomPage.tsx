@@ -51,8 +51,8 @@ interface ArchiveInfo {
   partnerExitReason: ExitReason | null;
   questionnaireCompleted: boolean;
   questionnaireRequired: boolean;
+  earlyExit: boolean;
   hasManualPayment: boolean;
-  showupPayCents: number;
   rewardKind: RewardKind;
 }
 
@@ -206,8 +206,8 @@ export default function RoomPage() {
             partnerExitReason: null,
             questionnaireCompleted: false,
             questionnaireRequired: false,
+            earlyExit: false,
             hasManualPayment: false,
-            showupPayCents: 0,
             rewardKind: "none",
           });
           setTerminal(true);
@@ -301,8 +301,8 @@ export default function RoomPage() {
               questionnaireCompleted,
               questionnaireRequired:
                 message.archive?.questionnaireRequired === true,
+              earlyExit: message.archive?.earlyExit === true,
               hasManualPayment: message.archive?.hasManualPayment === true,
-              showupPayCents: message.archive?.showupPayCents ?? 0,
               rewardKind:
                 message.archive?.rewardKind ??
                 (reason === "completed" ? "completion" : "none"),
@@ -413,6 +413,7 @@ export default function RoomPage() {
           if (
             message.selfExited &&
             message.selfExitReason === "manual" &&
+            message.earlyExit !== true &&
             roomWasActiveRef.current
           ) {
             setTerminal(true);
@@ -431,8 +432,8 @@ export default function RoomPage() {
             questionnaireCompleted:
               message.selfQuestionnaireStatus === "completed",
             questionnaireRequired: message.questionnaireRequired === true,
+            earlyExit: message.earlyExit === true,
             hasManualPayment: message.hasManualPayment === true,
-            showupPayCents: message.showupPayCents,
             rewardKind: message.rewardKind,
           });
           setTerminal(true);
@@ -734,8 +735,8 @@ export default function RoomPage() {
           questionnaireCompleted:
             roomState.self.questionnaireStatus === "completed",
           questionnaireRequired: roomState.archive?.questionnaireRequired === true,
+          earlyExit: roomState.archive?.earlyExit === true,
           hasManualPayment: roomState.archive?.hasManualPayment === true,
-          showupPayCents: roomState.archive?.showupPayCents ?? 0,
           rewardKind:
             roomState.archive?.rewardKind ??
             (roomState.archiveReason === "completed" ? "completion" : "none"),
@@ -868,8 +869,8 @@ export default function RoomPage() {
           partnerExitReason={archiveInfo.partnerExitReason}
           questionnaireCompleted={archiveInfo.questionnaireCompleted}
           questionnaireRequired={archiveInfo.questionnaireRequired}
+          earlyExit={archiveInfo.earlyExit}
           hasManualPayment={archiveInfo.hasManualPayment}
-          showupPayCents={archiveInfo.showupPayCents}
           rewardKind={archiveInfo.rewardKind}
         />
       ) : phaseKind === "missing" ? (

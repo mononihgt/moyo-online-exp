@@ -165,36 +165,36 @@ def test_svo_position_out_of_range_is_rejected():
         validate_answers(_schema(), answers)
 
 
-def test_technical_abort_skips_formal_pages():
+def test_early_exit_skips_formal_pages():
     answers = {
         "real_name": "张三",
         "alipay_phone": "13800138000",
         "identity_document": {"documentType": "id_card", "number": "110105199003074472"},
     }
-    validate_answers(_schema(), answers, kind="technical_abort")
+    validate_answers(_schema(), answers, kind="early_exit")
 
 
-def test_technical_abort_rejects_answers_from_formal_pages():
+def test_early_exit_rejects_answers_from_formal_pages():
     answers = _answers()
     with pytest.raises(QuestionnaireValidationError):
-        validate_answers(_schema(), answers, kind="technical_abort")
+        validate_answers(_schema(), answers, kind="early_exit")
 
 
-def test_technical_abort_split_returns_identity_only():
+def test_early_exit_split_returns_identity_only():
     answers = {
         "real_name": "张三",
         "alipay_phone": "13800138000",
         "identity_document": {"documentType": "id_card", "number": "110105199003074472"},
     }
     sanitized, identity = split_protected_answers(
-        _schema(), answers, enforce_required=True, kind="technical_abort"
+        _schema(), answers, enforce_required=True, kind="early_exit"
     )
     assert sanitized == {}
     assert identity["real_name"] == "张三"
 
 
 def test_participant_schema_strips_answers_and_formal_pages():
-    schema = participant_schema(_schema(), "technical_abort")
+    schema = participant_schema(_schema(), "early_exit")
     assert [page["id"] for page in schema["pages"]] == ["pay"]
     full = participant_schema(_schema(), "formal")
     rmet = full["pages"][0]["questions"][1]

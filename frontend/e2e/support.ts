@@ -7,7 +7,7 @@ export const SELF_EXIT_NOTICE =
   "你已主动退出本次实验，本次实验未完成，无实验报酬。你可以重新预约。";
 export const EXIT_TITLE = "确认退出实验？";
 export const EXIT_DETAIL =
-  "退出后本次实验未完成，无实验报酬，另一名参与者也会结束实验。";
+  "退出后本次实验未完成，另一名参与者也会结束实验。你已进入实验，不能再次预约；需要填写后测问卷后才能领取到场费。";
 export const WAIT_EXIT_TITLE = "确认退出本次实验？";
 export const WAIT_EXIT_DETAIL =
   "退出后本次实验将结束，本次实验未完成，不产生报酬。你可以返回首页重新预约其他时间段。";
@@ -877,11 +877,11 @@ export async function cancelExperimentExit(page: Page): Promise<void> {
 export async function confirmExperimentExit(page: Page): Promise<void> {
   const dialog = await openExperimentExitDialog(page);
   await dialog.getByTestId("exit-confirm").click();
-  await expect(page).toHaveURL(
-    (url) => url.pathname === "/",
-    { timeout: 20000 },
-  );
-  await expect(page.getByText(SELF_EXIT_NOTICE, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "实验提前结束", exact: true }),
+  ).toBeVisible({ timeout: 25000 });
+  await expect(page.getByTestId("continue-questionnaire")).toBeVisible();
+  await expect(page.getByTestId("rebook")).toHaveCount(0);
 }
 
 export async function openWaitingExitDialog(page: Page) {

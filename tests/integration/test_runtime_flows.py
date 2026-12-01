@@ -1176,7 +1176,7 @@ def test_instruction_pause_on_disconnect_and_resume(server):
     assert turn_b["round"] == 1
 
 
-def test_technical_abort_payment_attended_only(server):
+def test_technical_abort_locks_both_participants(server):
     context = Context(server)
     participant_a, participant_b = context.participants()
     setup = context.make_room(
@@ -1192,85 +1192,111 @@ def test_technical_abort_payment_attended_only(server):
     participant_a_id = _me(participant_a)["id"]
     participant_b_id = _me(participant_b)["id"]
 
-    context.admin.json(
+    blocked_absent = context.admin.request(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
         json={"action": "mark_absent", "participantId": participant_b_id},
     )
+    assert blocked_absent.status_code == 409
+    assert blocked_absent.json()["detail"] == "已进入指导语的参与者不能标记缺席"
+
     game.ws_b.close()
     archived = game.ws_a.recv_until("room_archived", timeout=15)
     assert archived["reason"] == "technical_abort"
     assert archived["rewardKind"] == "none"
+    assert archived["earlyExit"] is True
     assert archived["canRebook"] is False
     assert archived["questionnaireRequired"] is True
     assert archived["showupPayCents"] == 500
-    assert _me(participant_a)["hasShowupQuestionnaire"] is True
-    assert _me(participant_a)["hasPayment"] is False
-    assert _me(participant_a)["canBook"] is False
-    assert _me(participant_b)["hasPayment"] is False
-    assert _me(participant_b)["canBook"] is True
+    me_a = _me(participant_a)
+    me_b = _me(participant_b)
+    assert me_a["hasShowupQuestionnaire"] is True
+    assert me_a["hasPayment"] is False
+    assert me_a["canBook"] is False
+    assert me_b["hasShowupQuestionnaire"] is True
+    assert me_b["hasPayment"] is False
+    assert me_b["canBook"] is False
 
     detail = context.admin.json("GET", f"/admin/api/rooms/{setup.room['id']}")
     assert detail["room"]["status"] == "archived"
     assert detail["room"]["archiveReason"] == "technical_abort"
     statuses = {booking["participantId"]: booking["status"] for booking in detail["bookings"]}
     assert statuses[participant_a_id] == "attended"
-    assert statuses[participant_b_id] == "no_show"
+    assert statuses[participant_b_id] == "attended"
 
-    blocked_absent = context.admin.request(
+    blocked_absent_a = context.admin.request(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
         json={"action": "mark_absent", "participantId": participant_a_id},
     )
-    assert blocked_absent.status_code == 409
-    assert blocked_absent.json()["detail"] == "技术中止后不能把到场参与者标记缺席"
+    assert blocked_absent_a.status_code == 409
+    assert blocked_absent_a.json()["detail"] == "已进入指导语的参与者不能标记缺席"
     blocked_completed = context.admin.request(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
         json={"action": "mark_completed", "participantId": participant_a_id},
     )
     assert blocked_completed.status_code == 409
-    assert blocked_completed.json()["detail"] == "技术中止参与者请通过提交后测问卷生成到场费"
+    assert blocked_completed.json()["detail"] == (
+        "已进入指导语的参与者请通过提交后测问卷生成到场费"
+    )
     resend_a = context.admin.json(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
         json={"action": "resend_questionnaire", "participantId": participant_a_id},
     )
     assert [link["participantId"] for link in resend_a["links"]] == [participant_a_id]
-    resend_b = context.admin.request(
+    resend_b = context.admin.json(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
         json={"action": "resend_questionnaire", "participantId": participant_b_id},
     )
-    assert resend_b.status_code == 404
+    assert [link["participantId"] for link in resend_b["links"]] == [participant_b_id]
 
     assert context.admin.json("GET", "/admin/api/payments")["payments"] == []
-    identity = valid_identity_answers("运行时甲", phone="13900002222")
+    identity_a = valid_identity_answers("运行时甲", phone="13900002222")
     participant_a.json(
         "POST",
         "/api/questionnaire/complete",
         json={
             "roomId": setup.room["id"],
-            "answers": questionnaire_answers(identity, q1="female", q2="技术中止"),
-            "jatosWorkerId": "runtime-worker",
-            "jatosStudyResultId": "runtime-study",
-            "jatosComponentResultId": "runtime-component",
+            "answers": questionnaire_answers(identity_a, q1="female", q2="技术中止"),
+            "jatosWorkerId": "runtime-worker-a",
+            "jatosStudyResultId": "runtime-study-a",
+            "jatosComponentResultId": "runtime-component-a",
+        },
+    )
+    identity_b = valid_identity_answers("运行时乙", phone="13900002223")
+    participant_b.json(
+        "POST",
+        "/api/questionnaire/complete",
+        json={
+            "roomId": setup.room["id"],
+            "answers": questionnaire_answers(identity_b, q1="male", q2="技术中止"),
+            "jatosWorkerId": "runtime-worker-b",
+            "jatosStudyResultId": "runtime-study-b",
+            "jatosComponentResultId": "runtime-component-b",
         },
     )
     payments = context.admin.json("GET", "/admin/api/payments")["payments"]
-    assert len(payments) == 1
-    payment = payments[0]
-    assert payment["participantId"] == participant_a_id
-    assert payment["basePayCents"] == 0
-    assert payment["performancePayCents"] == 0
-    assert payment["showupPayCents"] == 500
-    assert payment["totalCents"] == 500
-    assert payment["status"] == "pending"
-    assert payment["deadlineAt"] is not None
+    assert len(payments) == 2
+    assert {payment["participantId"] for payment in payments} == {
+        participant_a_id,
+        participant_b_id,
+    }
+    for payment in payments:
+        assert payment["basePayCents"] == 0
+        assert payment["performancePayCents"] == 0
+        assert payment["showupPayCents"] == 500
+        assert payment["totalCents"] == 500
+        assert payment["status"] == "pending"
+        assert payment["deadlineAt"] is not None
     assert _me(participant_a)["hasShowupQuestionnaire"] is False
     assert _me(participant_a)["hasPayment"] is True
     assert _me(participant_a)["canBook"] is False
-    assert _me(participant_b)["canBook"] is True
+    assert _me(participant_b)["hasShowupQuestionnaire"] is False
+    assert _me(participant_b)["hasPayment"] is True
+    assert _me(participant_b)["canBook"] is False
     resend_after = context.admin.request(
         "POST",
         f"/admin/api/rooms/{setup.room['id']}/actions",
@@ -1279,11 +1305,7 @@ def test_technical_abort_payment_attended_only(server):
     assert resend_after.status_code == 404
     assert fetch_one(
         "SELECT COUNT(*) AS count FROM payments WHERE room_id = %s", (setup.room["id"],)
-    )["count"] == 1
-    assert fetch_one(
-        "SELECT COUNT(*) AS count FROM payments WHERE participant_id = %s",
-        (participant_b_id,),
-    )["count"] == 0
+    )["count"] == 2
 
 
 def test_restart_recovers_waiting(server):
@@ -1881,7 +1903,7 @@ def test_duplicate_connection_does_not_log_asgi_exception(server):
 
 
 @pytest.mark.integration
-def test_inactivity_archives_abandoned_without_payment():
+def test_inactivity_locks_both_participants_and_requires_questionnaire():
     reset_database()
     server = ServerHandle(
         env_overrides={
@@ -1905,11 +1927,16 @@ def test_inactivity_archives_abandoned_without_payment():
         assert warning["remainingSeconds"] >= 1
         archived = game.ws_a.recv_until("room_archived", timeout=12)
         assert archived["reason"] == "abandoned"
-        assert archived["canRebook"] is True
+        assert archived["earlyExit"] is True
+        assert archived["canRebook"] is False
+        assert archived["questionnaireRequired"] is True
+        assert archived["showupPayCents"] == 1000
         assert archived["rewardKind"] == "none"
         assert context.admin.json("GET", "/admin/api/payments")["payments"] == []
-        assert _me(participant_a)["canBook"] is True
-        assert _me(participant_b)["canBook"] is True
+        assert _me(participant_a)["hasShowupQuestionnaire"] is True
+        assert _me(participant_b)["hasShowupQuestionnaire"] is True
+        assert _me(participant_a)["canBook"] is False
+        assert _me(participant_b)["canBook"] is False
         game.ws_a.close()
         participant_a.close()
         participant_b.close()
@@ -2027,7 +2054,7 @@ def test_activity_messages_prevent_inactivity_archive():
 
 
 @pytest.mark.integration
-def test_archive_reason_correction_updates_lock_and_audit():
+def test_archive_reason_correction_keeps_lock_and_records_audit():
     reset_database()
     server = ServerHandle()
     server.start()
@@ -2075,11 +2102,13 @@ def test_archive_reason_correction_updates_lock_and_audit():
             },
         )
         assert again["reason"] == "admin_aborted"
-        assert _me(participant_a)["canBook"] is True
+        me_after = _me(participant_a)
+        assert me_after["canBook"] is False
+        assert me_after["hasShowupQuestionnaire"] is True
         pending_after = participant_a.json("GET", "/api/my-room")[
             "pendingQuestionnaires"
         ]
-        assert all(item["roomId"] != setup.room["id"] for item in pending_after)
+        assert any(item["roomId"] == setup.room["id"] for item in pending_after)
         audit_entries = context.admin.json("GET", "/admin/api/audit?limit=50")[
             "entries"
         ]

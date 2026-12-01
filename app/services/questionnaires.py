@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..constants import (
+    ARCHIVE_EARLY_EXIT_REASONS,
     PAGE_AUDIENCE_FORMAL,
     PROTECTED_QUESTION_TYPES,
     QUESTION_TYPE_ALIPAY_PHONE,
@@ -19,8 +20,8 @@ from ..constants import (
     QUESTION_TYPE_SHORT_TEXT,
     QUESTION_TYPE_SVO_SLIDER,
     QUESTION_TYPES,
+    QUESTIONNAIRE_KIND_EARLY_EXIT,
     QUESTIONNAIRE_KIND_FORMAL,
-    QUESTIONNAIRE_KIND_TECHNICAL_ABORT,
     RMET_GENDERS,
     SCALE_QUESTION_TYPES,
     VERSION_ARCHIVED,
@@ -135,13 +136,13 @@ def protected_question_ids(schema: dict) -> list[str]:
 
 
 def questionnaire_kind(room) -> str:
-    if room.status == "archived" and room.archive_reason == "technical_abort":
-        return QUESTIONNAIRE_KIND_TECHNICAL_ABORT
+    if room.status == "archived" and room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS:
+        return QUESTIONNAIRE_KIND_EARLY_EXIT
     return QUESTIONNAIRE_KIND_FORMAL
 
 
 def included_pages(schema: dict, kind: str) -> list[dict]:
-    if kind == QUESTIONNAIRE_KIND_TECHNICAL_ABORT:
+    if kind == QUESTIONNAIRE_KIND_EARLY_EXIT:
         return [
             page
             for page in schema.get("pages", [])

@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import get_settings
 from ..constants import (
     ARCHIVE_ADMIN_CANCELLED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     ARCHIVE_REASONS,
-    ARCHIVE_TECHNICAL_ABORT,
     BOOKING_ATTENDED,
     BOOKING_CANCELED,
     PAYMENT_PAID,
@@ -172,15 +172,19 @@ async def upsert_payment(
 
     completed = room_participant.questionnaire_status == QUESTIONNAIRE_COMPLETED
     attended = booking is not None and booking.status == BOOKING_ATTENDED
-    technical_abort = room.status == ROOM_ARCHIVED and room.archive_reason == ARCHIVE_TECHNICAL_ABORT
+    early_exit = (
+        room.status == ROOM_ARCHIVED
+        and room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
+        and room_participant.instruction_started_at is not None
+    )
 
     base = 0
     performance = 0
     showup = 0
     scale = 0
     deadline = None
-    if technical_abort:
-        if not completed or not attended:
+    if early_exit:
+        if not completed:
             return None
         params = await load_payment_parameters(db, room)
         if params["showupPayCents"] <= 0:

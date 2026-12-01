@@ -99,18 +99,18 @@ export function DashboardPage() {
 
           <div className="admin-card admin-card-flat">
             <CardHeader
-              title="技术中止待问卷"
+              title="提前结束待问卷"
               meta={
                 <>
                   <StatusChip tone="warning">
                     {data.pendingShowupQuestionnaireCount} 个房间
                   </StatusChip>
-                  <span>到场者提交问卷后生成到场费</span>
+                  <span>进入过指导语者提交问卷后生成到场费</span>
                 </>
               }
             />
             {data.pendingShowupQuestionnaireRooms.length === 0 ? (
-              <p className="admin-empty-line">暂无技术中止待问卷</p>
+              <p className="admin-empty-line">暂无提前结束待问卷</p>
             ) : (
               <div className="admin-table-wrap">
                 <table className="admin-table">

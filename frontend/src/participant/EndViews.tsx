@@ -126,8 +126,8 @@ export function ArchiveView({
   partnerExitReason,
   questionnaireCompleted,
   questionnaireRequired,
+  earlyExit,
   hasManualPayment,
-  showupPayCents,
   rewardKind,
 }: {
   roomId: string;
@@ -138,8 +138,8 @@ export function ArchiveView({
   partnerExitReason: ExitReason | null;
   questionnaireCompleted: boolean;
   questionnaireRequired: boolean;
+  earlyExit: boolean;
   hasManualPayment: boolean;
-  showupPayCents: number;
   rewardKind: RewardKind;
 }) {
   const copy = archiveCopyFor(reason, {
@@ -149,20 +149,17 @@ export function ArchiveView({
     questionnaireCompleted,
     questionnaireRequired,
     hasShowupPay: rewardKind === "showup",
+    earlyExit,
     canRebook,
   });
   const needsQuestionnaire =
-    (reason === "questionnaire_incomplete" ||
-      questionnaireRequired ||
-      (hasManualPayment &&
-        reason === "technical_abort" &&
-        rewardKind === "showup" &&
-        showupPayCents > 0)) &&
+    (reason === "questionnaire_incomplete" || questionnaireRequired || earlyExit) &&
     !questionnaireCompleted;
   const manualDetail =
     "本次实验未完成，实验工作人员已另行登记补偿。具体金额和支付状态请查看报酬信息。";
   const rebookAllowed =
     canRebook &&
+    !earlyExit &&
     reason !== "completed" &&
     reason !== "questionnaire_incomplete";
 

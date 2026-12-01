@@ -5,8 +5,8 @@ from ..config import get_settings
 from ..constants import (
     ARCHIVE_ADMIN_CANCELLED,
     ARCHIVE_COMPLETED,
+    ARCHIVE_EARLY_EXIT_REASONS,
     ARCHIVE_QUESTIONNAIRE_INCOMPLETE,
-    ARCHIVE_TECHNICAL_ABORT,
     BOOKING_ATTENDED,
     BOOKING_BOOKED,
     BOOKING_CANCELED,
@@ -21,7 +21,6 @@ from ..constants import (
 from ..models import (
     Booking,
     ComprehensionAttempt,
-    MapGroupVersion,
     Payment,
     Room,
     RoomEvent,
@@ -39,10 +38,10 @@ from ..services.rooms import (
     blocking_booking_for_participant,
     book_room,
     cancel_booking,
+    early_exit_questionnaire_eligible,
     get_room_payment,
     one_time_experiment_lock,
     participant_reward_kind,
-    technical_abort_showup_eligible,
 )
 from ..timeutil import isoformat_utc, utcnow
 from .auth import clear_participant_cookies
@@ -238,18 +237,9 @@ async def my_room(participant: ParticipantDep, db: DbSession):
         }
         for room, row in pending_rows.all()
     ]
-    showup_rows = await db.execute(
-        select(Room, RoomParticipant, MapGroupVersion.showup_pay_cents)
+    early_exit_rows = await db.execute(
+        select(Room, RoomParticipant)
         .join(RoomParticipant, RoomParticipant.room_id == Room.id)
-        .join(
-            Booking,
-            and_(
-                Booking.room_id == Room.id,
-                Booking.participant_id == RoomParticipant.participant_id,
-                Booking.status == BOOKING_ATTENDED,
-            ),
-        )
-        .join(MapGroupVersion, MapGroupVersion.id == Room.map_group_version_id)
         .outerjoin(
             Payment,
             and_(
@@ -260,9 +250,9 @@ async def my_room(participant: ParticipantDep, db: DbSession):
         .where(
             RoomParticipant.participant_id == participant.id,
             RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
+            RoomParticipant.instruction_started_at.is_not(None),
             Room.status == ROOM_ARCHIVED,
-            Room.archive_reason == ARCHIVE_TECHNICAL_ABORT,
-            MapGroupVersion.showup_pay_cents > 0,
+            Room.archive_reason.in_(ARCHIVE_EARLY_EXIT_REASONS),
             Payment.id.is_(None),
         )
         .order_by(Room.starts_at.desc())
@@ -274,11 +264,11 @@ async def my_room(participant: ParticipantDep, db: DbSession):
             "questionnaireStatus": row.questionnaire_status,
             "archiveReason": room.archive_reason,
             "canContinue": True,
-            "kind": "technical_abort",
-            "showupPayCents": showup_pay_cents,
+            "kind": "early_exit",
+            "showupPayCents": get_room_payment(room)["showupPayCents"],
             "questionnaireRequired": True,
         }
-        for room, row, showup_pay_cents in showup_rows.all()
+        for room, row in early_exit_rows.all()
     )
     booking = await active_booking_for_participant(db, participant.id)
     if booking is None:
@@ -360,13 +350,17 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
             and room.archive_reason not in (ARCHIVE_COMPLETED, ARCHIVE_QUESTIONNAIRE_INCOMPLETE)
             and not lock.locked
         )
-        showup_pay_cents = 0
-        if room.archive_reason == ARCHIVE_TECHNICAL_ABORT and booking.status == BOOKING_ATTENDED:
-            showup_pay_cents = get_room_payment(room)["showupPayCents"]
+        early_exit = (
+            room.status == ROOM_ARCHIVED
+            and room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
+            and role_row is not None
+            and role_row.instruction_started_at is not None
+        )
+        showup_pay_cents = get_room_payment(room)["showupPayCents"] if early_exit else 0
         questionnaire_required = (
-            showup_pay_cents > 0
+            early_exit
             and payment is None
-            and (role_row is None or role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED)
+            and role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED
         )
         items.append(
             {
@@ -384,6 +378,7 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
                 "selfAttended": booking.status == BOOKING_ATTENDED,
                 "selfExited": room.id in exit_reasons_by_room,
                 "selfExitReason": exit_reasons_by_room.get(room.id),
+                "earlyExit": early_exit,
                 "canRebook": can_rebook,
                 "questionnaireRequired": questionnaire_required,
                 "showupPayCents": showup_pay_cents,
@@ -444,7 +439,7 @@ async def questionnaire_context(
     if room.status == ROOM_ARCHIVED:
         allowed = room.archive_reason in ("questionnaire_incomplete", "completed")
         if not allowed:
-            allowed = await technical_abort_showup_eligible(db, room, participant.id)
+            allowed = await early_exit_questionnaire_eligible(db, room, participant.id)
         if not allowed:
             raise HTTPException(status.HTTP_409_CONFLICT, "当前实验已结束")
     row_query = await db.execute(

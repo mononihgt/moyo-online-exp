@@ -17,10 +17,10 @@ import {
   COMPLETE_PAGE_TITLE,
   COMPLETE_PENDING_ARCHIVED_DETAIL,
   COMPLETE_PENDING_DETAIL,
+  COMPLETE_EARLY_EXIT_SHOWUP_NOTE,
+  COMPLETE_EARLY_EXIT_SHOWUP_PENDING_NOTE,
+  COMPLETE_EARLY_EXIT_ZERO_NOTE,
   COMPLETE_QUESTIONNAIRE_ARCHIVE_NOTE,
-  COMPLETE_TECH_SHOWUP_NOTE,
-  COMPLETE_TECH_SHOWUP_PENDING_NOTE,
-  COMPLETE_TECH_ZERO_NOTE,
   COMPLETE_TRANSFER_NOTE,
   NO_REWARD,
   REBOOK,
@@ -36,7 +36,7 @@ function stateLabel(experiment: ExperimentRecord | null, awaiting: boolean, comp
 } {
   if (awaiting) return { label: "待填写问卷", tone: "warning" };
   const reason = experiment?.archiveReason ?? null;
-  if (reason === "technical_abort") {
+  if (experiment?.earlyExit === true) {
     return { label: "提前结束", tone: "warning" };
   }
   if (completed) return { label: "已完成", tone: "success" };
@@ -123,7 +123,7 @@ export default function CompletePage() {
     null;
   const startsAt = payment?.roomStartsAt ?? experiment?.startsAt ?? null;
   const archiveReason = experiment?.archiveReason ?? null;
-  const technicalAbort = archiveReason === "technical_abort";
+  const earlyExit = experiment?.earlyExit === true;
   const questionnaireCompleted =
     experiment?.questionnaireStatus === "completed";
   const awaitingQuestionnaire =
@@ -131,15 +131,10 @@ export default function CompletePage() {
     !questionnaireCompleted &&
     (experiment.roomStatus === "questionnaire" ||
       experiment.archiveReason === "questionnaire_incomplete");
-  const hasCompletion = questionnaireCompleted && !technicalAbort;
-  const needsTechnicalQuestionnaire =
-    technicalAbort &&
-    experiment?.selfAttended === true &&
-    (experiment?.showupPayCents ?? 0) > 0 &&
-    !questionnaireCompleted;
+  const hasCompletion = questionnaireCompleted && !earlyExit;
+  const needsEarlyExitQuestionnaire = earlyExit && !questionnaireCompleted;
   const hasShowup =
-    technicalAbort &&
-    (payment?.showupPayCents ?? 0) > 0;
+    earlyExit && (payment?.showupPayCents ?? 0) > 0;
   const hasManual =
     payment !== null && (payment.source ?? "computed") !== "computed";
   const hasReward = hasCompletion || hasShowup || hasManual;
@@ -148,13 +143,13 @@ export default function CompletePage() {
   const canRebook = experiment?.canRebook === true;
   const formalCompleted =
     hasCompletion ||
-    (!technicalAbort &&
+    (!earlyExit &&
       (awaitingQuestionnaire || experiment?.roomStatus === "questionnaire"));
 
   let noRewardDetail = "";
   if (experiment !== null) {
-    if (archiveReason === "technical_abort") {
-      noRewardDetail = COMPLETE_TECH_ZERO_NOTE;
+    if (earlyExit) {
+      noRewardDetail = COMPLETE_EARLY_EXIT_ZERO_NOTE;
     } else if (archiveReason !== null) {
       noRewardDetail = archiveCopyFor(archiveReason, {
         selfExited: experiment.selfExited,
@@ -163,6 +158,7 @@ export default function CompletePage() {
         questionnaireCompleted,
         questionnaireRequired: false,
         hasShowupPay: false,
+        earlyExit: false,
         canRebook,
       }).detail;
     } else {
@@ -332,7 +328,7 @@ export default function CompletePage() {
                 <p className="p-muted">
                   本场补偿由实验工作人员发放，支付状态和截止日期以上方为准。
                 </p>
-                {awaitingQuestionnaire || needsTechnicalQuestionnaire ? (
+                {awaitingQuestionnaire || needsEarlyExitQuestionnaire ? (
                   <div className="p-btn-row">
                     <ContinueQuestionnaireButton roomId={roomId} />
                   </div>
@@ -357,7 +353,7 @@ export default function CompletePage() {
                   <ContinueQuestionnaireButton roomId={roomId} />
                 </div>
               </>
-            ) : technicalAbort ? (
+            ) : earlyExit ? (
               <>
                 {hasShowup ? (
                   <>
@@ -387,18 +383,19 @@ export default function CompletePage() {
                         ) : null}
                       </dl>
                     ) : null}
-                    <p className="p-muted">{COMPLETE_TECH_SHOWUP_NOTE}</p>
+                    <p className="p-muted">{COMPLETE_EARLY_EXIT_SHOWUP_NOTE}</p>
                   </>
-                ) : needsTechnicalQuestionnaire ? (
+                ) : needsEarlyExitQuestionnaire ? (
                   <>
                     <div className="p-banner p-banner-warning" role="status">
-                      {COMPLETE_TECH_SHOWUP_PENDING_NOTE}
+                      {COMPLETE_EARLY_EXIT_SHOWUP_PENDING_NOTE}
                     </div>
                     <div className="p-btn-row">
                       <ContinueQuestionnaireButton roomId={roomId} />
                     </div>
                   </>
-                ) : questionnaireCompleted ? (
+                ) : questionnaireCompleted &&
+                  (experiment?.showupPayCents ?? 0) > 0 ? (
                   <div className="p-banner p-banner-warning" role="status">
                     报酬记录尚未同步。请联系实验工作人员核对。
                   </div>
@@ -407,7 +404,7 @@ export default function CompletePage() {
                     <div className="p-banner p-banner-warning" role="status">
                       {NO_REWARD}
                     </div>
-                    <p className="p-muted">{COMPLETE_TECH_ZERO_NOTE}</p>
+                    <p className="p-muted">{COMPLETE_EARLY_EXIT_ZERO_NOTE}</p>
                   </>
                 )}
               </>

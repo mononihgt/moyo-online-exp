@@ -154,7 +154,7 @@ JATOS API token 的有效期必须覆盖整个实验周期。自动同步只支�
 
 问卷必须包含真实姓名、支付宝手机号和身份证明三个受保护题型。平台在草稿、上下文回显和导出中移除这些字段，提交时使用 `IDENTITY_ENCRYPTION_KEY` 加密保存到平台身份记录。JATOS 自身仍可能保存组件提交的原始答案，包括受保护字段；JATOS 管理权限、数据库和备份必须按同样的个人信息标准保护。
 
-技术中止归档后，已到场且到场费参数大于 0 的参与者仍可填写并提交后测问卷。提交后生成只含到场费的 Payment，不产生基础费、绩效费与量表费，不标记为完成，也不改变归档原因。自动同步可以补录 JATOS 中已有的结果；管理端也可以从房间详情重发问卷或导入 JATOS 结果。
+已进入指导语的参与者提前结束（`abandoned`、`technical_abort`、`admin_aborted`）后仍可填写并提交后测问卷。提交后按冻结的到场费生成只含到场费的 Payment，不产生基础费、绩效费与量表费，不标记为完成，也不改变归档原因。自动同步可以补录 JATOS 中已有的结果；管理端也可以从房间详情重发问卷或导入 JATOS 结果。
 
 ## 运行时规则
 
@@ -165,7 +165,7 @@ JATOS API token 的有效期必须覆盖整个实验周期。自动同步只支�
 - 指导语、对局和休息阶段启用无操作归档：页面可见、连接正常且连续 10 分钟没有用户手势时，先显示警告，到期归档 `abandoned`。页面隐藏时暂停计时；断线检查优先。等待和问卷阶段不启用。
 - 断线时暂停计时并进入重连窗口。重连超时归档 `technical_abort`。到场且到场费参数大于 0 的参与者立即锁定，提交问卷后生成到场费；未到场或到场费参数为 0 时可以重新预约。
 - 所有 Payment 的支付截止日期取问卷提交时间之后的第一个周日 24:00（Asia/Shanghai）。事件发生在周日时顺延到下周日。
-- 存在任意 Payment 或技术中止待问卷的参与者不能预约新的 Room。
+- 存在任意 Payment、提前结束待问卷或已进入指导语的 RoomParticipant 的参与者不能预约新的 Room。
 
 ## 测试
 
@@ -217,10 +217,10 @@ CHROME_PATH（Node Playwright）
 - 完整 Room JSON：`GET /admin/api/rooms/{id}/export.json`。
 - 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和媒体快照。`payment.csv` 保留全部 Payment 记录。
 - 地图组导出包含 `factors` 和每张地图的 `landmarkCells`；回合导出包含 `preCombatPolicies`、`movements` 和 `submittedAt`；trial 导出包含 `engineVersion` 和 `mechanics`。
-- 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含技术中止到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。
-- 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含技术中止到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。
-- 两类清单要求问卷完成且存在身份记录。历史技术中止 Payment 如果没有问卷提交或身份记录，不进入清单，需要主试单独审计。
-- 批量付款：`GET /admin/api/payments/bulk?from=YYYY-MM-DD&to=YYYY-MM-DD` 返回区间内全部 Payment，包含技术中止到场费和已支付记录；`POST /admin/api/payments/bulk-mark-paid` 只更新待支付记录并统计跳过数量。
+- 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含提前结束到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。
+- 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含提前结束到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。
+- 两类清单要求问卷完成且存在身份记录。历史提前结束 Payment 如果没有问卷提交或身份记录，不进入清单，需要主试单独审计。
+- 批量付款：`GET /admin/api/payments/bulk?from=YYYY-MM-DD&to=YYYY-MM-DD` 返回区间内全部 Payment，包含提前结束到场费和已支付记录；`POST /admin/api/payments/bulk-mark-paid` 只更新待支付记录并统计跳过数量。
 - 分析导出使用假名分析编号 `P-` 加 12 位十六进制，不包含姓名、手机号、身份证号和内部参与者 UUID。受保护问卷字段不进入分析 ZIP。
 - 归档快照保存地图组、指导语、问卷结构、配置和媒体清单；导出材料优先使用该快照，运行数据、问卷答案和付款实时读取。
 - v4 数据和读取路径已删除，不提供兼容导出。
