@@ -31,13 +31,13 @@ interface RowDraft {
 }
 
 const DEFAULT_ROWS: TroopProfileRow[] = [
-  { soldiersA: 7, soldiersB: 7 },
-  { soldiersA: 8, soldiersB: 8 },
-  { soldiersA: 7, soldiersB: 7 },
-  { soldiersA: 8, soldiersB: 9 },
-  { soldiersA: 7, soldiersB: 8 },
-  { soldiersA: 9, soldiersB: 8 },
-  { soldiersA: 8, soldiersB: 7 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
+  { soldiersA: 10, soldiersB: 10 },
 ];
 
 function rowsFromVersion(version: TroopProfileVersion): RowDraft[] {
@@ -375,7 +375,7 @@ export function TroopProfilesPage() {
         />
       ) : (
         <div className="admin-layout-columns">
-          <aside className="admin-card admin-sticky-side">
+          <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">方案与版本</h2>
             <div className="admin-version-list">
               {profiles.map((profile) => (

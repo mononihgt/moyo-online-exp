@@ -207,7 +207,7 @@ export function ConsentPage() {
         />
       ) : (
         <div className="admin-layout-columns">
-          <aside className="admin-card admin-sticky-side">
+          <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             {versions.length === 0 ? (
               <p className="admin-hint">暂无历史版本。</p>

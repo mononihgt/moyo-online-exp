@@ -599,7 +599,9 @@ async def _assets_for_media_entries(
     return assets, entries
 
 
-async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
+async def _build_analysis_files(
+    db: AsyncSession, room: Room
+) -> tuple[dict[str, bytes], dict]:
     export = await build_room_export(db, room)
     assets, media_entries = await _assets_for_media_entries(db, export.get("media") or [])
     participants_rows = []
@@ -870,9 +872,57 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
         },
     }
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    return files, manifest
 
+
+def _zip_files(files: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(files):
             archive.writestr(path, files[path])
     return buffer.getvalue()
+
+
+async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
+    files, _manifest = await _build_analysis_files(db, room)
+    return _zip_files(files)
+
+
+_ROOM_FOLDER_UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _room_export_folder(room: Room) -> str:
+    label = _ROOM_FOLDER_UNSAFE.sub("_", room.internal_label).strip().strip(".")
+    label = re.sub(r"\s+", "_", label)[:80] or "room"
+    return f"rooms/{label}-{room.id}"
+
+
+async def build_all_analysis_zip(db: AsyncSession, rooms: list[Room]) -> bytes:
+    files: dict[str, bytes] = {}
+    entries = []
+    for room in rooms:
+        room_files, room_manifest = await _build_analysis_files(db, room)
+        folder = _room_export_folder(room)
+        for path, data in room_files.items():
+            files[f"{folder}/{path}"] = data
+        entries.append(
+            {
+                "roomId": room.id,
+                "internalLabel": room.internal_label,
+                "startsAt": isoformat_utc(room.starts_at),
+                "status": room.status,
+                "archiveReason": room.archive_reason,
+                "folder": folder,
+                "rowCounts": room_manifest["rowCounts"],
+            }
+        )
+    manifest = {
+        "schemaVersion": SCHEMA_VERSION,
+        "exportedAt": isoformat_utc(utcnow()),
+        "containsPII": False,
+        "mediaIncluded": True,
+        "roomCount": len(entries),
+        "rooms": entries,
+    }
+    files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    return _zip_files(files)

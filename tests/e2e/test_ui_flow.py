@@ -1,10 +1,13 @@
+import json
 import os
 import re
+import zipfile
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from conftest import (
+    ARTIFACTS,
     ApiClient,
     ServerHandle,
     create_consent,
@@ -582,5 +585,76 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         context_a.close()
         context_b.close()
         admin_context.close()
+        browser.close()
+    admin.close()
+
+
+def test_admin_version_sidebar_scrolls_to_oldest_version(ui_server):
+    server = ui_server
+    admin = ApiClient(server.base_url).login_admin()
+    rows = [
+        {"soldiersA": 10, "soldiersB": 10},
+        {"soldiersA": 10, "soldiersB": 10},
+    ]
+    oldest_version = None
+    for _ in range(24):
+        version = create_troop_profile(admin, rows, name="长列表方案")
+        if oldest_version is None:
+            oldest_version = version
+    assert oldest_version is not None
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            headless=True, channel=os.environ.get("PLAYWRIGHT_CHANNEL", "chrome")
+        )
+        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page.goto(f"{server.base_url}/admin/login", wait_until="domcontentloaded")
+        page.get_by_test_id("admin-login-username").fill("admin")
+        page.get_by_test_id("admin-login-password").fill(
+            "integration-admin-password"
+        )
+        page.get_by_test_id("admin-login-submit").click()
+        expect(page).to_have_url(f"{server.base_url}/admin", timeout=15000)
+
+        _open_nav(page, "nav-troop-profiles", "兵力方案")
+        aside = page.locator(".admin-version-side")
+        expect(aside).to_be_visible()
+        page.evaluate("window.scrollTo(0, 240)")
+        expect(aside).to_be_in_viewport()
+        assert aside.evaluate("element => element.scrollHeight > element.clientHeight")
+        aside_box = aside.bounding_box()
+        assert aside_box is not None
+        assert aside_box["y"] + aside_box["height"] <= 720
+
+        oldest = page.get_by_test_id(
+            f"troop-profile-version-{oldest_version['id']}"
+        )
+        oldest.scroll_into_view_if_needed()
+        assert aside.evaluate("element => element.scrollTop > 0")
+        oldest_box = oldest.bounding_box()
+        assert oldest_box is not None
+        assert oldest_box["y"] >= 0
+        assert oldest_box["y"] + oldest_box["height"] <= 720
+        oldest.click()
+        expect(page.locator(".admin-card-head .admin-card-title")).to_contain_text(
+            "长列表方案 · 第 1 版"
+        )
+
+        _open_nav(page, "nav-rooms", "房间")
+        with page.expect_download() as download_info:
+            page.get_by_test_id("room-export-all").click()
+        download = download_info.value
+        assert download.suggested_filename == "moyo-all-rooms.zip"
+        target = ARTIFACTS / "e2e-all-rooms.zip"
+        download.save_as(target)
+        try:
+            with zipfile.ZipFile(target) as archive:
+                manifest = json.loads(
+                    archive.read("manifest.json").decode("utf-8")
+                )
+            assert manifest["roomCount"] == 0
+        finally:
+            target.unlink(missing_ok=True)
+
         browser.close()
     admin.close()

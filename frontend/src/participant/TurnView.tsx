@@ -121,7 +121,7 @@ export function TurnView({
   const flashKey = result === null ? "" : `war-${result.trialIndex}-${result.round}`;
   const displayRound = result?.round ?? game.round;
   const deadline = result?.deadline ?? game.turnDeadline ?? turn?.deadline;
-  const turnSeconds = game.turnSeconds > 0 ? game.turnSeconds : 30;
+  const turnSeconds = game.turnSeconds > 0 ? game.turnSeconds : 25;
   const rawRemaining = secondsLeft(deadline, now, serverOffsetMs);
   if (rawRemaining !== null && clockActive) {
     lastRemainingRef.current =

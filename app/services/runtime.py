@@ -1598,7 +1598,7 @@ class RuntimeManager:
                 elif room.status == ROOM_PLAYING:
                     map_group = room.config_snapshot.get("mapGroup") if room.config_snapshot else None
                     if state["phase"] == PHASE_TURN:
-                        turn_seconds = map_group["formalTurnSeconds"] if map_group else 30
+                        turn_seconds = map_group["formalTurnSeconds"] if map_group else 25
                         if map_group is not None:
                             params = self._trial_params(room, state["trial_index"])
                             if params is not None and params["isPractice"]:

@@ -1,13 +1,13 @@
 DEFAULT_TROOP_PROFILE_NAME = "default-pracEqual-formalEqAndIneq"
 
 DEFAULT_TROOP_PROFILE_ROWS = (
-    {"soldiersA": 7, "soldiersB": 7},
-    {"soldiersA": 8, "soldiersB": 8},
-    {"soldiersA": 7, "soldiersB": 7},
-    {"soldiersA": 8, "soldiersB": 9},
-    {"soldiersA": 7, "soldiersB": 8},
-    {"soldiersA": 9, "soldiersB": 8},
-    {"soldiersA": 8, "soldiersB": 7},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
+    {"soldiersA": 10, "soldiersB": 10},
 )
 
 

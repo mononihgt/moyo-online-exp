@@ -93,7 +93,7 @@ function mergeTurn(current: GameState | null, message: TurnMessage): GameState {
     formalTrial: current?.formalTrial ?? null,
     round: message.round,
     turnCount: message.turnCount ?? current?.turnCount ?? 0,
-    turnSeconds: message.turnSeconds ?? current?.turnSeconds ?? 30,
+    turnSeconds: message.turnSeconds ?? current?.turnSeconds ?? 25,
     restSeconds: current?.restSeconds ?? 0,
     initialSoldiersA: message.initialSoldiersA ?? current?.initialSoldiersA ?? 0,
     initialSoldiersB: message.initialSoldiersB ?? current?.initialSoldiersB ?? 0,

@@ -16,6 +16,7 @@ from conftest import (
     create_instruction,
     create_map_group,
     create_troop_profile,
+    execute_sql,
     fetch_all,
     fetch_one,
     questionnaire_answers,
@@ -51,6 +52,7 @@ PAY_ROWS = [
     {"soldiersA": 8, "soldiersB": 9},
     {"soldiersA": 8, "soldiersB": 9},
 ]
+DEFAULT_TEN_ROWS = [{"soldiersA": 10, "soldiersB": 10} for _ in range(7)]
 
 
 def _error_detail(response) -> str:
@@ -522,6 +524,31 @@ def test_analysis_export_and_audit_without_pii(server):
         for value in pii:
             assert value not in text, f"{name} 包含敏感值 {value}"
 
+    all_response = context.admin.request("GET", "/admin/api/rooms/export-all.zip")
+    assert all_response.status_code == 200
+    combined = zipfile.ZipFile(io.BytesIO(all_response.content))
+    combined_names = set(combined.namelist())
+    combined_manifest = json.loads(combined.read("manifest.json").decode("utf-8"))
+    assert combined_manifest["schemaVersion"] == 6
+    assert combined_manifest["containsPII"] is False
+    assert combined_manifest["roomCount"] == 1
+    room_entry = combined_manifest["rooms"][0]
+    assert room_entry["roomId"] == setup.room["id"]
+    assert room_entry["rowCounts"]["participants"] == 2
+    folder = room_entry["folder"]
+    assert {
+        f"{folder}/room.json",
+        f"{folder}/manifest.json",
+        f"{folder}/participants.csv",
+        f"{folder}/turns.csv",
+    } <= combined_names
+    for name in combined_names:
+        if not name.endswith((".json", ".csv")):
+            continue
+        text = combined.read(name).decode("utf-8-sig")
+        for value in pii:
+            assert value not in text, f"{name} 包含敏感值 {value}"
+
     history_name = "历史完成甲"
     history_phone = "13800005555"
     history_note = "历史备注敏感值"
@@ -970,6 +997,8 @@ def test_map_group_webp_rejected_and_builtin_profile_read_only(server):
     profiles = context.admin.json("GET", "/admin/api/troop-profiles")["profiles"]
     builtin = next(item for item in profiles if item["builtIn"])
     builtin_version = builtin["versions"][0]
+    assert builtin_version["status"] == "published"
+    assert builtin_version["rows"] == DEFAULT_TEN_ROWS
     patch_builtin = context.admin.request(
         "PATCH",
         f"/admin/api/troop-profiles/{builtin_version['id']}",
@@ -1008,6 +1037,40 @@ def test_map_group_webp_rejected_and_builtin_profile_read_only(server):
         {"soldiersA": 2, "soldiersB": 3},
         {"soldiersA": 4, "soldiersB": 5},
     ]
+
+
+def test_built_in_profile_moves_to_current_defaults_on_start(server):
+    context = Context(server)
+    profiles = context.admin.json("GET", "/admin/api/troop-profiles")["profiles"]
+    original = next(item for item in profiles if item["builtIn"])["versions"][0]
+    legacy_rows = [
+        {"soldiersA": 7, "soldiersB": 7},
+        {"soldiersA": 8, "soldiersB": 8},
+        {"soldiersA": 7, "soldiersB": 7},
+        {"soldiersA": 8, "soldiersB": 9},
+        {"soldiersA": 7, "soldiersB": 8},
+        {"soldiersA": 9, "soldiersB": 8},
+        {"soldiersA": 8, "soldiersB": 7},
+    ]
+    execute_sql(
+        "UPDATE troop_profile_versions SET rows_json = %s, content_hash = %s WHERE id = %s",
+        (json.dumps(legacy_rows), "sha256:legacy", original["id"]),
+    )
+
+    def builtin_versions() -> list[dict]:
+        profiles = context.admin.json("GET", "/admin/api/troop-profiles")["profiles"]
+        builtin = next(item for item in profiles if item["builtIn"])
+        return sorted(builtin["versions"], key=lambda item: item["version"])
+
+    server.restart()
+    versions = builtin_versions()
+    assert [item["status"] for item in versions] == ["archived", "published"]
+    assert versions[0]["id"] == original["id"]
+    assert versions[1]["version"] == 2
+    assert versions[1]["rows"] == DEFAULT_TEN_ROWS
+
+    server.restart()
+    assert len(builtin_versions()) == 2
 
 
 def test_map_group_draft_can_switch_troop_profile(server):

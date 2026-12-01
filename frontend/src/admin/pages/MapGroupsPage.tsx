@@ -250,10 +250,10 @@ function newFormState(profileVersionId: string, formalTrials: number): MapGroupF
     spawnB: total - 1,
     troopProfileVersionId: profileVersionId,
     formalTrials,
-    practiceTurnCap: "20",
+    practiceTurnCap: "22",
     practiceTurnSeconds: "60",
-    formalTurnCap: "20",
-    formalTurnSeconds: "30",
+    formalTurnCap: "22",
+    formalTurnSeconds: "25",
     restSeconds: "60",
     randomizeFormal: true,
     pieceInk: "white",
@@ -1178,7 +1178,7 @@ export function MapGroupsPage() {
         />
       ) : (
         <div className="admin-layout-columns admin-layout-columns-wide">
-          <aside className="admin-card admin-sticky-side">
+          <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             <div className="admin-version-list">
               {versionGroups.map((group) => (

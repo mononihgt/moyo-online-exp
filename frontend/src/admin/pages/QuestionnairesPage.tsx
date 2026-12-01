@@ -1074,7 +1074,7 @@ export function QuestionnairesPage() {
         />
       ) : (
         <div className="admin-layout-columns">
-          <aside className="admin-card admin-sticky-side">
+          <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             <div className="admin-version-list">
               {versions.map((version) => (

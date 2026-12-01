@@ -118,7 +118,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 
 必须使用单 worker。匹配队列不保存在进程内，但 WebSocket 连接和运行时定时任务保存在进程内。
 
-首次启动会创建管理员账号并写入内置只读兵力配置方案 `default-pracEqual-formalEqAndIneq`。管理员通过 `/admin/login` 登录；参与者通过 `/login` 登录。
+首次启动会创建管理员账号并写入内置只读兵力配置方案 `default-pracEqual-formalEqAndIneq`，7 行配置全部为 A/B 10:10 均势。管理员通过 `/admin/login` 登录；参与者通过 `/login` 登录。
 
 开发前端时可单独运行：
 
@@ -216,6 +216,7 @@ CHROME_PATH（Node Playwright）
 - 统一 `schemaVersion = 6`。
 - 完整 Room JSON：`GET /admin/api/rooms/{id}/export.json`。
 - 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和媒体快照。`payment.csv` 保留全部 Payment 记录。
+- 全部 Room 分析 ZIP：`GET /admin/api/rooms/export-all.zip`，把每个非草稿 Room 的分析文件放在 `rooms/<内部名称>-<Room ID>/` 下，顶层 `manifest.json` 列出 Room 清单与行数。
 - 地图组导出包含 `factors` 和每张地图的 `landmarkCells`；回合导出包含 `preCombatPolicies`、`movements` 和 `submittedAt`；trial 导出包含 `engineVersion` 和 `mechanics`。
 - 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含提前结束到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。
 - 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含提前结束到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。

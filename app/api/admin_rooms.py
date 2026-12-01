@@ -17,6 +17,7 @@ from ..constants import (
     PARTICIPANT_DISABLED,
     QUESTIONNAIRE_COMPLETED,
     ROOM_ARCHIVED,
+    ROOM_DRAFT,
     ROOM_FULL,
     ROOM_INSTRUCTIONS,
     ROOM_OPEN,
@@ -47,7 +48,7 @@ from ..schemas import (
 )
 from ..security import decrypt_phone, mask_phone
 from ..services.events import add_event
-from ..services.export import build_analysis_zip, build_room_export
+from ..services.export import build_all_analysis_zip, build_analysis_zip, build_room_export
 from ..services.identities import get_identity, upsert_identity_values
 from ..services.jatos import build_questionnaire_url, jatos_config
 from ..services.locking import room_lock
@@ -93,6 +94,29 @@ async def list_rooms(
         "rooms": [await room_summary(db, room) for room in rooms],
         "counts": await count_room_sections(db),
     }
+
+
+@router.get("/rooms/export-all.zip")
+async def export_all_rooms_zip(admin: AdminDep, db: DbSession):
+    rooms = list(
+        (
+            await db.execute(
+                select(Room)
+                .where(Room.status != ROOM_DRAFT)
+                .order_by(Room.starts_at, Room.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    data = await build_all_analysis_zip(db, rooms)
+    audit(db, admin, "rooms_export_all", "room", "all", {"roomCount": len(rooms)})
+    await db.commit()
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="moyo-all-rooms.zip"'},
+    )
 
 
 async def _get_room(db, room_id: str) -> Room:

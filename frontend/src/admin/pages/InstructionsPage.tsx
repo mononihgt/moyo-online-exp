@@ -720,7 +720,7 @@ export function InstructionsPage() {
         />
       ) : (
         <div className="admin-layout-columns">
-          <aside className="admin-card admin-sticky-side">
+          <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             {renderVersionGroup(1, roleOne)}
             {renderVersionGroup(2, roleTwo)}

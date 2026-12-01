@@ -111,6 +111,7 @@ export function RoomsPage() {
   const [copyLabel, setCopyLabel] = useState("");
   const [copyStartsAt, setCopyStartsAt] = useState(defaultStartInput());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [exportingAll, setExportingAll] = useState(false);
   const now = useNow(30000);
   const { options, loading: optionsLoading, error: optionsError } = usePublishedOptions();
 
@@ -386,6 +387,17 @@ export function RoomsPage() {
     }
   }
 
+  async function exportAllRooms() {
+    setExportingAll(true);
+    try {
+      await adminDownload("/rooms/export-all.zip", "moyo-all-rooms.zip");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setExportingAll(false);
+    }
+  }
+
   function roomStarted(room: RoomSummary): boolean {
     return Date.parse(room.startsAt) <= now;
   }
@@ -398,30 +410,42 @@ export function RoomsPage() {
       <PageHeader
         title="房间"
         actions={
-          section === "draft" ? (
-            <div className="admin-btn-row">
-              <button
-                type="button"
-                className="admin-btn admin-btn-secondary"
-                onClick={openBatch}
-                disabled={optionsLoading}
-                data-testid="room-batch-create"
-              >
-                <Layers size={16} />
-                批量创建
-              </button>
-              <button
-                type="button"
-                className="admin-btn admin-btn-primary"
-                onClick={openCreate}
-                disabled={optionsLoading}
-                data-testid="room-create"
-              >
-                <Plus size={16} />
-                创建 Room
-              </button>
-            </div>
-          ) : undefined
+          <div className="admin-btn-row">
+            <button
+              type="button"
+              className="admin-btn admin-btn-secondary"
+              onClick={() => void exportAllRooms()}
+              disabled={exportingAll}
+              data-testid="room-export-all"
+            >
+              <Download size={16} />
+              {exportingAll ? "导出中" : "导出全部"}
+            </button>
+            {section === "draft" ? (
+              <>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-secondary"
+                  onClick={openBatch}
+                  disabled={optionsLoading}
+                  data-testid="room-batch-create"
+                >
+                  <Layers size={16} />
+                  批量创建
+                </button>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-primary"
+                  onClick={openCreate}
+                  disabled={optionsLoading}
+                  data-testid="room-create"
+                >
+                  <Plus size={16} />
+                  创建 Room
+                </button>
+              </>
+            ) : null}
+          </div>
         }
       />
 

@@ -2,6 +2,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.models import TroopProfile, TroopProfileVersion
+from app.presets import default_troop_profile_payload
+from app.schemas import MapGroupCreate
 from app.services.instructions import instruction_name
 from app.services.map_groups import (
     MapGroupValidationError,
@@ -323,3 +325,18 @@ def test_short_text_rejects_invalid_max_length():
     schema = _questionnaire([_question("comment", "short_text", maxLength=0)])
     with pytest.raises(QuestionnaireValidationError, match="maxLength 必须是正整数"):
         validate_questionnaire_schema(schema)
+
+
+def test_default_troop_profile_is_all_equal():
+    payload = default_troop_profile_payload()
+    assert payload["rows"] == [
+        {"soldiersA": 10, "soldiersB": 10} for _ in range(7)
+    ]
+
+
+def test_map_group_default_timing_matches_experiment_defaults():
+    fields = MapGroupCreate.model_fields
+    assert fields["practice_turn_cap"].default == 22
+    assert fields["practice_turn_seconds"].default == 60
+    assert fields["formal_turn_cap"].default == 22
+    assert fields["formal_turn_seconds"].default == 25

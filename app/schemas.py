@@ -113,10 +113,10 @@ class MapGroupCreate(ApiModel):
     troop_profile_version_id: str
     practice_trials: int = 1
     formal_trials: int
-    practice_turn_cap: int = 20
+    practice_turn_cap: int = 22
     practice_turn_seconds: int = 60
-    formal_turn_cap: int = 20
-    formal_turn_seconds: int = 30
+    formal_turn_cap: int = 22
+    formal_turn_seconds: int = 25
     rest_seconds: int = 60
     randomize_formal: bool = True
     piece_ink: Literal["white", "dark", "auto"] = "white"

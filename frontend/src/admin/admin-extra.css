@@ -587,6 +587,17 @@
   overflow-y: auto;
 }
 
+.admin-version-side {
+  max-height: calc(100vh - 88px - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-version-side .admin-version-list {
+  max-height: none;
+  overflow-y: visible;
+}
+
 .admin-version-item {
   width: 100%;
   min-width: 0;
@@ -1569,6 +1580,8 @@
   }
   .admin-layout-columns-wide .admin-sticky-side {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
 
@@ -1579,6 +1592,8 @@
   }
   .admin-sticky-side {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
   .admin-split-editor {
     grid-template-columns: 1fr;

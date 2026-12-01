@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..constants import VERSION_DRAFT, VERSION_PUBLISHED
+from ..constants import VERSION_ARCHIVED, VERSION_DRAFT, VERSION_PUBLISHED
 from ..models import TroopProfile, TroopProfileVersion
 from ..presets import default_troop_profile_payload
 from ..timeutil import isoformat_utc, utcnow
@@ -225,17 +225,54 @@ async def copy_troop_profile(db: AsyncSession, version: TroopProfileVersion, nam
 
 async def seed_built_in_troop_profile(db: AsyncSession) -> None:
     payload = default_troop_profile_payload()
-    existing = await _find_profile(db, payload["name"])
-    if existing is not None:
-        return
     formal_trials = validate_troop_profile_rows(payload["rows"])
     rows = normalize_rows(payload["rows"])
-    profile = TroopProfile(name=payload["name"], built_in=True)
-    db.add(profile)
-    await db.flush()
-    version = TroopProfileVersion(
-        troop_profile=profile,
-        version=1,
+    existing = await _find_profile(db, payload["name"])
+    if existing is None:
+        profile = TroopProfile(name=payload["name"], built_in=True)
+        db.add(profile)
+        await db.flush()
+        version = TroopProfileVersion(
+            troop_profile=profile,
+            version=1,
+            rows_json=rows,
+            practice_trials=1,
+            formal_trials=formal_trials,
+            status=VERSION_PUBLISHED,
+            content_hash=troop_profile_content_hash(payload["name"], rows, formal_trials),
+            published_at=utcnow(),
+        )
+        db.add(version)
+        await db.commit()
+        return
+    if not existing.built_in:
+        return
+    published = list(
+        (
+            await db.execute(
+                select(TroopProfileVersion)
+                .where(
+                    TroopProfileVersion.troop_profile_id == existing.id,
+                    TroopProfileVersion.status == VERSION_PUBLISHED,
+                )
+                .order_by(TroopProfileVersion.version.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if (
+        published
+        and normalize_rows(published[0].rows_json) == rows
+        and published[0].formal_trials == formal_trials
+        and published[0].practice_trials == 1
+    ):
+        return
+    for version in published:
+        version.status = VERSION_ARCHIVED
+    new_version = TroopProfileVersion(
+        troop_profile=existing,
+        version=await _next_version_number(db, existing.id),
         rows_json=rows,
         practice_trials=1,
         formal_trials=formal_trials,
@@ -243,5 +280,5 @@ async def seed_built_in_troop_profile(db: AsyncSession) -> None:
         content_hash=troop_profile_content_hash(payload["name"], rows, formal_trials),
         published_at=utcnow(),
     )
-    db.add(version)
+    db.add(new_version)
     await db.commit()
