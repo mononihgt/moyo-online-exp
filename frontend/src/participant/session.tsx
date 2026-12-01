@@ -49,6 +49,7 @@ export function ParticipantGuard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [unauthenticated, setUnauthenticated] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -83,6 +84,7 @@ export function ParticipantGuard() {
         return await api<T>(path, options);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
+          setSessionExpired(true);
           setUnauthenticated(true);
           navigate("/login", {
             replace: true,
@@ -120,7 +122,9 @@ export function ParticipantGuard() {
       <Navigate
         to="/login"
         replace
-        state={{ notice: "登录已过期，请重新登录。" }}
+        state={
+          sessionExpired ? { notice: "登录已过期，请重新登录。" } : undefined
+        }
       />
     );
   }

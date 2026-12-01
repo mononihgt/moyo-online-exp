@@ -33,6 +33,22 @@ const FORMAL_ONE_B = 9;
 const FORMAL_TWO_A = 6;
 const FORMAL_TWO_B = 5;
 
+test("首次打开平台不显示登录过期提示", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForURL((url) => url.pathname === "/login", {
+    timeout: 20000,
+  });
+  await expect(
+    page.getByText("登录已过期，请重新登录。", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "登录实验平台" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("首次登录会自动创建账号", { exact: false }),
+  ).toBeVisible();
+});
+
 test("登录页不显示名单提示，新参与者可以直接登录", async ({ page }) => {
   await page.goto("/login");
   await expect(
