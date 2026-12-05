@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from app.models import GameTrial, Room
 from app.schemas import MapPaymentInput
-from app.services.payment_lists import parse_date_range, range_bounds
+from app.services.payment_lists import _excel_text, parse_date_range, range_bounds
 from app.services.payments import (
     _payment_from_snapshot,
     compute_performance_cents,
@@ -182,3 +182,9 @@ def test_range_bounds_cover_single_day_inclusively():
     assert start == datetime(2026, 12, 30, 16, 0, 0)
     assert end == datetime(2026, 12, 31, 16, 0, 0)
     assert end - start == timedelta(days=1)
+
+
+def test_excel_text_wraps_identity_number():
+    assert _excel_text("110101199001011234") == '="110101199001011234"'
+    assert _excel_text("") == ""
+    assert _excel_text('A"B') == '="A""B"'

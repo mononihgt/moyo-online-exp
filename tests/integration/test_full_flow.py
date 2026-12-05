@@ -772,10 +772,16 @@ def test_full_two_participant_flow_and_exports(server):
     reimbursement_by_name = {row[2]: row for row in reimbursement_rows[1:]}
     assert reimbursement_by_name[IDENTITY_A["real_name"]][1] == local_date
     assert reimbursement_by_name[IDENTITY_A["real_name"]][3] == LOGIN_A[1]
-    assert reimbursement_by_name[IDENTITY_A["real_name"]][4] == IDENTITY_A["id_card"]
+    assert (
+        reimbursement_by_name[IDENTITY_A["real_name"]][4]
+        == f'="{IDENTITY_A["id_card"]}"'
+    )
     assert reimbursement_by_name[IDENTITY_A["real_name"]][5] == "59.00"
     assert reimbursement_by_name[IDENTITY_B["real_name"]][3] == LOGIN_B[1]
-    assert reimbursement_by_name[IDENTITY_B["real_name"]][4] == IDENTITY_B["passport"]
+    assert (
+        reimbursement_by_name[IDENTITY_B["real_name"]][4]
+        == f'="{IDENTITY_B["passport"]}"'
+    )
     assert reimbursement_by_name[IDENTITY_B["real_name"]][5] == "59.00"
 
     audit_entries = admin.json("GET", "/admin/api/audit", params={"limit": 500})

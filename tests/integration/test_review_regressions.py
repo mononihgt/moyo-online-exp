@@ -743,14 +743,14 @@ def test_payment_lists_filters_and_columns(server):
             start_date,
             identity_a["real_name"],
             REVIEW_PLAYERS[0][1],
-            ID_CARD_SAMPLE,
+            f'="{ID_CARD_SAMPLE}"',
             _yuan(payment_by_participant[_me(participant_a)["id"]]["totalCents"]),
         ),
         (
             start_date,
             identity_b["real_name"],
             REVIEW_PLAYERS[1][1],
-            PASSPORT_SAMPLE,
+            f'="{PASSPORT_SAMPLE}"',
             _yuan(payment_by_participant[_me(participant_b)["id"]]["totalCents"]),
         ),
     }

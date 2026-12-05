@@ -221,7 +221,7 @@ CHROME_PATH（Node Playwright）
 - 全部 Room 分析 ZIP：`GET /admin/api/rooms/export-all.zip`，把每个非草稿 Room 的分析文件放在 `rooms/<内部名称>-<Room ID>/` 下，顶层 `manifest.json` 列出 Room 清单与行数。
 - 地图组导出包含 `factors`、`maxSelectionCells` 和每张地图的 `landmarkCells`；回合导出包含 `preCombatPolicies`、`movements` 和 `submittedAt`；trial 导出包含 `engineVersion` 和 `mechanics`。
 - 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含提前结束到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。
-- 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含提前结束到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。
+- 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含提前结束到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。身份证列写成 `="..."` 的 Excel 文本公式，避免表格软件把 18 位号码按数字解析。
 - 两类清单要求问卷完成且存在身份记录。历史提前结束 Payment 如果没有问卷提交或身份记录，不进入清单，需要主试单独审计。
 - 批量付款：`GET /admin/api/payments/bulk?from=YYYY-MM-DD&to=YYYY-MM-DD` 返回区间内全部 Payment，包含提前结束到场费和已支付记录；`POST /admin/api/payments/bulk-mark-paid` 只更新待支付记录并统计跳过数量。
 - 分析导出使用假名分析编号 `P-` 加 12 位十六进制，不包含姓名、手机号、身份证号和内部参与者 UUID。受保护问卷字段不进入分析 ZIP。

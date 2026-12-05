@@ -54,6 +54,13 @@ def _csv_bytes(header: list[str], rows: list[list]) -> bytes:
     return buffer.getvalue().encode("utf-8")
 
 
+def _excel_text(value: str) -> str:
+    # Excel 会把 18 位身份证按数字解析，用文本公式保留全部数字。
+    if value == "":
+        return ""
+    return '="' + value.replace('"', '""') + '"'
+
+
 def _yuan(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     value = abs(cents)
@@ -135,7 +142,11 @@ async def reimbursement_list_csv(db: AsyncSession, date_from: date, date_to: dat
     data_rows = []
     for index, (payment, participant, room, identity) in enumerate(rows.all(), start=1):
         name = participant.name if identity is None else decrypt_identity(identity.real_name_encrypted)
-        document_number = "" if identity is None else decrypt_identity(identity.document_number_encrypted)
+        document_number = (
+            ""
+            if identity is None
+            else _excel_text(decrypt_identity(identity.document_number_encrypted))
+        )
         data_rows.append(
             [
                 index,
