@@ -1,9 +1,10 @@
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.models import TroopProfile, TroopProfileVersion
 from app.presets import default_troop_profile_payload
-from app.schemas import MapGroupCreate
+from app.schemas import MapGroupCreate, MapGroupPatch
 from app.services.instructions import instruction_name
 from app.services.map_groups import (
     MapGroupValidationError,
@@ -195,6 +196,27 @@ def test_validate_rejects_unknown_piece_ink():
         validate_map_group_payload(_both_payload(piece_ink="red"), {}, 1)
 
 
+def test_validate_max_selection_cells_defaults_to_unlimited():
+    result = validate_map_group_payload(_both_payload(), {}, 1)
+    assert result["max_selection_cells"] is None
+
+
+@pytest.mark.parametrize("value", [1, 4])
+def test_validate_accepts_max_selection_cells(value):
+    result = validate_map_group_payload(
+        _both_payload(max_selection_cells=value), {}, 1
+    )
+    assert result["max_selection_cells"] == value
+
+
+@pytest.mark.parametrize("value", [0, -1, 5, 1.5, True, "2"])
+def test_validate_rejects_invalid_max_selection_cells(value):
+    with pytest.raises(MapGroupValidationError, match="每回合可选集合区上限"):
+        validate_map_group_payload(
+            _both_payload(max_selection_cells=value), {}, 1
+        )
+
+
 def test_troop_profile_rows_require_practice_and_formal():
     with pytest.raises(TroopProfileValidationError, match="1 行练习和至少 1 行正式"):
         validate_troop_profile_rows([{"soldiersA": 7, "soldiersB": 7}])
@@ -340,3 +362,28 @@ def test_map_group_default_timing_matches_experiment_defaults():
     assert fields["practice_turn_seconds"].default == 60
     assert fields["formal_turn_cap"].default == 22
     assert fields["formal_turn_seconds"].default == 25
+
+
+def test_map_group_create_accepts_max_selection_cells_alias():
+    payload = {
+        **_both_payload(),
+        "troopProfileVersionId": "profile-version",
+        "maxSelectionCells": 3,
+    }
+    model = MapGroupCreate.model_validate(payload)
+    assert model.max_selection_cells == 3
+
+
+def test_map_group_create_rejects_non_positive_max_selection_cells():
+    payload = {
+        **_both_payload(),
+        "troopProfileVersionId": "profile-version",
+        "maxSelectionCells": 0,
+    }
+    with pytest.raises(ValidationError):
+        MapGroupCreate.model_validate(payload)
+
+
+def test_map_group_patch_keeps_explicit_null_for_max_selection_cells():
+    patch = MapGroupPatch.model_validate({"maxSelectionCells": None})
+    assert patch.model_dump(exclude_unset=True) == {"max_selection_cells": None}

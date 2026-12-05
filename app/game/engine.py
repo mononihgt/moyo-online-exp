@@ -54,6 +54,16 @@ def valid_selection(cells, rows, cols):
     return sorted(result)
 
 
+def validate_selection_limit(selected, max_selection_cells):
+    if max_selection_cells is None:
+        return
+    limit = _require_int(max_selection_cells, "max_selection_cells")
+    if limit < 1:
+        raise ValueError("max_selection_cells 必须是正整数")
+    if len(selected) > limit:
+        raise ValueError(f"每回合最多选择 {limit} 个格子")
+
+
 def initial_board(rows, cols, spawn_a_index, spawn_b_index, soldiers_a, soldiers_b):
     rows, cols = _validate_size(rows, cols)
     total = rows * cols
@@ -85,6 +95,7 @@ def resolve_turn(
     base_b_index,
     reinforcement_a,
     reinforcement_b,
+    max_selection_cells=None,
 ):
     _validate_board(board)
     total = board.rows * board.cols
@@ -95,6 +106,8 @@ def resolve_turn(
 
     pos_list_a = valid_selection(p1_cells, board.rows, board.cols)
     pos_list_b = valid_selection(p2_cells, board.rows, board.cols)
+    validate_selection_limit(pos_list_a, max_selection_cells)
+    validate_selection_limit(pos_list_b, max_selection_cells)
 
     owners = [int(owner) for owner in board.owners]
     soldiers = [int(soldier) for soldier in board.soldiers]

@@ -56,6 +56,7 @@ from ..game.engine import (
     resolve_turn,
     total_soldiers,
     valid_selection,
+    validate_selection_limit,
 )
 from ..game.trials import generate_trial_plan, seed_from_hex, seed_to_hex, turn_seed
 from ..models import (
@@ -862,6 +863,15 @@ class RuntimeManager:
         except ValueError as exc:
             await self._send_error(participant.id, room.id, "invalid_selection", str(exc))
             return
+        try:
+            validate_selection_limit(
+                valid_cells, self._map_group(room).get("maxSelectionCells")
+            )
+        except ValueError as exc:
+            await self._send_error(
+                participant.id, room.id, "selection_limit_exceeded", str(exc)
+            )
+            return
         client_msg_id = str(message.get("clientMsgId") or secrets.token_hex(8))
         existing = state["submissions"].get(role_key)
         applied_ids = _submission_msg_ids(existing)
@@ -1087,6 +1097,7 @@ class RuntimeManager:
             base_b_index=map_group["spawns"]["B"],
             reinforcement_a=grids[0],
             reinforcement_b=grids[1],
+            max_selection_cells=map_group.get("maxSelectionCells"),
         )
         state["num_of_war"] += len(resolution.war_location)
         db.add(
@@ -1922,6 +1933,7 @@ class RuntimeManager:
             "board": state["board"],
             "visuals": _role_visuals(map_group, role_row.role),
             "pieceInk": map_group.get("pieceInk", DEFAULT_PIECE_INK),
+            "maxSelectionCells": map_group.get("maxSelectionCells"),
             "turnDeadline": state["turn_deadline"],
             "restDeadline": state["rest_deadline"],
             "submitted": str(role_row.role) in state["submissions"],
@@ -2110,6 +2122,7 @@ class RuntimeManager:
                     "board": state["board"],
                     "visuals": _role_visuals(map_group, row.role),
                     "pieceInk": map_group.get("pieceInk", DEFAULT_PIECE_INK),
+                    "maxSelectionCells": map_group.get("maxSelectionCells"),
                     **_trial_parameter_payload(params),
                 },
             )

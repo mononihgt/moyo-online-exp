@@ -120,6 +120,7 @@ class MapGroupCreate(ApiModel):
     rest_seconds: int = 60
     randomize_formal: bool = True
     piece_ink: Literal["white", "dark", "auto"] = "white"
+    max_selection_cells: int | None = Field(default=None, ge=1)
     factors: dict[str, str] | None = None
     payment: MapPaymentInput = Field(default_factory=MapPaymentInput)
     maps: list[MapDefinition]
@@ -140,6 +141,7 @@ class MapGroupPatch(ApiModel):
     rest_seconds: int | None = None
     randomize_formal: bool | None = None
     piece_ink: Literal["white", "dark", "auto"] | None = None
+    max_selection_cells: int | None = Field(default=None, ge=1)
     factors: dict[str, str] | None = None
     payment: MapPaymentInput | None = None
     maps: list[MapDefinition] | None = None

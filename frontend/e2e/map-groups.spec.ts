@@ -9,6 +9,7 @@ interface SavedMapGroup {
   spawns: { A: number; B: number };
   factors: Record<string, string>;
   pieceInk: string;
+  maxSelectionCells: number | null;
   maps: {
     slot: string;
     cells: (string | null)[];
@@ -112,6 +113,96 @@ test("调整尺寸后出生格与选中格按行列重映射并持久化", async
   expect(saved.mapGroup.factors).toEqual({ landmark: "present" });
   expect(saved.mapGroup.pieceInk).toBe("dark");
   expect(saved.mapGroup.maps[0].landmarkCells).toEqual([29]);
+});
+
+test("每回合集合区上限可保存、清除并在发布后只读", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  if (!baseURL) throw new Error("baseURL missing");
+  const world = await prepareWorld(request, baseURL, {
+    entries: [
+      { name: "上限甲", phone: "13100000011" },
+      { name: "上限乙", phone: "13100000012" },
+    ],
+    startsInSeconds: 3600,
+    map: {
+      rows: 3,
+      cols: 3,
+      description: "集合区上限",
+      factorLevel: "标准",
+    },
+  });
+
+  await adminLoginPage(page);
+  await page.goto("/admin/map-groups");
+  await page.getByTestId(`map-group-version-${world.mapGroupVersionId}`).click();
+  await page.getByTestId("map-group-new-version").click();
+
+  const field = page.getByTestId("map-group-max-selection-cells");
+  await expect(field).toBeEnabled();
+  await field.fill("2");
+  const createdResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/admin/api/map-groups") &&
+      response.request().method() === "POST",
+  );
+  await page.getByTestId("map-group-save").click();
+  const created = (await (await createdResponse).json()) as {
+    mapGroup: { id: string };
+  };
+  await expect(page.getByText(/地图组草稿已创建/)).toBeVisible();
+  const saved = await adminApi<{ mapGroup: SavedMapGroup }>(
+    request,
+    baseURL,
+    "GET",
+    `/admin/api/map-groups/${created.mapGroup.id}`,
+  );
+  expect(saved.mapGroup.maxSelectionCells).toBe(2);
+
+  await field.fill("");
+  const updatedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/admin/api/map-groups/${created.mapGroup.id}`) &&
+      response.request().method() === "PATCH",
+  );
+  await page.getByTestId("map-group-save").click();
+  await updatedResponse;
+  const cleared = await adminApi<{ mapGroup: SavedMapGroup }>(
+    request,
+    baseURL,
+    "GET",
+    `/admin/api/map-groups/${created.mapGroup.id}`,
+  );
+  expect(cleared.mapGroup.maxSelectionCells).toBeNull();
+
+  await field.fill("10");
+  await page.getByTestId("map-group-save").click();
+  await expect(
+    page.getByText("每回合可选集合区上限不能超过地图总格数 9"),
+  ).toBeVisible();
+  const stillCleared = await adminApi<{ mapGroup: SavedMapGroup }>(
+    request,
+    baseURL,
+    "GET",
+    `/admin/api/map-groups/${created.mapGroup.id}`,
+  );
+  expect(stillCleared.mapGroup.maxSelectionCells).toBeNull();
+
+  await field.fill("2");
+  const publishedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(
+        `/admin/api/map-groups/${created.mapGroup.id}/publish`,
+      ) && response.request().method() === "POST",
+  );
+  await page.getByTestId("map-group-publish").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "发布", exact: true }).click();
+  await publishedResponse;
+  await expect(field).toBeDisabled();
 });
 
 test("批量选择格子设置颜色、上传图片并恢复白色", async ({

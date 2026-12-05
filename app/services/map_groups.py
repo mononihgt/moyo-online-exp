@@ -191,6 +191,17 @@ def _validate_piece_ink(value: Any) -> str:
     return value
 
 
+def _validate_max_selection_cells(value: Any, total: int) -> int | None:
+    if value is None:
+        return None
+    limit = _require_int(value, "每回合可选集合区上限")
+    if limit < 1 or limit > total:
+        raise MapGroupValidationError(
+            f"每回合可选集合区上限必须是 1 到 {total} 之间的整数，留空表示不限"
+        )
+    return limit
+
+
 def _validate_landmark_cells(value: Any, total: int) -> list[int]:
     if value is None:
         return []
@@ -341,6 +352,9 @@ def validate_map_group_payload(
     if not isinstance(randomize_formal, bool):
         raise MapGroupValidationError("randomize_formal 必须是布尔值")
     piece_ink = _validate_piece_ink(payload.get("piece_ink"))
+    max_selection_cells = _validate_max_selection_cells(
+        payload.get("max_selection_cells"), total
+    )
 
     first = normalized_maps[0]
     return {
@@ -354,6 +368,7 @@ def validate_map_group_payload(
         "formal_trials": formal_trials,
         "randomize_formal": randomize_formal,
         "piece_ink": piece_ink,
+        "max_selection_cells": max_selection_cells,
         "name": first["prefix"],
         "maps": normalized_maps,
         "payment": payment,
@@ -395,6 +410,8 @@ def map_group_content_hash(data: dict) -> str:
             for item in data["maps"]
         ],
     }
+    if data.get("max_selection_cells") is not None:
+        canonical["maxSelectionCells"] = data["max_selection_cells"]
     encoded = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
@@ -454,6 +471,7 @@ def serialize_map_group_version(version: MapGroupVersion) -> dict:
         "restSeconds": version.rest_seconds,
         "randomizeFormal": version.randomize_formal,
         "pieceInk": version.piece_ink,
+        "maxSelectionCells": version.max_selection_cells,
         "factors": version.factors_json or {},
         "payment": map_group_payment(version),
         "profile": {
@@ -547,6 +565,7 @@ def _version_payload(version: MapGroupVersion) -> dict:
         "rest_seconds": version.rest_seconds,
         "randomize_formal": version.randomize_formal,
         "piece_ink": version.piece_ink,
+        "max_selection_cells": version.max_selection_cells,
         "factors": version.factors_json or {},
         "payment": {
             "base_pay_cents": version.base_pay_cents,
@@ -588,6 +607,7 @@ def _apply_validated(version: MapGroupVersion, data: dict) -> None:
     version.rest_seconds = data["rest_seconds"]
     version.randomize_formal = data["randomize_formal"]
     version.piece_ink = data["piece_ink"]
+    version.max_selection_cells = data["max_selection_cells"]
     version.factors_json = data["factors"]
     version.base_pay_cents = data["payment"]["base_pay_cents"]
     version.performance_rate_cents = data["payment"]["performance_rate_cents"]
@@ -655,7 +675,7 @@ async def update_map_group(db: AsyncSession, version: MapGroupVersion, patch: di
         raise HTTPException(status.HTTP_409_CONFLICT, "已发布的版本不可修改，请创建新版本")
     payload = _version_payload(version)
     for key, value in patch.items():
-        if value is not None:
+        if key == "max_selection_cells" or value is not None:
             payload[key] = value
     profile_version = version.troop_profile_version
     if patch.get("troop_profile_version_id") is not None:

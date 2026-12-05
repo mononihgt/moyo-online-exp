@@ -285,6 +285,7 @@ def test_full_two_participant_flow_and_exports(server):
         formal_turn_seconds=4,
         rest_seconds=1,
         randomize_formal=True,
+        max_selection_cells=3,
         base_pay_cents=4500,
         performance_rate_cents=50,
         performance_cap_cents=2000,
@@ -297,6 +298,7 @@ def test_full_two_participant_flow_and_exports(server):
     assert map_group["formalTurnCap"] == 3
     assert map_group["formalTurnSeconds"] == 4
     assert map_group["restSeconds"] == 1
+    assert map_group["maxSelectionCells"] == 3
     assert map_group["factors"] == {
         "landmark": "present",
         "orientation": "horizontal",
@@ -817,6 +819,7 @@ def test_full_two_participant_flow_and_exports(server):
         "orientation": "horizontal",
     }
     assert exported["mapGroup"]["pieceInk"] == "white"
+    assert exported["mapGroup"]["maxSelectionCells"] == 3
     assert [item["slot"] for item in exported["mapGroup"]["maps"]] == ["Both"]
     assert exported["mapGroup"]["maps"][0]["cells"] == cells
     assert exported["mapGroup"]["maps"][0]["landmarkCells"] == [0, 1, 2]

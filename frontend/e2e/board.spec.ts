@@ -80,6 +80,7 @@ interface WarConfig {
   formalTurnSeconds: number;
   restSeconds: number;
   pieceInk?: "white" | "dark" | "auto";
+  maxSelectionCells?: number | null;
   colors?: (string | null)[];
 }
 
@@ -435,6 +436,7 @@ async function startGamePair(
       restSeconds: config.restSeconds,
       randomizeFormal: false,
       pieceInk: config.pieceInk,
+      maxSelectionCells: config.maxSelectionCells,
       colors: config.colors,
     },
   });
@@ -988,6 +990,79 @@ test("提交后可在搭档提交前修改选择", async ({
     { timeout: 3000 },
   );
   await expect(pageOne.getByTestId("confirm-selection")).toHaveText("确认选择");
+
+  await contextOne.close();
+  await contextTwo.close();
+});
+
+test("每回合集合区上限阻止继续追加并显示计数", async ({
+  browser,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  if (!baseURL) throw new Error("baseURL missing");
+  const entries = roster(["上限甲", "上限乙"], "1348101");
+  const { contextOne, contextTwo, pageOne, pageTwo } = await startGamePair(
+    browser,
+    request,
+    baseURL,
+    entries,
+    {
+      formalTrials: 1,
+      practiceTurnCap: 2,
+      practiceTurnSeconds: 60,
+      formalTurnCap: 2,
+      formalTurnSeconds: 60,
+      restSeconds: 30,
+      maxSelectionCells: 2,
+    },
+  );
+
+  const buttonOne = pageOne.getByTestId("confirm-selection");
+  const hintOne = pageOne.locator(".exp-hint");
+  await expect(pageOne.getByTestId("game-canvas")).toHaveAttribute(
+    "aria-label",
+    /本回合最多选择 2 个格子/,
+  );
+
+  await selectTopRight(pageOne);
+  await expect(hintOne).toHaveText(
+    "已选择 1 / 2 个格子 · 空格键提交，右键取消选择",
+  );
+  await clickBoardAt(pageOne, 0.25, 0.75);
+  await expect(hintOne).toHaveText(
+    "已选择 2 / 2 个格子 · 空格键提交，右键取消选择",
+  );
+  await clickBoardAt(pageOne, 0.75, 0.75);
+  await expect(hintOne).toHaveText(
+    "已选择 2 / 2 个格子 · 空格键提交，右键取消选择",
+  );
+  await expect(buttonOne).toBeEnabled();
+  await buttonOne.click();
+  await expect(buttonOne).toHaveText("若要修改，请直接操作地图");
+
+  await selectTopRight(pageTwo);
+  await pageTwo.getByTestId("confirm-selection").click();
+  await expect(pageOne.locator(".exp-hud-left")).toContainText(
+    PRACTICE_TURN_TWO,
+    { timeout: 5000 },
+  );
+  await expect(pageOne.getByTestId("confirm-selection")).toHaveText(
+    "确认选择",
+  );
+
+  await selectTopRight(pageOne);
+  await expect(hintOne).toHaveText(
+    "已选择 1 / 2 个格子 · 空格键提交，右键取消选择",
+  );
+
+  await pageOne.reload();
+  await expect(pageOne.getByTestId("confirm-selection")).toHaveText(
+    "确认选择",
+    { timeout: 30000 },
+  );
+  await expect(hintOne).toHaveText("至少选择一个格子，最多 2 个");
 
   await contextOne.close();
   await contextTwo.close();

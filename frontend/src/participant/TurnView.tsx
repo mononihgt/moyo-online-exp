@@ -79,6 +79,7 @@ export function TurnView({
   const clockActive = socketActive && partner.online;
   const roundKey = `${game.trialIndex}:${game.round}`;
   const roleKey = role === 1 ? "player1" : "player2";
+  const maxSelectionCells = game.maxSelectionCells ?? null;
   const lastRemainingRef = useRef(game.turnSeconds);
   const roundRef = useRef(roundKey);
   const syncRef = useRef(selectionSyncKey);
@@ -173,15 +174,22 @@ export function TurnView({
 
   const toggleCell = (index: number) => {
     if (result !== null || !socketActive || exitPending) return;
-    setSelected((current) =>
-      current.includes(index)
-        ? current.filter((candidate) => candidate !== index)
-        : [...current, index].sort((left, right) => left - right),
-    );
+    setSelected((current) => {
+      if (current.includes(index)) {
+        return current.filter((candidate) => candidate !== index);
+      }
+      if (maxSelectionCells !== null && current.length >= maxSelectionCells) {
+        return current;
+      }
+      return [...current, index].sort((left, right) => left - right);
+    });
   };
 
+  const withinSelectionLimit =
+    maxSelectionCells === null || selected.length <= maxSelectionCells;
   const canSubmit =
     selected.length > 0 &&
+    withinSelectionLimit &&
     result === null &&
     socketActive &&
     !exitPending &&
@@ -216,6 +224,14 @@ export function TurnView({
     return () => window.removeEventListener("keydown", handleKey);
   }, [canSubmit, submit]);
 
+  const emptySelectionText =
+    maxSelectionCells === null
+      ? "至少选择一个格子"
+      : `至少选择一个格子，最多 ${maxSelectionCells} 个`;
+  const selectedCountText =
+    maxSelectionCells === null
+      ? `已选择 ${selected.length} 个格子`
+      : `已选择 ${selected.length} / ${maxSelectionCells} 个格子`;
   const hintText = exitPending
     ? "正在退出实验，请稍候…"
     : result !== null
@@ -226,12 +242,12 @@ export function TurnView({
         ? "连接中断，正在重新连接…"
         : !hasSubmitted
           ? selected.length === 0
-            ? "至少选择一个格子"
-            : `已选择 ${selected.length} 个格子 · 空格键提交，右键取消选择`
+            ? emptySelectionText
+            : `${selectedCountText} · 空格键提交，右键取消选择`
           : dirty
             ? selected.length === 0
-              ? "至少选择一个格子"
-              : `已选择 ${selected.length} 个格子 · 空格键确认修改，右键取消选择`
+              ? emptySelectionText
+              : `${selectedCountText} · 空格键确认修改，右键取消选择`
             : "已提交，可在另一名参与者提交前修改选择。";
 
   return (
@@ -304,6 +320,7 @@ export function TurnView({
             board={board}
             visuals={game.visuals}
             pieceInk={game.pieceInk}
+            selectionLimit={maxSelectionCells}
             selected={boardSelected}
             warCells={warCells}
             flashKey={flashKey}

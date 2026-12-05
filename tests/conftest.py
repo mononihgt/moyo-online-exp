@@ -376,6 +376,7 @@ def create_map_group(
     rest_seconds: int = 1,
     randomize_formal: bool = True,
     piece_ink: str | None = None,
+    max_selection_cells: int | None = None,
     base_pay_cents: int = 4500,
     performance_rate_cents: int = 1,
     performance_floor_cents: int = 0,
@@ -424,6 +425,8 @@ def create_map_group(
     }
     if piece_ink is not None:
         payload["pieceInk"] = piece_ink
+    if max_selection_cells is not None:
+        payload["maxSelectionCells"] = max_selection_cells
     created = admin.json("POST", "/admin/api/map-groups", json=payload)
     version = created["mapGroup"]
     if publish:

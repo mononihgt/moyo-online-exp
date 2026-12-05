@@ -44,6 +44,7 @@ export interface MapGroupConfig {
   colors?: (string | null)[];
   colorsBySlot?: { a?: (string | null)[]; b?: (string | null)[] };
   pieceInk?: "white" | "dark" | "auto";
+  maxSelectionCells?: number | null;
   spawns?: { A: number; B: number };
   practiceTurnCap?: number;
   practiceTurnSeconds?: number;
@@ -289,6 +290,9 @@ async function createMapGroup(
     },
     maps,
     ...(config.pieceInk ? { pieceInk: config.pieceInk } : {}),
+    ...(config.maxSelectionCells !== undefined
+      ? { maxSelectionCells: config.maxSelectionCells }
+      : {}),
   };
   const created = await adminApi<{ mapGroup: { id: string; name: string } }>(
     request,

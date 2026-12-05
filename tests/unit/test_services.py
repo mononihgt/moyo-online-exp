@@ -299,6 +299,29 @@ def test_normalize_map_group_payload_defaults_piece_ink():
     assert normalized["pieceInk"] == "white"
 
 
+def test_map_group_content_hash_omits_unset_max_selection_cells():
+    data = validate_map_group_payload(_both_payload(), {}, 1)
+    data["troop_profile_version_id"] = "profile-version"
+    base = map_group_content_hash(data)
+    without_key = {
+        key: value for key, value in data.items() if key != "max_selection_cells"
+    }
+    assert map_group_content_hash(without_key) == base
+    assert map_group_content_hash(dict(data, max_selection_cells=2)) != base
+    assert map_group_content_hash(
+        dict(data, max_selection_cells=2)
+    ) != map_group_content_hash(dict(data, max_selection_cells=3))
+
+
+def test_normalize_map_group_payload_defaults_max_selection_cells():
+    normalized = _normalize_map_group_payload({"maps": []})
+    assert normalized["maxSelectionCells"] is None
+    with_value = _normalize_map_group_payload(
+        {"maps": [], "maxSelectionCells": 2}
+    )
+    assert with_value["maxSelectionCells"] == 2
+
+
 def test_validate_rejects_unknown_mode():
     with pytest.raises(MapGroupValidationError, match="地图组模式必须为 both 或 ab"):
         validate_map_group_payload(_both_payload(mode="shared"), {}, 1)

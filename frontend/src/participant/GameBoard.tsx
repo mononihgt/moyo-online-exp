@@ -21,6 +21,7 @@ export function GameBoard({
   board,
   visuals,
   pieceInk,
+  selectionLimit = null,
   selected,
   warCells,
   flashKey,
@@ -33,6 +34,7 @@ export function GameBoard({
   board: BoardState;
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
+  selectionLimit?: number | null;
   selected: number[];
   warCells: number[];
   flashKey: string | number;
@@ -151,7 +153,7 @@ export function GameBoard({
           drawInteraction
           className={disabled ? "exp-canvas exp-canvas-disabled" : "exp-canvas"}
           testId="game-canvas"
-          ariaLabel={`棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子。左键切换选择，右键清除选择，空格键提交。`}
+          ariaLabel={`棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 个格子`}。左键切换选择，右键清除选择，空格键提交。`}
         />
         {warCells.length > 0 ? (
           <div

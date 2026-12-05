@@ -220,6 +220,7 @@ export interface MapGroupVersion {
   restSeconds: number;
   randomizeFormal: boolean;
   pieceInk: PieceInkMode;
+  maxSelectionCells: number | null;
   factors: Record<string, string>;
   payment: MapGroupPayment;
   profile: TroopProfileRef;
@@ -643,6 +644,7 @@ export interface GameState extends TrialParameters {
   board: BoardState | null;
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
+  maxSelectionCells: number | null;
   turnDeadline: string | null;
   restDeadline: string | null;
   submitted: boolean;
@@ -767,6 +769,7 @@ export interface TrialStartMessage extends TrialParameters {
   board: BoardState;
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
+  maxSelectionCells?: number | null;
 }
 
 export type ServerMessage =

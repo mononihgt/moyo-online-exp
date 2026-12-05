@@ -126,6 +126,7 @@ export interface MapGroupDraftPayload {
   restSeconds: number;
   randomizeFormal: boolean;
   pieceInk: PieceInkMode;
+  maxSelectionCells: number | null;
   factors: Record<string, string>;
   payment: MapGroupPayment;
   maps: MapGroupMapPayload[];

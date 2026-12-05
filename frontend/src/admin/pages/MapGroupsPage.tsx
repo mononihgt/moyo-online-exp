@@ -79,6 +79,7 @@ interface MapGroupFormState {
   restSeconds: string;
   randomizeFormal: boolean;
   pieceInk: PieceInkMode;
+  maxSelectionCellsText: string;
   basePayYuan: string;
   performanceRateYuan: string;
   performanceFloorYuan: string;
@@ -257,6 +258,7 @@ function newFormState(profileVersionId: string, formalTrials: number): MapGroupF
     restSeconds: "60",
     randomizeFormal: true,
     pieceInk: "white",
+    maxSelectionCellsText: "",
     basePayYuan: yuanFromCents(DEFAULT_PAYMENT.basePayCents),
     performanceRateYuan: yuanFromCents(DEFAULT_PAYMENT.performanceRateCents),
     performanceFloorYuan: yuanFromCents(DEFAULT_PAYMENT.performanceFloorCents),
@@ -301,6 +303,8 @@ function formFromVersion(version: MapGroupVersion): MapGroupFormState {
     restSeconds: String(version.restSeconds),
     randomizeFormal: version.randomizeFormal,
     pieceInk: version.pieceInk ?? "white",
+    maxSelectionCellsText:
+      version.maxSelectionCells == null ? "" : String(version.maxSelectionCells),
     basePayYuan: yuanFromCents(version.payment.basePayCents),
     performanceRateYuan: yuanFromCents(version.payment.performanceRateCents),
     performanceFloorYuan: yuanFromCents(version.payment.performanceFloorCents),
@@ -925,6 +929,18 @@ export function MapGroupsPage() {
     ) {
       errors.push("地图尺寸与当前格子数量不一致");
     }
+    let maxSelectionCells: number | null = null;
+    const maxSelectionCellsText = form.maxSelectionCellsText.trim();
+    if (maxSelectionCellsText !== "") {
+      const parsedLimit = parsePositiveInteger(maxSelectionCellsText);
+      if (parsedLimit === null) {
+        errors.push("每回合可选集合区上限必须是正整数，留空表示不限");
+      } else if (total !== null && parsedLimit > total) {
+        errors.push(`每回合可选集合区上限不能超过地图总格数 ${total}`);
+      } else {
+        maxSelectionCells = parsedLimit;
+      }
+    }
     for (const slot of mapSlots) {
       if ((form.cells[slot] ?? []).length !== form.gridRows * form.gridCols) {
         errors.push(`${MAP_SLOT_LABELS[slot]} 地图的格子数量必须为 ${form.gridRows * form.gridCols}`);
@@ -1000,6 +1016,7 @@ export function MapGroupsPage() {
       restSeconds: restSeconds as number,
       randomizeFormal: form.randomizeFormal,
       pieceInk: form.pieceInk,
+      maxSelectionCells,
       factors,
       payment: {
         basePayCents: basePayCents as number,
@@ -1858,6 +1875,27 @@ export function MapGroupsPage() {
                     }
                     disabled={readOnly}
                     data-testid="map-group-formal-turn-seconds"
+                  />
+                </Field>
+                <Field
+                  className="admin-col-4"
+                  label="每回合可选集合区上限"
+                  htmlFor="map-group-max-selection-cells"
+                  hint="留空表示不限。设置上限后请同步修改指导语和理解测验。"
+                >
+                  <input
+                    id="map-group-max-selection-cells"
+                    className="admin-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="不限"
+                    value={form.maxSelectionCellsText}
+                    onChange={(event) =>
+                      patchForm({ maxSelectionCellsText: event.target.value })
+                    }
+                    disabled={readOnly}
+                    data-testid="map-group-max-selection-cells"
                   />
                 </Field>
                 <Field className="admin-col-4" label="局间休息（秒）" htmlFor="map-group-rest">

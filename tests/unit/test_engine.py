@@ -10,6 +10,7 @@ from app.game.engine import (
     resolve_turn,
     total_soldiers,
     valid_selection,
+    validate_selection_limit,
 )
 
 import reference_legacy
@@ -122,6 +123,61 @@ def test_valid_selection_normalizes_indices():
         valid_selection([(5, 0)], 5, 7)
     with pytest.raises(ValueError):
         valid_selection([(0, 7)], 5, 7)
+
+
+def test_validate_selection_limit_allows_unset_and_within_limit():
+    validate_selection_limit([0, 1, 2], None)
+    validate_selection_limit([0, 1], 2)
+    validate_selection_limit([], 1)
+    with pytest.raises(ValueError, match="最多选择 2"):
+        validate_selection_limit([0, 1, 2], 2)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.5, True])
+def test_validate_selection_limit_rejects_invalid_limit(limit):
+    with pytest.raises(ValueError):
+        validate_selection_limit([0], limit)
+
+
+def test_resolve_turn_selection_limit_does_not_change_resolution():
+    board = Board(
+        rows=2,
+        cols=3,
+        owners=(1, 1, 0, 2, 2, 0),
+        soldiers=(5, 5, 0, 7, 7, 0),
+    )
+    kwargs = {
+        "seed": 11,
+        "base_a_index": 0,
+        "base_b_index": 3,
+        "reinforcement_a": [7] * 6,
+        "reinforcement_b": [8] * 6,
+    }
+    unlimited = resolve_turn(board, [0, 1], [3, 4], **kwargs)
+    limited = resolve_turn(
+        board, [0, 1], [3, 4], max_selection_cells=2, **kwargs
+    )
+    assert limited == unlimited
+
+
+def test_resolve_turn_rejects_selection_above_limit():
+    board = Board(
+        rows=2,
+        cols=3,
+        owners=(1, 1, 0, 2, 2, 0),
+        soldiers=(5, 5, 0, 7, 7, 0),
+    )
+    kwargs = {
+        "seed": 11,
+        "base_a_index": 0,
+        "base_b_index": 3,
+        "reinforcement_a": [7] * 6,
+        "reinforcement_b": [8] * 6,
+    }
+    with pytest.raises(ValueError, match="最多选择 2"):
+        resolve_turn(board, [0, 1, 2], [3, 4], max_selection_cells=2, **kwargs)
+    with pytest.raises(ValueError, match="最多选择 2"):
+        resolve_turn(board, [0, 1], [3, 4, 5], max_selection_cells=2, **kwargs)
 
 
 @pytest.mark.parametrize("cols", [4, 5, 6, 7])

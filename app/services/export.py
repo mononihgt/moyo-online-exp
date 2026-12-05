@@ -233,6 +233,7 @@ def _normalize_map_group_payload(map_group: dict) -> dict:
     normalized = dict(map_group)
     normalized.setdefault("factors", {})
     normalized.setdefault("pieceInk", DEFAULT_PIECE_INK)
+    normalized.setdefault("maxSelectionCells", None)
     maps = normalized.get("maps")
     normalized["maps"] = [
         {

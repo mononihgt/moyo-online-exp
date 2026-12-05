@@ -7,6 +7,7 @@ from .engine import (
     resolve_turn,
     total_soldiers,
     valid_selection,
+    validate_selection_limit,
 )
 from .trials import (
     TrialPlanEntry,
@@ -30,4 +31,5 @@ __all__ = [
     "total_soldiers",
     "turn_seed",
     "valid_selection",
+    "validate_selection_limit",
 ]

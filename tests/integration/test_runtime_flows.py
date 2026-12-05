@@ -127,6 +127,7 @@ class Context:
         rest_seconds=1,
         randomize=True,
         piece_ink=None,
+        max_selection_cells=None,
         base_pay=4500,
         rate=1,
         performance_floor=0,
@@ -162,6 +163,7 @@ class Context:
             rest_seconds=rest_seconds,
             randomize_formal=randomize,
             piece_ink=piece_ink,
+            max_selection_cells=max_selection_cells,
             base_pay_cents=base_pay,
             performance_rate_cents=rate,
             performance_floor_cents=performance_floor,
@@ -692,6 +694,122 @@ def test_practice_and_formal_turn_settings(server):
     assert trials[0]["end_turn"] == 2
 
 
+def test_selection_limit_rejects_over_limit_submission(server):
+    context = Context(server)
+    participant_a, participant_b = context.participants()
+    setup = context.make_room(
+        troop_rows=STAY_ROWS,
+        grid=(3, 3),
+        practice_cap=2,
+        practice_seconds=3,
+        formal_cap=2,
+        formal_seconds=3,
+        rest_seconds=1,
+        max_selection_cells=2,
+    )
+    game = _start_game(server, setup, participant_a, participant_b)
+
+    assert game.start_a["maxSelectionCells"] == 2
+    assert game.state_a["game"]["maxSelectionCells"] == 2
+
+    _send_selection(game.ws_a, game.turn_a, [0, 1, 2], "over-limit")
+    error = game.ws_a.recv()
+    assert error["type"] == "error"
+    assert error["code"] == "selection_limit_exceeded"
+    assert "最多选择 2" in error["message"]
+    assert _round_submissions(setup.room["id"], 1) == []
+
+    within_limit = [0, 1]
+    _send_selection(game.ws_a, game.turn_a, within_limit, "within-limit")
+    ack_a = game.ws_a.recv_until("turn")
+    ack_b = game.ws_b.recv_until("turn")
+    assert ack_a["submittedCells"] == within_limit
+    assert ack_b["partnerSubmitted"] is True
+
+    partner_cells = [7, 8]
+    _send_selection(game.ws_b, game.turn_b, partner_cells, "partner-limit")
+    result_a = game.ws_a.recv_until("turn_result")
+    result_b = game.ws_b.recv_until("turn_result")
+    assert result_a["selections"][f"player{game.role_a}"] == within_limit
+    assert result_a["selections"][f"player{game.role_b}"] == partner_cells
+    assert result_b["selections"][f"player{game.role_a}"] == within_limit
+
+    submissions = _round_submissions(setup.room["id"], 1)
+    assert len(submissions) == 2
+    cells_by_role = {row["role"]: row["cells_json"] for row in submissions}
+    assert cells_by_role[game.role_a] == within_limit
+    assert cells_by_role[game.role_b] == partner_cells
+
+
+def test_selection_limit_unset_allows_unlimited_selection(server):
+    context = Context(server)
+    participant_a, participant_b = context.participants()
+    setup = context.make_room(
+        troop_rows=STAY_ROWS,
+        grid=(3, 3),
+        practice_cap=2,
+        practice_seconds=3,
+        formal_cap=2,
+        formal_seconds=3,
+        rest_seconds=1,
+    )
+    game = _start_game(server, setup, participant_a, participant_b)
+
+    assert game.start_a["maxSelectionCells"] is None
+    assert game.state_a["game"]["maxSelectionCells"] is None
+
+    cells_a = [0, 1, 2]
+    cells_b = [6, 7, 8]
+    _send_selection(game.ws_a, game.turn_a, cells_a, "unlimited-a")
+    ack_a = game.ws_a.recv_until("turn")
+    ack_b = game.ws_b.recv_until("turn")
+    assert ack_a["submittedCells"] == cells_a
+    assert ack_b["partnerSubmitted"] is True
+
+    _send_selection(game.ws_b, game.turn_b, cells_b, "unlimited-b")
+    result_a = game.ws_a.recv_until("turn_result")
+    assert result_a["selections"][f"player{game.role_a}"] == cells_a
+    assert result_a["selections"][f"player{game.role_b}"] == cells_b
+
+
+def test_map_group_max_selection_cells_patch_and_validation(server):
+    context = Context(server)
+    profile = create_troop_profile(context.admin, STAY_ROWS)
+    map_group = create_map_group(
+        context.admin,
+        profile["id"],
+        rows=3,
+        cols=3,
+        formal_trials=2,
+        max_selection_cells=2,
+        publish=False,
+    )
+    assert map_group["maxSelectionCells"] == 2
+
+    kept = context.admin.json(
+        "PATCH",
+        f"/admin/api/map-groups/{map_group['id']}",
+        json={"randomizeFormal": False},
+    )["mapGroup"]
+    assert kept["maxSelectionCells"] == 2
+    assert kept["randomizeFormal"] is False
+
+    cleared = context.admin.json(
+        "PATCH",
+        f"/admin/api/map-groups/{map_group['id']}",
+        json={"maxSelectionCells": None},
+    )["mapGroup"]
+    assert cleared["maxSelectionCells"] is None
+
+    too_large = context.admin.request(
+        "PATCH",
+        f"/admin/api/map-groups/{map_group['id']}",
+        json={"maxSelectionCells": 10},
+    )
+    assert too_large.status_code == 400
+    assert "每回合可选集合区上限" in too_large.text
+
+
 def test_dual_submit_flags_and_animation_deadline(server):
     context = Context(server)
     participant_a, participant_b = context.participants()
@@ -783,6 +901,7 @@ def test_timeout_auto_selects_and_resolves(server):
         formal_cap=1,
         formal_seconds=1,
         rest_seconds=1,
+        max_selection_cells=2,
     )
     game = _start_game(server, setup, participant_a, participant_b)
 
