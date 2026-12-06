@@ -22,6 +22,7 @@ import {
   VersionStatusChip,
   useUi,
 } from "../ui";
+import "../admin-materials.css";
 
 type Selection = string | "new" | null;
 
@@ -382,7 +383,7 @@ export function TroopProfilesPage() {
       : "兵力配置方案";
 
   return (
-    <div>
+    <div className="admin-troop-page">
       <PageHeader
         title="兵力方案"
         actions={
@@ -406,9 +407,9 @@ export function TroopProfilesPage() {
         <EmptyState
           icon={SlidersHorizontal}
           title="暂无兵力配置方案"
-          description="新建方案并发布后，才能在创建地图组时选择。"
+          description="发布方案后，才能创建使用该方案的地图组。"
           action={
-            <button type="button" className="admin-btn admin-btn-primary" onClick={startNew}>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={startNew}>
               新建方案
             </button>
           }
@@ -417,13 +418,13 @@ export function TroopProfilesPage() {
         <div className="admin-layout-columns">
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">方案与版本</h2>
-            <div className="admin-version-list">
-              {profiles.map((profile) => (
-                <div key={profile.id} className="admin-profile-group">
-                  <div className="admin-profile-group-head">
-                    <span>{profile.name}</span>
-                    {profile.builtIn ? <StatusChip tone="info">内置</StatusChip> : null}
-                  </div>
+            {profiles.map((profile) => (
+              <div key={profile.id} className="admin-profile-group">
+                <div className="admin-profile-group-head" title={profile.name}>
+                  <span>{profile.name}</span>
+                  {profile.builtIn ? <StatusChip tone="info">内置</StatusChip> : null}
+                </div>
+                <div className="admin-version-list">
                   {[...profile.versions]
                     .sort((left, right) => right.version - left.version)
                     .map((version) => (
@@ -443,23 +444,27 @@ export function TroopProfilesPage() {
                         <div className="admin-version-item-meta">
                           练习 1 局 + 正式 {version.formalTrials} 局
                         </div>
-                        <div className="admin-version-item-meta">
-                          发布：{formatDateTime(version.publishedAt)}
-                        </div>
+                        {version.publishedAt ? (
+                          <div className="admin-version-item-meta">
+                            发布 {formatDateTime(version.publishedAt)}
+                          </div>
+                        ) : null}
                       </button>
                     ))}
                 </div>
-              ))}
-              {isNew ? (
-                <div className="admin-version-item active admin-version-item--static admin-version-item--new">
-                  <div className="admin-version-item-head">
-                    <span>新草稿</span>
-                    <StatusChip>未保存</StatusChip>
-                  </div>
-                  <div className="admin-version-item-meta">保存后生成版本号</div>
+              </div>
+            ))}
+            {isNew ? (
+              <div className="admin-version-item active admin-version-item--static admin-version-item--new">
+                <div className="admin-version-item-head">
+                  <span>新草稿</span>
+                  <StatusChip>未保存</StatusChip>
                 </div>
-              ) : null}
-            </div>
+                <div className="admin-version-item-meta">
+                  {name.trim() ? `${name.trim()} · 保存后生成版本号` : "保存后生成版本号"}
+                </div>
+              </div>
+            ) : null}
           </aside>
 
           <section className="admin-card">
@@ -503,9 +508,10 @@ export function TroopProfilesPage() {
                     {selectedVersion !== null && !builtIn ? (
                       <button
                         type="button"
-                        className="admin-btn admin-btn-danger"
-                        onClick={() => void handleDelete()}
+                        className="admin-btn admin-btn-sm admin-material-danger"
+                        onClick={handleDelete}
                         disabled={deleting || saving || publishing}
+                        aria-haspopup="dialog"
                         data-testid="troop-profile-delete"
                       >
                         <Trash2 size={15} />
@@ -554,125 +560,156 @@ export function TroopProfilesPage() {
               </div>
             ) : null}
 
-            <div className="admin-form-section">
-              <h3 className="admin-group-title">方案信息</h3>
+            <section className="admin-form-section">
+              <SectionHeader index="01" title="基本信息" />
               <div className="admin-form-grid">
                 <Field
                   className="admin-col-6"
                   label="方案名称"
-                  htmlFor="troop-profile-name"
-                  hint={
-                    isNew
-                      ? "名称已存在时会在该方案下生成下一版本。"
-                      : "方案名称在创建后不可修改。"
-                  }
+                  htmlFor={isNew ? "troop-profile-name" : undefined}
+                  hint={isNew ? "名称已存在时，会在该方案下生成下一个版本。" : undefined}
                 >
-                  <input
-                    id="troop-profile-name"
-                    className="admin-input"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    disabled={readOnly || !isNew}
-                    placeholder="例如：默认兵力方案"
-                    data-testid="troop-profile-name"
-                  />
+                  {isNew ? (
+                    <input
+                      id="troop-profile-name"
+                      className="admin-input"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="例如：默认兵力方案"
+                      data-testid="troop-profile-name"
+                    />
+                  ) : (
+                    <div className="admin-readonly-value" data-testid="troop-profile-name">
+                      {name}
+                    </div>
+                  )}
                 </Field>
                 <Field className="admin-col-6" label="对局结构">
                   <div className="admin-profile-summary">
                     <span className="admin-chip">练习 1 局</span>
                     <span className="admin-chip">正式 {formalTrials} 局</span>
-                    <span className="admin-hint">共 {rows.length} 行配置</span>
+                    <span className="admin-hint">共 {rows.length} 行</span>
                   </div>
                 </Field>
               </div>
-            </div>
+            </section>
 
-            <div className="admin-form-section">
+            <section className="admin-form-section">
               <SectionHeader
-                title="A/B 兵力行"
-                meta={<span>同时作为出生格初始兵力与每格每回合收益</span>}
+                index="02"
+                title="A/B 兵力"
+                meta={<span>出生格初始兵力，同时作为每格每回合增援</span>}
               />
               <div className="admin-table-wrap">
                 <table className="admin-table admin-compact-table admin-troop-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "88px" }}>行</th>
-                      <th>阶段</th>
-                      <th>玩家 A 兵力</th>
-                      <th>玩家 B 兵力</th>
-                      {!readOnly ? <th>操作</th> : null}
+                      <th className="admin-material-row-col">行</th>
+                      <th className="admin-material-num-cell">玩家 A 兵力（人）</th>
+                      <th className="admin-material-num-cell">玩家 B 兵力（人）</th>
+                      <th className="admin-material-ratio-cell">比例</th>
+                      {!readOnly ? (
+                        <th className="admin-material-action-cell">操作</th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, index) => (
-                      <tr key={index}>
-                        <td className="admin-mono">{index}</td>
-                        <td>
-                          {index === 0 ? (
-                            <span className="admin-inline-actions">
-                              练习
-                              <StatusChip tone="info">固定 1 局</StatusChip>
-                            </span>
-                          ) : (
-                            <>正式 {index}</>
-                          )}
-                        </td>
-                        <td>
-                          {readOnly ? (
-                            <span>{row.soldiersA}</span>
-                          ) : (
-                            <input
-                              className="admin-input admin-num-input"
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={row.soldiersA}
-                              onChange={(event) =>
-                                updateRow(index, "soldiersA", event.target.value)
-                              }
-                              aria-label={`${rowLabel(index)}玩家 A 兵力`}
-                              data-testid={`troop-profile-row-${index}-a`}
-                            />
-                          )}
-                        </td>
-                        <td>
-                          {readOnly ? (
-                            <span>{row.soldiersB}</span>
-                          ) : (
-                            <input
-                              className="admin-input admin-num-input"
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={row.soldiersB}
-                              onChange={(event) =>
-                                updateRow(index, "soldiersB", event.target.value)
-                              }
-                              aria-label={`${rowLabel(index)}玩家 B 兵力`}
-                              data-testid={`troop-profile-row-${index}-b`}
-                            />
-                          )}
-                        </td>
-                        {!readOnly ? (
+                    {rows.map((row, index) => {
+                      const soldiersA = parsePositiveInteger(row.soldiersA);
+                      const soldiersB = parsePositiveInteger(row.soldiersB);
+                      return (
+                        <tr key={index}>
                           <td>
-                            {index === 0 ? (
-                              <span className="admin-cell-sub">不可删除</span>
+                            <div className="admin-troop-row-label">
+                              <span className="admin-troop-row-no">{index + 1}</span>
+                              <span className="admin-cell-sub">
+                                {index === 0 ? "练习" : `正式第 ${index} 行`}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="admin-material-num-cell">
+                            {readOnly ? (
+                              <span className="admin-num">{row.soldiersA}</span>
                             ) : (
-                              <button
-                                type="button"
-                                className="admin-btn admin-btn-ghost admin-btn-sm"
-                                onClick={() => removeFormalRow(index)}
-                                disabled={rows.length <= 2}
-                                aria-label={`删除正式第 ${index} 行`}
-                                data-testid={`troop-profile-remove-row-${index}`}
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              <input
+                                className="admin-input admin-num-input"
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={row.soldiersA}
+                                onChange={(event) =>
+                                  updateRow(index, "soldiersA", event.target.value)
+                                }
+                                aria-label={`${rowLabel(index)}玩家 A 兵力`}
+                                data-testid={`troop-profile-row-${index}-a`}
+                              />
                             )}
                           </td>
-                        ) : null}
-                      </tr>
-                    ))}
+                          <td className="admin-material-num-cell">
+                            {readOnly ? (
+                              <span className="admin-num">{row.soldiersB}</span>
+                            ) : (
+                              <input
+                                className="admin-input admin-num-input"
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={row.soldiersB}
+                                onChange={(event) =>
+                                  updateRow(index, "soldiersB", event.target.value)
+                                }
+                                aria-label={`${rowLabel(index)}玩家 B 兵力`}
+                                data-testid={`troop-profile-row-${index}-b`}
+                              />
+                            )}
+                          </td>
+                          <td className="admin-material-ratio-cell">
+                            {soldiersA !== null && soldiersB !== null ? (
+                              <>
+                                <div className="admin-troop-ratio-wrap">
+                                  <span className="admin-troop-ratio-text" aria-hidden="true">
+                                    {soldiersA} : {soldiersB}
+                                  </span>
+                                  <div className="admin-troop-ratio" aria-hidden="true">
+                                    <span
+                                      className="admin-troop-ratio-a"
+                                      style={{ flexGrow: soldiersA }}
+                                    />
+                                    <span
+                                      className="admin-troop-ratio-b"
+                                      style={{ flexGrow: soldiersB }}
+                                    />
+                                  </div>
+                                </div>
+                                <span className="admin-sr-only">
+                                  玩家 A 与玩家 B 兵力比 {soldiersA} 比 {soldiersB}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="admin-troop-ratio-empty">待填写</span>
+                            )}
+                          </td>
+                          {!readOnly ? (
+                            <td className="admin-material-action-cell">
+                              {index === 0 ? (
+                                <span className="admin-cell-sub">不可删除</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="admin-btn admin-btn-ghost admin-btn-sm"
+                                  onClick={() => removeFormalRow(index)}
+                                  disabled={rows.length <= 2}
+                                  aria-label={`删除正式第 ${index} 行`}
+                                  data-testid={`troop-profile-remove-row-${index}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -689,7 +726,7 @@ export function TroopProfilesPage() {
                   </button>
                 </div>
               ) : null}
-            </div>
+            </section>
           </section>
         </div>
       )}
@@ -723,13 +760,15 @@ export function TroopProfilesPage() {
             </>
           }
         >
-          <p className="admin-hint">
-            来源：{copySource.name} · 第 {copySource.version} 版。内置方案只读，复制后将创建可编辑的自定义方案草稿。
-          </p>
+          <Field label="来源">
+            <div className="admin-readonly-value">
+              {copySource.name} · 第 {copySource.version} 版
+            </div>
+          </Field>
           <Field
             label="方案名称"
             htmlFor="troop-profile-copy-name"
-            hint="新方案名称不能与现有方案重复。"
+            hint="不能与现有方案重名。"
           >
             <input
               id="troop-profile-copy-name"

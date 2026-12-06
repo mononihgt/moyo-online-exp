@@ -10,10 +10,12 @@ import {
   ErrorNotice,
   LoadingBlock,
   PageHeader,
+  SectionHeader,
   StatusChip,
   VersionStatusChip,
   useUi,
 } from "../ui";
+import "../admin-people.css";
 
 type Selection = string | "new" | null;
 
@@ -170,13 +172,6 @@ export function ConsentPage() {
 
   async function handleDelete() {
     if (selected === null || deleting) return;
-    const ok = await confirm({
-      title: "删除草稿",
-      message: `确认删除「第 ${selected.version} 版」草稿？删除后无法恢复。`,
-      confirmLabel: "删除草稿",
-      danger: true,
-    });
-    if (!ok) return;
     setDeleting(true);
     setError(null);
     try {
@@ -219,7 +214,7 @@ export function ConsentPage() {
             onClick={startNew}
             data-testid="consent-create"
           >
-            <Plus size={16} />
+            <Plus size={16} aria-hidden="true" />
             新建草稿
           </button>
         }
@@ -242,9 +237,12 @@ export function ConsentPage() {
       ) : (
         <div className="admin-layout-columns">
           <aside className="admin-card admin-sticky-side admin-version-side">
-            <h2 className="admin-sr-only">版本列表</h2>
+            <CardHeader
+              title="版本"
+              meta={<span>{versions.length} 个版本</span>}
+            />
             {versions.length === 0 ? (
-              <p className="admin-hint">暂无历史版本。</p>
+              <p className="admin-hint">暂无历史版本</p>
             ) : (
               <div className="admin-version-list">
                 {versions.map((version) => (
@@ -252,6 +250,7 @@ export function ConsentPage() {
                     type="button"
                     key={version.id}
                     className={`admin-version-item${selection === version.id ? " active" : ""}`}
+                    aria-current={selection === version.id ? "true" : undefined}
                     onClick={() => applySelection(version)}
                   >
                     <div className="admin-version-item-head">
@@ -259,11 +258,13 @@ export function ConsentPage() {
                       <VersionStatusChip status={version.status} />
                     </div>
                     <div className="admin-version-item-meta">
-                      创建：{formatDateTime(version.createdAt)}
+                      创建 {formatDateTime(version.createdAt)}
                     </div>
-                    <div className="admin-version-item-meta">
-                      发布：{formatDateTime(version.publishedAt)}
-                    </div>
+                    {version.publishedAt ? (
+                      <div className="admin-version-item-meta">
+                        发布 {formatDateTime(version.publishedAt)}
+                      </div>
+                    ) : null}
                   </button>
                 ))}
               </div>
@@ -304,12 +305,24 @@ export function ConsentPage() {
                     {selected !== null ? (
                       <button
                         type="button"
-                        className="admin-btn admin-btn-danger"
-                        onClick={() => void handleDelete()}
+                        className="admin-link-button consent-delete-link"
+                        onClick={() => {
+                          if (selected === null) return;
+                          void (async () => {
+                            const deleteOptions = {
+                              title: "删除草稿",
+                              message: `确认删除「第 ${selected.version} 版」草稿？删除后无法恢复。`,
+                              confirmLabel: "删除草稿",
+                              danger: true,
+                            };
+                            const ok = await confirm(deleteOptions);
+                            if (ok) await handleDelete();
+                          })();
+                        }}
                         disabled={deleting || saving || publishing}
                         data-testid="consent-delete"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={14} aria-hidden="true" />
                         {deleting ? "删除中" : "删除草稿"}
                       </button>
                     ) : null}
@@ -320,7 +333,7 @@ export function ConsentPage() {
                       disabled={saving || publishing || (!dirty && !isNew)}
                       data-testid="consent-save"
                     >
-                      <Save size={15} />
+                      <Save size={15} aria-hidden="true" />
                       {saving ? "保存中" : "保存草稿"}
                     </button>
                     <button
@@ -330,7 +343,7 @@ export function ConsentPage() {
                       disabled={saving || publishing}
                       data-testid="consent-publish"
                     >
-                      <CheckCircle2 size={15} />
+                      <CheckCircle2 size={15} aria-hidden="true" />
                       {publishing ? "发布中" : "发布"}
                     </button>
                   </>
@@ -341,41 +354,35 @@ export function ConsentPage() {
             {readOnly ? (
               <>
                 <div className="admin-readonly-banner">
-                  <Lock size={14} />
-                  已发布版本只读。新建草稿并发布新版本后可继续修改。
+                  <Lock size={14} aria-hidden="true" />
+                  已发布版本只读。修改需要新建草稿并发布新版本。
                 </div>
-                <div className="admin-preview">
-                  <MarkdownPreview markdown={markdown} />
-                </div>
+                <SectionHeader
+                  index="01"
+                  title="正文"
+                  meta={selected ? <span>第 {selected.version} 版</span> : undefined}
+                />
+                <MarkdownPreview markdown={markdown} />
               </>
             ) : (
-              <>
-                <div className="admin-split-editor">
-                  <div>
-                    <div className="admin-editor-toolbar">
-                      <span className="admin-label" style={{ marginBottom: 0 }}>
-                        Markdown 正文
-                      </span>
-                    </div>
-                    <textarea
-                      className="admin-textarea"
-                      value={markdown}
-                      onChange={(event) => setMarkdown(event.target.value)}
-                      aria-label="知情同意 Markdown 正文"
-                      data-testid="consent-markdown"
-                      style={{ minHeight: "420px" }}
-                    />
-                  </div>
-                  <div>
-                    <div className="admin-editor-toolbar">
-                      <span className="admin-label" style={{ marginBottom: 0 }}>
-                        预览
-                      </span>
-                    </div>
+              <div className="admin-split-editor">
+                <div className="consent-pane">
+                  <SectionHeader index="01" title="正文" meta={<span>Markdown</span>} />
+                  <textarea
+                    className="admin-textarea consent-textarea"
+                    value={markdown}
+                    onChange={(event) => setMarkdown(event.target.value)}
+                    aria-label="知情同意 Markdown 正文"
+                    data-testid="consent-markdown"
+                  />
+                </div>
+                <div className="consent-pane">
+                  <SectionHeader index="02" title="预览" />
+                  <div className="consent-preview">
                     <MarkdownPreview markdown={markdown} />
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </section>
         </div>

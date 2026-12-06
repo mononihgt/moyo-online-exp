@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent, FormEvent } from "react";
-import { Pencil, Search, UserCheck, UserX, Users } from "lucide-react";
+import { Search, Upload, UserCheck, Users } from "lucide-react";
 import type { AdminParticipant, ParticipantStatus } from "../../shared/types";
 import { formatDateTime } from "../../shared/format";
 import { adminApi, errorMessage, fileUploadForm } from "../api";
@@ -16,9 +16,13 @@ import {
   PageHeader,
   Pagination,
   ParticipantStatusChip,
+  SectionHeader,
   useUi,
 } from "../ui";
 import { PARTICIPANT_STATUS_LABELS } from "../labels";
+import "../admin-people.css";
+
+// 弹窗使用 shared Modal；Modal 内部通过 HTMLDialogElement.showModal() 渲染原生对话框。
 
 const PAGE_SIZE = 50;
 
@@ -94,6 +98,13 @@ export function ParticipantsPage() {
     event.preventDefault();
     setOffset(0);
     setAppliedQuery(query.trim());
+  }
+
+  function clearFilters() {
+    setQuery("");
+    setAppliedQuery("");
+    setStatusFilter("");
+    setOffset(0);
   }
 
   function openEdit(participant: AdminParticipant) {
@@ -302,30 +313,186 @@ export function ParticipantsPage() {
     [],
   );
 
+  const hasFilters = Boolean(appliedQuery || statusFilter);
+
   return (
     <div>
       <PageHeader title="被试名单" />
 
-      <div className="admin-stack">
-        <section className="admin-card" aria-labelledby="completed-import-title">
-          <CardHeader title={<span id="completed-import-title">导入历史已完成名单</span>} />
-          <p className="admin-hint">
-            接受 CSV 或 XLSX，需包含姓名和手机号列。手机号不存在时新建并标记已完成；姓名不一致时列为未匹配。
-          </p>
-          <div
-            className={`admin-file-drop${completedDragging ? " is-dragover" : ""}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "copy";
-              setCompletedDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                setCompletedDragging(false);
-              }
-            }}
-            onDrop={(event) => acceptDroppedFile(event, setCompletedFile, setCompletedDragging)}
-          >
+      <form className="admin-filter-bar" onSubmit={handleSearch} role="search" aria-label="筛选被试">
+        <div className="admin-filter-grow">
+          <div className="admin-input-with-icon">
+            <Search size={16} aria-hidden="true" />
+            <input
+              className="admin-input"
+              placeholder="姓名、备注或完整手机号"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label="搜索参与者"
+              data-testid="participants-search"
+            />
+          </div>
+        </div>
+        <select
+          className="admin-select admin-filter-sm"
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            setOffset(0);
+          }}
+          aria-label="按状态筛选"
+          data-testid="participants-status-filter"
+        >
+          <option value="">全部状态</option>
+          {statusOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="admin-btn admin-btn-primary">
+          <Search size={15} aria-hidden="true" />
+          搜索
+        </button>
+        <button
+          type="button"
+          className="admin-btn admin-btn-secondary"
+          onClick={openMerge}
+          data-testid="participants-merge-open"
+        >
+          <Users size={15} aria-hidden="true" />
+          合并账号
+        </button>
+        {hasFilters ? (
+          <button type="button" className="admin-btn admin-btn-ghost" onClick={clearFilters}>
+            清除筛选
+          </button>
+        ) : null}
+        <div className="people-filter-summary" aria-live="polite">
+          <span>{hasFilters ? "筛选结果" : "全部被试"}</span>
+          <strong>{total}</strong>
+          <span>人</span>
+        </div>
+      </form>
+
+      {error ? <ErrorNotice message={error} onRetry={() => void load()} /> : null}
+      {loading ? (
+        <LoadingBlock rows={6} label="正在加载参与者" />
+      ) : participants.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          compact
+          title={hasFilters ? "没有匹配的参与者" : "暂无参与者"}
+          description={
+            hasFilters
+              ? "调整搜索条件或状态筛选后再试。"
+              : "参与者首次使用姓名和手机号登录后会自动出现在这里。"
+          }
+          action={
+            hasFilters ? (
+              <button type="button" className="admin-btn admin-btn-secondary" onClick={clearFilters}>
+                清除筛选
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <div className="admin-table-wrap">
+            <table className="admin-table" aria-label="参与者列表">
+              <thead>
+                <tr>
+                  <th>姓名</th>
+                  <th>状态</th>
+                  <th className="people-align-right">同意时间</th>
+                  <th>备注</th>
+                  <th className="people-align-right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {participants.map((participant) => (
+                  <tr key={participant.id}>
+                    <td>
+                      <div className="admin-cell-stack">
+                        <span className="people-name">{participant.name}</span>
+                        <span className="admin-cell-sub admin-mono">{participant.phoneMasked}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <ParticipantStatusChip status={participant.status} />
+                    </td>
+                    <td className="people-align-right people-time">
+                      {formatDateTime(participant.consentedAt)}
+                    </td>
+                    <td>
+                      {participant.notes ? (
+                        <span className="admin-cell-truncate" title={participant.notes}>
+                          {participant.notes}
+                        </span>
+                      ) : (
+                        <span className="people-muted">—</span>
+                      )}
+                    </td>
+                    <td className="people-align-right admin-actions-cell">
+                      {participant.status === "merged" ? (
+                        <span className="admin-cell-sub">
+                          已合并到{" "}
+                          {participant.mergedIntoName ?? participant.mergedIntoId ?? "目标账号"}
+                        </span>
+                      ) : (
+                        <div className="people-row-actions">
+                          <button
+                            type="button"
+                            className="admin-link-button"
+                            onClick={() => openEdit(participant)}
+                            data-testid={`participant-edit-${participant.id}`}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            className={`admin-link-button${
+                              participant.status === "disabled" ? "" : " people-action-danger"
+                            }`}
+                            onClick={() => void toggleDisabled(participant)}
+                            disabled={busyId === participant.id}
+                            data-testid={`participant-toggle-${participant.id}`}
+                          >
+                            {participant.status === "disabled" ? "启用" : "停用"}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination total={total} offset={offset} limit={PAGE_SIZE} onChange={setOffset} />
+        </>
+      )}
+
+      <section className="admin-card people-import" aria-labelledby="completed-import-title">
+        <CardHeader
+          icon={Upload}
+          title={<span id="completed-import-title">导入历史已完成名单</span>}
+          meta={<span>CSV 或 XLSX，包含姓名和手机号</span>}
+        />
+        <div
+          className={`admin-file-drop${completedDragging ? " is-dragover" : ""}`}
+          onDragOver={(event) => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+            setCompletedDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setCompletedDragging(false);
+            }
+          }}
+          onDrop={(event) => acceptDroppedFile(event, setCompletedFile, setCompletedDragging)}
+        >
+          <div className="people-import-path">
             <input
               ref={completedInputRef}
               type="file"
@@ -334,257 +501,116 @@ export function ParticipantsPage() {
               onChange={(event) => setCompletedFile(event.target.files?.[0] ?? null)}
               aria-label="选择历史已完成名单文件"
             />
-            <p className="admin-drop-hint">也可以将 CSV 或 XLSX 文件拖拽到此处。</p>
-            <div className="admin-submit-row">
-              <button
-                type="button"
-                className="admin-btn admin-btn-primary"
-                onClick={() => void handleCompletedImport()}
-                disabled={completedUploading || !completedFile}
-                data-testid="participants-import-completed-submit"
-              >
-                <UserCheck size={16} />
-                {completedUploading ? "导入中" : "上传并导入"}
-              </button>
-            </div>
-          </div>
-          {completedError ? <div className="admin-error" role="alert">{completedError}</div> : null}
-          {completedReport ? (
-            <div className="admin-import-report" data-testid="participants-import-completed-report">
-              <h3>导入报告</h3>
-              <div className="admin-import-summary">
-                <span>读取 {completedReport.total} 行</span>
-                <span>新建 {completedReport.created} 行</span>
-                <span>匹配 {completedReport.matched} 行</span>
-                <span>未匹配 {completedReport.unmatched} 行</span>
-              </div>
-              {completedReport.rows.length > 0 ? (
-                <div className="admin-import-errors" style={{ maxHeight: "180px" }}>
-                  {completedReport.rows.map((item, index) => (
-                    <div
-                      key={`${item.row}-${index}`}
-                      className="admin-import-error-row"
-                      style={
-                        item.status === "unmatched"
-                          ? undefined
-                          : { color: "var(--admin-success)" }
-                      }
-                    >
-                      第 {item.row} 行 {item.name}（{item.phoneMasked}）：
-                      {item.status === "created"
-                        ? "新建成功"
-                        : item.status === "matched"
-                          ? "匹配成功"
-                          : item.error ?? "未匹配"}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-
-      <section className="admin-card" aria-labelledby="participant-list-title">
-        <CardHeader
-          title={<span id="participant-list-title">参与者列表</span>}
-          meta={<span>共 {total} 人</span>}
-        />
-        <form className="admin-toolbar" onSubmit={handleSearch}>
-          <input
-            className="admin-input admin-search"
-            placeholder="按姓名、备注或完整手机号搜索"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label="搜索参与者"
-            data-testid="participants-search"
-          />
-          <button type="submit" className="admin-btn admin-btn-secondary">
-            <Search size={15} />
-            搜索
-          </button>
-          <button
-            type="button"
-            className="admin-btn admin-btn-secondary"
-            onClick={openMerge}
-            data-testid="participants-merge-open"
-          >
-            <Users size={15} />
-            合并账号
-          </button>
-          <select
-            className="admin-select admin-filter-sm"
-            value={statusFilter}
-            onChange={(event) => {
-              setStatusFilter(event.target.value);
-              setOffset(0);
-            }}
-            aria-label="按状态筛选"
-            data-testid="participants-status-filter"
-          >
-            <option value="">全部状态</option>
-            {statusOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {(appliedQuery || statusFilter) && (
             <button
               type="button"
-              className="admin-btn admin-btn-ghost"
-              onClick={() => {
-                setQuery("");
-                setAppliedQuery("");
-                setStatusFilter("");
-                setOffset(0);
-              }}
+              className="admin-btn admin-btn-primary"
+              onClick={() => void handleCompletedImport()}
+              disabled={completedUploading || !completedFile}
+              data-testid="participants-import-completed-submit"
             >
-              清除筛选
+              <UserCheck size={16} aria-hidden="true" />
+              {completedUploading ? "导入中" : "上传并导入"}
             </button>
-          )}
-        </form>
-
-        {error ? <ErrorNotice message={error} onRetry={() => void load()} /> : null}
-        {loading ? (
-          <LoadingBlock rows={6} label="正在加载参与者" />
-        ) : participants.length === 0 ? (
-          <EmptyState
-            icon={Users}
-            compact
-            title="暂无匹配的参与者"
-            description="参与者首次登录后会自动出现；也可以调整搜索条件。"
-          />
-        ) : (
-          <>
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>姓名</th>
-                    <th>手机号</th>
-                    <th>状态</th>
-                    <th>同意时间</th>
-                    <th>创建时间</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {participants.map((participant) => (
-                    <tr key={participant.id}>
-                      <td>
-                        <div className="admin-cell-stack">
-                          <span>{participant.name}</span>
-                          {participant.notes ? (
-                            <span className="admin-cell-sub">{participant.notes}</span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="admin-mono">{participant.phoneMasked}</td>
-                      <td>
-                        <ParticipantStatusChip status={participant.status} />
-                      </td>
-                      <td>{formatDateTime(participant.consentedAt)}</td>
-                      <td>{formatDateTime(participant.createdAt)}</td>
-                      <td className="admin-actions-cell">
-                        {participant.status === "merged" ? (
-                          <span className="admin-cell-sub">
-                            已合并到{" "}
-                            {participant.mergedIntoName ??
-                              participant.mergedIntoId ??
-                              "目标账号"}
-                          </span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="admin-btn admin-btn-ghost admin-btn-sm"
-                              onClick={() => openEdit(participant)}
-                              data-testid={`participant-edit-${participant.id}`}
-                            >
-                              <Pencil size={13} />
-                              编辑
-                            </button>
-                            <button
-                              type="button"
-                              className={`admin-btn admin-btn-sm ${
-                                participant.status === "disabled" ? "admin-btn-secondary" : "admin-btn-ghost"
-                              }`}
-                              onClick={() => void toggleDisabled(participant)}
-                              disabled={busyId === participant.id}
-                              data-testid={`participant-toggle-${participant.id}`}
-                            >
-                              {participant.status === "disabled" ? <UserCheck size={13} /> : <UserX size={13} />}
-                              {participant.status === "disabled" ? "启用" : "停用"}
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          </div>
+          <p className="admin-drop-hint">也可以把文件拖到这里。手机号不存在时新建并标记已完成，姓名不一致时列为未匹配。</p>
+        </div>
+        {completedError ? (
+          <div className="admin-error" role="alert">
+            {completedError}
+          </div>
+        ) : null}
+        {completedReport ? (
+          <div className="admin-import-report" data-testid="participants-import-completed-report">
+            <h3>导入报告</h3>
+            <div className="admin-import-summary">
+              <span>读取 {completedReport.total} 行</span>
+              <span>新建 {completedReport.created} 行</span>
+              <span>匹配 {completedReport.matched} 行</span>
+              <span>未匹配 {completedReport.unmatched} 行</span>
             </div>
-            <Pagination total={total} offset={offset} limit={PAGE_SIZE} onChange={setOffset} />
-          </>
-        )}
+            {completedReport.rows.length > 0 ? (
+              <div className="admin-import-errors people-import-report-rows">
+                {completedReport.rows.map((item, index) => (
+                  <div
+                    key={`${item.row}-${index}`}
+                    className={`admin-import-error-row${
+                      item.status === "unmatched" ? "" : " is-success"
+                    }`}
+                  >
+                    第 {item.row} 行 {item.name}（{item.phoneMasked}）：
+                    {item.status === "created"
+                      ? "新建成功"
+                      : item.status === "matched"
+                        ? "匹配成功"
+                        : item.error ?? "未匹配"}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
-      </div>
 
       {editing ? (
         <Modal title="编辑被试" onClose={() => setEditing(null)}>
           <form onSubmit={saveEdit}>
-            <Field label="姓名" htmlFor="participant-name">
-              <input
-                id="participant-name"
-                className="admin-input"
-                value={editName}
-                onChange={(event) => setEditName(event.target.value)}
-                data-testid="participant-edit-name"
-              />
-            </Field>
-            <Field
-              label="手机号"
-              htmlFor="participant-phone"
-              hint={`当前 ${editing.phoneMasked}。留空表示不修改；输入完整新手机号后保存。`}
-            >
-              <input
-                id="participant-phone"
-                className="admin-input"
-                value={editPhone}
-                onChange={(event) => setEditPhone(event.target.value)}
-                placeholder="输入完整新手机号"
-                data-testid="participant-edit-phone"
-              />
-            </Field>
-            <Field
-              label="状态"
-              htmlFor="participant-status"
-              hint="停用不会删除实验记录。已完成表示不再参与新的实验。"
-            >
-              <select
-                id="participant-status"
-                className="admin-select"
-                value={editStatus}
-                onChange={(event) => setEditStatus(event.target.value as ParticipantStatus)}
+            <div className="admin-form-section">
+              <SectionHeader title="基本信息" />
+              <Field label="姓名" htmlFor="participant-name">
+                <input
+                  id="participant-name"
+                  className="admin-input"
+                  value={editName}
+                  onChange={(event) => setEditName(event.target.value)}
+                  data-testid="participant-edit-name"
+                />
+              </Field>
+              <Field
+                label="手机号"
+                htmlFor="participant-phone"
+                hint={`当前 ${editing.phoneMasked}。留空保持不变。`}
               >
-                {statusOptions
-                  .filter((option) => option.value !== "merged")
-                  .map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field label="备注" htmlFor="participant-notes">
-              <textarea
-                id="participant-notes"
-                className="admin-textarea"
-                value={editNotes}
-                onChange={(event) => setEditNotes(event.target.value)}
-                style={{ minHeight: "90px" }}
-              />
-            </Field>
+                <input
+                  id="participant-phone"
+                  className="admin-input"
+                  value={editPhone}
+                  onChange={(event) => setEditPhone(event.target.value)}
+                  placeholder="输入完整新手机号"
+                  data-testid="participant-edit-phone"
+                />
+              </Field>
+            </div>
+            <div className="admin-form-section">
+              <SectionHeader title="状态与备注" />
+              <Field
+                label="状态"
+                htmlFor="participant-status"
+                hint="停用后仍可登录，但不能预约新场次；已完成表示不再参与新的实验。"
+              >
+                <select
+                  id="participant-status"
+                  className="admin-select"
+                  value={editStatus}
+                  onChange={(event) => setEditStatus(event.target.value as ParticipantStatus)}
+                >
+                  {statusOptions
+                    .filter((option) => option.value !== "merged")
+                    .map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="备注" htmlFor="participant-notes">
+                <textarea
+                  id="participant-notes"
+                  className="admin-textarea people-notes-textarea"
+                  value={editNotes}
+                  onChange={(event) => setEditNotes(event.target.value)}
+                />
+              </Field>
+            </div>
             {editError ? <InlineNotice tone="error">{editError}</InlineNotice> : null}
             <div className="admin-modal-actions">
               <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditing(null)}>
@@ -604,146 +630,158 @@ export function ParticipantsPage() {
       ) : null}
 
       {mergeOpen ? (
-        <Modal title="合并账号" onClose={() => setMergeOpen(false)}>
+        <Modal title="合并账号" onClose={() => setMergeOpen(false)} wide>
           <form onSubmit={submitMerge}>
-            <p className="admin-hint" style={{ margin: "0 0 16px", lineHeight: 1.7 }}>
-              当同一名参与者因为更换手机号或姓名登记不一致而出现两个账号时，可以把其中一个账号合并到另一个账号。合并后，两个手机号都能登录，所有信息、实验数据、问卷记录和报酬记录都会归到目标账号，来源账号保留为已合并状态。两个账号存在进行中的预约或同一场实验记录时不能合并。
-            </p>
-            <Field
-              label="来源账号"
-              hint="所有信息、实验数据、问卷记录和报酬记录会从来源账号迁移到目标账号；来源账号保留为已合并状态。"
-            >
-              <div className="admin-toolbar">
-                <input
-                  className="admin-input admin-search"
-                  value={mergeSourceQuery}
-                  onChange={(event) => setMergeSourceQuery(event.target.value)}
-                  placeholder="姓名或完整手机号"
-                  data-testid="participants-merge-source-query"
-                />
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-secondary"
-                  onClick={() =>
-                    void searchMergeCandidates(
-                      mergeSourceQuery,
-                      setMergeSourceOptions,
-                    )
+            <InlineNotice tone="warning">
+              合并后两个手机号都能登录，实验数据、问卷记录和报酬记录迁移到目标账号，来源账号保留为已合并状态。两个账号存在进行中的预约或同一场实验记录时不能合并。
+            </InlineNotice>
+
+            <div className="admin-form-section">
+              <SectionHeader index="01" title="来源账号" meta="合并后保留为已合并状态" />
+              <Field label="搜索来源账号" htmlFor="merge-source-query">
+                <div className="people-query-row">
+                  <input
+                    id="merge-source-query"
+                    className="admin-input"
+                    value={mergeSourceQuery}
+                    onChange={(event) => setMergeSourceQuery(event.target.value)}
+                    placeholder="姓名或完整手机号"
+                    data-testid="participants-merge-source-query"
+                  />
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    onClick={() =>
+                      void searchMergeCandidates(
+                        mergeSourceQuery,
+                        setMergeSourceOptions,
+                      )
+                    }
+                  >
+                    查找
+                  </button>
+                </div>
+                {mergeSource ? (
+                  <InlineNotice tone="info">
+                    来源：{mergeSource.name}（{mergeSource.phoneMasked}）
+                  </InlineNotice>
+                ) : null}
+                {mergeSourceOptions.length > 0 ? (
+                  <div className="people-option-list">
+                    {mergeSourceOptions.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="people-option"
+                        onClick={() => {
+                          setMergeSource(item);
+                          setMergeSourceOptions([]);
+                        }}
+                      >
+                        <span>{item.name}</span>
+                        <span className="admin-cell-sub admin-mono">{item.phoneMasked}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </Field>
+            </div>
+
+            <div className="admin-form-section">
+              <SectionHeader index="02" title="目标账号" meta="保留为登录账号" />
+              <Field label="搜索目标账号" htmlFor="merge-target-query">
+                <div className="people-query-row">
+                  <input
+                    id="merge-target-query"
+                    className="admin-input"
+                    value={mergeTargetQuery}
+                    onChange={(event) => setMergeTargetQuery(event.target.value)}
+                    placeholder="姓名或完整手机号"
+                    data-testid="participants-merge-target-query"
+                  />
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary"
+                    onClick={() =>
+                      void searchMergeCandidates(
+                        mergeTargetQuery,
+                        setMergeTargetOptions,
+                      )
+                    }
+                  >
+                    查找
+                  </button>
+                </div>
+                {mergeTarget ? (
+                  <InlineNotice tone="info">
+                    目标：{mergeTarget.name}（{mergeTarget.phoneMasked}）
+                  </InlineNotice>
+                ) : null}
+                {mergeTargetOptions.length > 0 ? (
+                  <div className="people-option-list">
+                    {mergeTargetOptions.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="people-option"
+                        onClick={() => {
+                          setMergeTarget(item);
+                          setMergeTargetOptions([]);
+                        }}
+                      >
+                        <span>{item.name}</span>
+                        <span className="admin-cell-sub admin-mono">{item.phoneMasked}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </Field>
+            </div>
+
+            <div className="admin-form-section">
+              <SectionHeader index="03" title="合并结果" />
+              <Field label="保留手机号" htmlFor="merge-keep-phone">
+                <select
+                  id="merge-keep-phone"
+                  className="admin-select"
+                  value={mergeKeepPhone}
+                  onChange={(event) =>
+                    setMergeKeepPhone(event.target.value as "target" | "source")
                   }
                 >
-                  查找
-                </button>
-              </div>
-              {mergeSource ? (
-                <InlineNotice tone="info">
-                  来源：{mergeSource.name}（{mergeSource.phoneMasked}）
-                </InlineNotice>
-              ) : null}
-              {mergeSourceOptions.length > 0 ? (
-                <div className="admin-submit-row" style={{ flexWrap: "wrap" }}>
-                  {mergeSourceOptions.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="admin-btn admin-btn-ghost admin-btn-sm"
-                      onClick={() => {
-                        setMergeSource(item);
-                        setMergeSourceOptions([]);
-                      }}
-                    >
-                      {item.name} {item.phoneMasked}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </Field>
-
-            <Field
-              label="目标账号"
-              hint="保留这个账号作为登录账号，所有信息、实验数据、问卷记录和报酬记录都归到这个账号。"
-            >
-              <div className="admin-toolbar">
-                <input
-                  className="admin-input admin-search"
-                  value={mergeTargetQuery}
-                  onChange={(event) => setMergeTargetQuery(event.target.value)}
-                  placeholder="姓名或完整手机号"
-                  data-testid="participants-merge-target-query"
-                />
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-secondary"
-                  onClick={() =>
-                    void searchMergeCandidates(
-                      mergeTargetQuery,
-                      setMergeTargetOptions,
-                    )
-                  }
-                >
-                  查找
-                </button>
-              </div>
-              {mergeTarget ? (
-                <InlineNotice tone="info">
-                  目标：{mergeTarget.name}（{mergeTarget.phoneMasked}）
-                </InlineNotice>
-              ) : null}
-              {mergeTargetOptions.length > 0 ? (
-                <div className="admin-submit-row" style={{ flexWrap: "wrap" }}>
-                  {mergeTargetOptions.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="admin-btn admin-btn-ghost admin-btn-sm"
-                      onClick={() => {
-                        setMergeTarget(item);
-                        setMergeTargetOptions([]);
-                      }}
-                    >
-                      {item.name} {item.phoneMasked}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </Field>
-
-            <Field label="保留手机号">
-              <select
-                className="admin-select"
-                value={mergeKeepPhone}
-                onChange={(event) =>
-                  setMergeKeepPhone(event.target.value as "target" | "source")
-                }
+                  <option value="target">
+                    保留目标账号手机号
+                    {mergeTarget ? `（${mergeTarget.phoneMasked}）` : ""}
+                  </option>
+                  <option value="source">
+                    保留来源账号手机号
+                    {mergeSource ? `（${mergeSource.phoneMasked}）` : ""}
+                  </option>
+                </select>
+              </Field>
+              <Field
+                label="最终姓名"
+                htmlFor="merge-final-name"
+                hint="留空保留目标账号姓名；合并后登录必须使用该姓名。"
               >
-                <option value="target">
-                  保留目标账号手机号
-                  {mergeTarget ? `（${mergeTarget.phoneMasked}）` : ""}
-                </option>
-                <option value="source">
-                  保留来源账号手机号
-                  {mergeSource ? `（${mergeSource.phoneMasked}）` : ""}
-                </option>
-              </select>
-            </Field>
-            <Field
-              label="最终姓名"
-              hint="可选。留空保留目标账号姓名；合并后登录必须使用该姓名。"
-            >
-              <input
-                className="admin-input"
-                value={mergeFinalName}
-                onChange={(event) => setMergeFinalName(event.target.value)}
-              />
-            </Field>
-            <Field label="合并原因" hint="必填，会写入审计日志。">
-              <textarea
-                className="admin-textarea"
-                value={mergeReason}
-                onChange={(event) => setMergeReason(event.target.value)}
-                style={{ minHeight: "80px" }}
-                data-testid="participants-merge-reason"
-              />
-            </Field>
+                <input
+                  id="merge-final-name"
+                  className="admin-input"
+                  value={mergeFinalName}
+                  onChange={(event) => setMergeFinalName(event.target.value)}
+                />
+              </Field>
+              <Field label="合并原因" htmlFor="merge-reason" hint="必填，会写入审计日志。">
+                <textarea
+                  id="merge-reason"
+                  className="admin-textarea people-reason-textarea"
+                  value={mergeReason}
+                  onChange={(event) => setMergeReason(event.target.value)}
+                  data-testid="participants-merge-reason"
+                />
+              </Field>
+            </div>
+
             {mergeError ? <InlineNotice tone="error">{mergeError}</InlineNotice> : null}
             <div className="admin-modal-actions">
               <button

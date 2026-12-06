@@ -1,0 +1,469 @@
+/* 问卷构建器 */
+
+/* 版本列表 */
+
+.questionnaire-version-group-count {
+  flex: 0 0 auto;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-version-side .questionnaire-version-name {
+  font-weight: 650;
+}
+
+.questionnaire-version-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--admin-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.questionnaire-version-time {
+  color: var(--admin-muted);
+}
+
+.admin-version-side .admin-version-item-meta {
+  font-size: 0.8125rem;
+}
+
+.admin-version-item.active .questionnaire-version-title {
+  color: var(--admin-text);
+}
+
+.admin-version-item.active .admin-version-item-meta {
+  color: var(--admin-text-soft);
+}
+
+/* 编辑区布局 */
+
+.questionnaire-editor-split {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+.questionnaire-editor-main {
+  min-width: 0;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  padding-right: 16px;
+  overscroll-behavior: contain;
+}
+
+.questionnaire-preview-rail {
+  position: sticky;
+  top: 88px;
+  min-width: 0;
+  max-height: calc(100vh - 112px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.questionnaire-json-details {
+  margin-top: 16px;
+}
+
+.questionnaire-readonly-preview {
+  max-height: min(720px, calc(100vh - 260px));
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+/* 页面卡片 */
+
+.questionnaire-page-card {
+  padding: 24px;
+}
+
+.admin-page-editor-head.questionnaire-page-head {
+  align-items: flex-start;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.questionnaire-page-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.questionnaire-page-head h4 {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.questionnaire-page-title {
+  min-width: 0;
+  max-width: 36ch;
+  overflow: hidden;
+  color: var(--admin-text-soft);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.questionnaire-page-head .admin-inline-actions {
+  flex: 0 0 auto;
+  padding-top: 1px;
+}
+
+.questionnaire-page-card .admin-form-row + .admin-field {
+  margin-top: 18px;
+}
+
+.questionnaire-textarea-sm {
+  min-height: 72px;
+}
+
+/* 题目卡片 */
+
+.questionnaire-question-card {
+  padding: 16px;
+}
+
+.admin-question-editor-head.questionnaire-question-head {
+  align-items: flex-start;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.questionnaire-question-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.questionnaire-question-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.questionnaire-question-number {
+  flex: 0 0 auto;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.questionnaire-question-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--admin-text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.questionnaire-question-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.questionnaire-question-meta .admin-question-id {
+  font-size: 0.75rem;
+}
+
+.questionnaire-question-required {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--admin-muted);
+  font-weight: 600;
+}
+
+.questionnaire-question-required input {
+  margin: 0;
+}
+
+.questionnaire-question-required.is-required {
+  color: var(--admin-text-soft);
+}
+
+.questionnaire-question-card .admin-question-editor-head + .admin-form-row {
+  margin-top: 0;
+}
+
+.questionnaire-question-card .admin-form-row + .admin-field {
+  margin-top: 18px;
+}
+
+.questionnaire-options-editor {
+  margin-top: 14px;
+}
+
+.questionnaire-options-editor > .admin-label {
+  margin-bottom: 8px;
+}
+
+.questionnaire-options-editor .admin-option-row {
+  margin-bottom: 8px;
+}
+
+.questionnaire-question-extra {
+  padding-top: 4px;
+  margin-top: 16px;
+  border-top: 1px solid var(--admin-border);
+}
+
+/* 词义表 */
+
+.questionnaire-glossary .admin-subsection-head {
+  margin-bottom: 14px;
+}
+
+.questionnaire-glossary-remove {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+/* 预览 */
+
+.questionnaire-preview-rail .admin-question-preview .q-cover {
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.questionnaire-preview-rail .admin-question-preview .q-cover h3 {
+  margin: 0;
+}
+
+.questionnaire-preview-rail .admin-question-preview .q-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--admin-text-soft);
+  font-size: 0.9375rem;
+}
+
+.admin-question-preview .q-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-question-preview .q-page-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-question-preview .q-page-head h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.admin-question-preview .q-page-number {
+  flex: 0 0 auto;
+  padding-top: 0.25rem;
+  color: var(--admin-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-question-preview .q-page-id {
+  overflow-wrap: anywhere;
+  color: var(--admin-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.admin-question-preview .q-page-description {
+  margin: 0 0 1rem;
+  color: var(--admin-text-soft);
+  font-size: 0.875rem;
+}
+
+.admin-question-preview .q-note {
+  margin-top: 0.5rem;
+  color: var(--admin-text-soft);
+  font-size: 0.8125rem;
+}
+
+.admin-question-preview .q-badge-row {
+  margin-bottom: 8px;
+}
+
+.admin-question-preview .q-svo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.admin-question-preview .q-svo-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-sm);
+  background: var(--admin-surface);
+}
+
+.admin-question-preview .q-svo-self {
+  color: var(--admin-text);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-question-preview .q-svo-other {
+  color: var(--admin-text-soft);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-question-preview .q-rmet-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 180px;
+  margin-bottom: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-sm);
+  background: var(--admin-bg);
+}
+
+.admin-question-preview .q-asset-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+}
+
+.admin-question-preview .q-asset-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-question-preview .q-asset-dimensions {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-question-preview .q-scale-labels {
+  color: var(--admin-text-soft);
+  font-size: 0.8125rem;
+}
+
+.admin-question-preview .q-glossary {
+  padding-top: 16px;
+  margin-top: 18px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-question-preview .q-glossary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-question-preview .q-glossary-head h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.admin-question-preview .q-glossary-head span {
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+}
+
+.admin-question-preview .q-glossary-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 响应式 */
+
+@media (max-width: 1360px) {
+  .questionnaire-editor-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .questionnaire-editor-split .questionnaire-preview-rail {
+    position: static;
+    max-height: 480px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-page-editor-head.questionnaire-page-head,
+  .admin-question-editor-head.questionnaire-question-head {
+    flex-wrap: wrap;
+  }
+
+  .questionnaire-page-head-main,
+  .questionnaire-question-head-main {
+    flex-basis: 100%;
+  }
+
+  .questionnaire-page-head .admin-inline-actions,
+  .questionnaire-question-head .admin-inline-actions {
+    margin-left: auto;
+  }
+
+  .questionnaire-page-title {
+    max-width: 100%;
+  }
+
+  .questionnaire-page-card,
+  .questionnaire-question-card {
+    padding: 16px;
+  }
+
+  .questionnaire-options-editor .admin-option-row {
+    flex-wrap: wrap;
+  }
+
+  .questionnaire-options-editor .admin-option-row .admin-input {
+    flex: 1 1 100%;
+  }
+
+  .questionnaire-options-editor .admin-option-row .admin-btn {
+    margin-left: auto;
+  }
+
+  .questionnaire-preview-rail .admin-question-preview {
+    padding: 16px;
+  }
+}

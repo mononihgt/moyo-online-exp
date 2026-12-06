@@ -42,10 +42,9 @@ test("房间列表分页", async ({ browser, request, baseURL }) => {
   await expect(rows).toHaveCount(1);
   await expect(page.getByText("第 101 至 101 条，共 101 条")).toBeVisible();
 
-  const sectionFilter = page.getByTestId("room-section-filter");
-  await sectionFilter.selectOption("open");
+  await page.getByTestId("room-section-open").click();
   await expect(rows).toHaveCount(1);
-  await sectionFilter.selectOption("draft");
+  await page.getByTestId("room-section-draft").click();
   await expect(rows).toHaveCount(100);
   await expect(page.getByText("第 1 至 100 条，共 101 条")).toBeVisible();
 

@@ -186,6 +186,7 @@ export function SettingsPage() {
                 />
               </Field>
             </div>
+
             <div className="admin-settings-status-list">
               <div className="admin-settings-status">
                 <KeyRound size={16} aria-hidden="true" />
@@ -229,14 +230,11 @@ export function SettingsPage() {
                 : ""}
               {settings ? `，上次导入 ${settings.jatosSync.lastImported} 条` : ""}
             </p>
-            {settings && !settings.jatosSync.configured ? (
-              <p className="admin-hint">需要 JATOS study ID 和 API token 才会自动同步。</p>
-            ) : null}
             {settings?.jatosSync.configured && settings.jatosSync.lastError ? (
               <InlineNotice tone="warning">{settings.jatosSync.lastError}</InlineNotice>
             ) : null}
             <p className="admin-hint">
-              Token 仅在服务端通过环境变量配置，修改后需要重启服务。
+              API Token 通过服务端环境变量配置，修改后需要重启服务。
             </p>
             <details className="admin-disclosure">
               <summary>部署说明</summary>
@@ -248,44 +246,26 @@ export function SettingsPage() {
 
           <section className="admin-card">
             <CardHeader title="联系信息与时间" />
-            <Field label="联系信息" htmlFor="settings-contact">
+            <Field label="参与者联系信息" htmlFor="settings-contact">
               <textarea
                 id="settings-contact"
                 className="admin-textarea"
                 value={form.contactInfo}
                 onChange={(event) => setForm({ ...form, contactInfo: event.target.value })}
-                style={{ minHeight: "110px" }}
+                placeholder="例如：实验负责人邮箱、电话或办公室位置"
                 data-testid="settings-contact-info"
               />
             </Field>
-            <div className="admin-form-grid">
-              <Field
-                className="admin-col-6"
-                label="时区"
-                htmlFor="settings-timezone"
-                error={formErrors.timezone}
-              >
-                <input
-                  id="settings-timezone"
-                  className="admin-input admin-input--readonly"
-                  value="Asia/Shanghai"
-                  readOnly
-                  data-testid="settings-timezone"
-                />
-              </Field>
-              <Field
-                className="admin-col-6"
-                label="公开站点地址"
-                htmlFor="settings-public-base-url"
-              >
-                <input
-                  id="settings-public-base-url"
-                  className="admin-input admin-input--readonly"
-                  value={settings?.publicBaseUrl ?? ""}
-                  readOnly
-                />
-              </Field>
-            </div>
+            <dl className="admin-detail-list">
+              <div>
+                <dt>时区</dt>
+                <dd data-testid="settings-timezone">Asia/Shanghai</dd>
+              </div>
+              <div>
+                <dt>公开站点地址</dt>
+                <dd>{settings?.publicBaseUrl ?? "—"}</dd>
+              </div>
+            </dl>
           </section>
         </div>
       )}

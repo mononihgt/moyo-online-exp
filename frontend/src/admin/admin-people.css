@@ -1,0 +1,225 @@
+/* 被试名单、审计日志与知情同意页面样式 */
+
+.people-filter-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: auto;
+  padding-bottom: 9px;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.people-filter-summary strong {
+  color: var(--admin-text);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.people-align-right {
+  text-align: right;
+}
+
+.people-time {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-muted);
+}
+
+.people-name {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+.people-muted {
+  color: var(--admin-subtle);
+}
+
+.people-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.people-row-actions .admin-link-button {
+  font-size: 0.8125rem;
+}
+
+.people-action-danger {
+  color: var(--admin-error);
+}
+
+.people-row-actions .admin-link-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.people-notes-textarea {
+  min-height: 96px;
+}
+
+.people-reason-textarea {
+  min-height: 88px;
+}
+
+.people-import {
+  margin-top: 24px;
+}
+
+.people-import-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.people-import-path input[type="file"] {
+  flex: 1 1 280px;
+  margin-bottom: 0;
+}
+
+.people-import-path .admin-btn {
+  flex: 0 0 auto;
+}
+
+.people-import-report-rows {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.admin-import-error-row.is-success {
+  color: var(--admin-success);
+}
+
+.people-query-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.people-query-row .admin-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.people-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.people-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-sm);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.people-option:hover,
+.people-option:focus-visible {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+.people-option .admin-cell-sub {
+  font-weight: 400;
+}
+
+/* 审计日志 */
+
+.audit-action-label {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+.audit-action-code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--admin-muted);
+  overflow-wrap: anywhere;
+}
+
+.audit-id {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--admin-muted);
+  white-space: nowrap;
+}
+
+.audit-expanded-row td {
+  padding: 0 16px 16px;
+  background: var(--admin-surface);
+}
+
+.audit-expanded-row .payload-json {
+  margin: 0;
+  max-height: 360px;
+}
+
+.audit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.audit-expand-icon {
+  transition: transform 120ms ease;
+}
+
+.audit-toggle[aria-expanded="true"] .audit-expand-icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-expand-icon {
+    transition: none;
+  }
+}
+
+/* 知情同意 */
+
+.consent-delete-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--admin-error);
+}
+
+.consent-delete-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.consent-textarea {
+  min-height: 480px;
+}
+
+.consent-preview .admin-preview {
+  min-height: 480px;
+  max-height: 640px;
+}
+
+@media (max-width: 720px) {
+  .people-filter-summary {
+    margin-left: 0;
+    padding-bottom: 0;
+  }
+}

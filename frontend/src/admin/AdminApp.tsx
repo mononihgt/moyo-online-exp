@@ -57,18 +57,33 @@ interface NavItem {
   end?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { key: "dashboard", label: "仪表盘", to: "/admin", icon: LayoutDashboard, end: true },
-  { key: "participants", label: "被试名单", to: "/admin/participants", icon: Users },
-  { key: "consent", label: "知情同意", to: "/admin/consent", icon: FileText },
-  { key: "rooms", label: "房间", to: "/admin/rooms", icon: CalendarDays },
-  { key: "troop-profiles", label: "兵力方案", to: "/admin/troop-profiles", icon: SlidersHorizontal },
-  { key: "map-groups", label: "地图组", to: "/admin/map-groups", icon: Map },
-  { key: "instructions", label: "指导语", to: "/admin/instructions", icon: BookOpen },
-  { key: "questionnaires", label: "问卷", to: "/admin/questionnaires", icon: ClipboardList },
-  { key: "payments", label: "付款", to: "/admin/payments", icon: Wallet },
-  { key: "audit", label: "审计", to: "/admin/audit", icon: ScrollText },
-  { key: "settings", label: "设置", to: "/admin/settings", icon: Settings },
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "运行",
+    items: [
+      { key: "dashboard", label: "仪表盘", to: "/admin", icon: LayoutDashboard, end: true },
+      { key: "rooms", label: "房间", to: "/admin/rooms", icon: CalendarDays },
+      { key: "participants", label: "被试名单", to: "/admin/participants", icon: Users },
+    ],
+  },
+  {
+    label: "实验材料",
+    items: [
+      { key: "consent", label: "知情同意", to: "/admin/consent", icon: FileText },
+      { key: "troop-profiles", label: "兵力方案", to: "/admin/troop-profiles", icon: SlidersHorizontal },
+      { key: "map-groups", label: "地图组", to: "/admin/map-groups", icon: Map },
+      { key: "instructions", label: "指导语", to: "/admin/instructions", icon: BookOpen },
+      { key: "questionnaires", label: "问卷", to: "/admin/questionnaires", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "结算与系统",
+    items: [
+      { key: "payments", label: "付款", to: "/admin/payments", icon: Wallet },
+      { key: "audit", label: "审计", to: "/admin/audit", icon: ScrollText },
+      { key: "settings", label: "设置", to: "/admin/settings", icon: Settings },
+    ],
+  },
 ];
 
 function topbarCrumb(pathname: string): { label: string; to?: string }[] | null {
@@ -104,26 +119,33 @@ function AdminLayout({
         <aside className={`admin-sidebar${drawerOpen ? " open" : ""}`} aria-label="管理端导航">
           <div className="admin-brand">
             <div className="admin-brand-row">
-              <ShieldCheck size={20} aria-hidden="true" />
+              <span className="admin-brand-mark">
+                <ShieldCheck size={19} aria-hidden="true" />
+              </span>
               <span>实验平台</span>
             </div>
           </div>
           <nav className="admin-nav">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.key}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => (isActive ? "active" : undefined)}
-                  data-testid={`nav-${item.key}`}
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  {item.label}
-                </NavLink>
-              );
-            })}
+            {NAV_GROUPS.map((group) => (
+              <div className="admin-nav-group" key={group.label}>
+                <span className="admin-nav-group-label">{group.label}</span>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.key}
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) => (isActive ? "active" : undefined)}
+                      data-testid={`nav-${item.key}`}
+                    >
+                      <Icon size={17} aria-hidden="true" />
+                      {item.label}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </aside>
         <div
@@ -157,8 +179,17 @@ function AdminLayout({
               ) : null}
             </div>
             <div className="admin-topbar-menu">
-              <span>{admin.username}</span>
-              <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={onLogout}>
+              <span className="admin-account">
+                <span className="admin-account-avatar" aria-hidden="true">
+                  {admin.username.slice(0, 1).toUpperCase()}
+                </span>
+                {admin.username}
+              </span>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary admin-btn-sm"
+                onClick={onLogout}
+              >
                 <LogOut size={14} />
                 退出
               </button>

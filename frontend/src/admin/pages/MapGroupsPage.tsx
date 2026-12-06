@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, MouseEvent } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Lock,
   Map as MapIcon,
   Plus,
@@ -45,6 +46,7 @@ import {
   yuanFromCents,
 } from "../ui";
 import { MAP_GROUP_MODE_LABELS, MAP_SLOT_LABELS } from "../labels";
+import "../admin-map-editor.css";
 
 type Selection = string | "new" | null;
 type SlotCells = Record<MapSlot, (string | null)[]>;
@@ -355,6 +357,7 @@ export function MapGroupsPage() {
     session: number;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const moreRef = useRef<HTMLDetailsElement | null>(null);
   const editSessionRef = useRef(0);
   const formRef = useRef(form);
   const selectionAnchorRef = useRef<number | null>(null);
@@ -362,6 +365,12 @@ export function MapGroupsPage() {
   useEffect(() => {
     formRef.current = form;
   }, [form]);
+
+  useEffect(() => {
+    if (validationErrors.length > 0 && moreRef.current !== null) {
+      moreRef.current.open = true;
+    }
+  }, [validationErrors]);
 
   const selectedVersion =
     selection !== "new" && selection !== null
@@ -1207,10 +1216,31 @@ export function MapGroupsPage() {
       ? `${selectedVersion.name} · 第 ${selectedVersion.version} 版`
       : "地图组";
 
+  const basePayCents = parsePositiveCents(form.basePayYuan);
+  const performanceFloorCents = parseNonNegativeCents(form.performanceFloorYuan);
+  const performanceCapCents = parseNonNegativeCents(form.performanceCapYuan);
+  const scalePayCents = parseNonNegativeCents(form.scalePayYuan);
+  const payRangeText =
+    basePayCents !== null &&
+    performanceFloorCents !== null &&
+    performanceCapCents !== null &&
+    scalePayCents !== null
+      ? `报酬 ${yuanFromCents(basePayCents + performanceFloorCents + scalePayCents)}–${yuanFromCents(
+          basePayCents + performanceCapCents + scalePayCents,
+        )} 元`
+      : "报酬待定";
+
   return (
     <div>
       <PageHeader
         title="地图组"
+        meta={
+          !loading && versions.length > 0 ? (
+            <span>
+              {versionGroups.length} 个地图组 · {versions.length} 个版本
+            </span>
+          ) : undefined
+        }
         actions={
           <button
             type="button"
@@ -1245,14 +1275,17 @@ export function MapGroupsPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns admin-layout-columns-wide">
-          <aside className="admin-card admin-sticky-side admin-version-side">
+        <div className="admin-layout-columns admin-map-layout">
+          <aside className="admin-card admin-sticky-side admin-version-side admin-map-side">
             <h2 className="admin-sr-only">版本列表</h2>
             <div className="admin-version-list">
               {versionGroups.map((group) => (
                 <div key={group.name} className="admin-profile-group">
                   <div className="admin-profile-group-head" title={group.name}>
                     <span className="admin-map-group-name">{group.name}</span>
+                    <span className="admin-map-version-count">
+                      {group.versions.length} 个版本
+                    </span>
                   </div>
                   {group.versions.map((version) => (
                     <button
@@ -1262,6 +1295,7 @@ export function MapGroupsPage() {
                         selection === version.id ? " active" : ""
                       }`}
                       onClick={() => applyVersion(version)}
+                      aria-current={selection === version.id ? "true" : undefined}
                       data-testid={`map-group-version-${version.id}`}
                     >
                       <div className="admin-version-item-head">
@@ -1295,8 +1329,9 @@ export function MapGroupsPage() {
             </div>
           </aside>
 
-          <section className="admin-card">
+          <section className="admin-card admin-map-editor">
             <CardHeader
+              icon={MapIcon}
               title={editorTitle}
               meta={
                 <>
@@ -1322,6 +1357,7 @@ export function MapGroupsPage() {
                 ) : (
                   <>
                     {selectedVersion !== null ? (
+                      // ui-craft-detect-ignore-next-line handleDelete 内调用 confirm() 二次确认
                       <button
                         type="button"
                         className="admin-btn admin-btn-danger"
@@ -1381,9 +1417,41 @@ export function MapGroupsPage() {
             ) : null}
 
             <div className="admin-form-section">
-              <h3 className="admin-group-title">基本信息</h3>
+              <SectionHeader index="01" title="基本信息" />
               <div className="admin-form-grid">
-                <Field className="admin-col-6" label="地图模式" htmlFor="map-group-mode">
+                <Field
+                  className="admin-col-4"
+                  label="内容描述"
+                  htmlFor="map-group-description"
+                  error={descriptionError}
+                >
+                  <input
+                    id="map-group-description"
+                    className="admin-input"
+                    value={form.description}
+                    onChange={(event) => patchForm({ description: event.target.value })}
+                    disabled={readOnly}
+                    placeholder="例如：中心争夺"
+                    data-testid="map-group-description"
+                  />
+                </Field>
+                <Field
+                  className="admin-col-4"
+                  label="因素水平"
+                  htmlFor="map-group-factor-level"
+                  error={factorLevelError}
+                >
+                  <input
+                    id="map-group-factor-level"
+                    className="admin-input"
+                    value={form.factorLevel}
+                    onChange={(event) => patchForm({ factorLevel: event.target.value })}
+                    disabled={readOnly}
+                    placeholder="例如：高收益"
+                    data-testid="map-group-factor-level"
+                  />
+                </Field>
+                <Field className="admin-col-4" label="地图模式" htmlFor="map-group-mode">
                   <select
                     id="map-group-mode"
                     className="admin-select"
@@ -1440,55 +1508,75 @@ export function MapGroupsPage() {
                     data-testid="map-group-cols"
                   />
                 </Field>
-                <Field
-                  className="admin-col-6"
-                  label="内容描述"
-                  htmlFor="map-group-description"
-                  error={descriptionError}
-                >
-                  <input
-                    id="map-group-description"
-                    className="admin-input"
-                    value={form.description}
-                    onChange={(event) => patchForm({ description: event.target.value })}
+                <Field className="admin-col-3" label="棋子颜色" htmlFor="map-group-piece-ink">
+                  <select
+                    id="map-group-piece-ink"
+                    className="admin-select"
+                    value={form.pieceInk}
+                    onChange={(event) =>
+                      patchForm({ pieceInk: event.target.value as PieceInkMode })
+                    }
                     disabled={readOnly}
-                    placeholder="例如：中心争夺"
-                    data-testid="map-group-description"
-                  />
+                    data-testid="map-group-piece-ink"
+                  >
+                    <option value="white">白色</option>
+                    <option value="dark">深色</option>
+                    <option value="auto">自适应背景</option>
+                  </select>
                 </Field>
                 <Field
-                  className="admin-col-6"
-                  label="因素水平"
-                  htmlFor="map-group-factor-level"
-                  error={factorLevelError}
+                  className="admin-col-3"
+                  label="每回合可选集合区上限（格）"
+                  htmlFor="map-group-max-selection-cells"
+                  hint="留空不限；需同步指导语与测验。"
                 >
                   <input
-                    id="map-group-factor-level"
+                    id="map-group-max-selection-cells"
                     className="admin-input"
-                    value={form.factorLevel}
-                    onChange={(event) => patchForm({ factorLevel: event.target.value })}
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="不限"
+                    value={form.maxSelectionCellsText}
+                    onChange={(event) =>
+                      patchForm({ maxSelectionCellsText: event.target.value })
+                    }
                     disabled={readOnly}
-                    placeholder="例如：高收益"
-                    data-testid="map-group-factor-level"
+                    data-testid="map-group-max-selection-cells"
                   />
                 </Field>
               </div>
               <div
-                className={`admin-name-preview${nameInvalid ? " is-invalid" : ""}`}
+                className={`admin-name-preview admin-map-name-preview${
+                  nameInvalid ? " is-invalid" : ""
+                }`}
                 aria-live="polite"
               >
-                <div className="admin-label">完整地图名称</div>
-                <div className="admin-name-preview-list">
-                  {mapSlots.map((slot) => (
-                    <code key={slot}>{`${namePrefix}-${slot}`}</code>
-                  ))}
-                </div>
-                <div className="admin-hint">
-                  指导语名称前缀：{namePrefix} ·{" "}
-                  {totalFromInput !== null
-                    ? `${parsedRows}×${parsedCols} · ${totalFromInput} 格`
-                    : "待填写尺寸"}
-                  {dimensionsError ? `。${dimensionsError}` : ""}
+                <div className="admin-map-name-head">
+                  <span className="admin-map-name-label">地图名称</span>
+                  <div className="admin-name-preview-list">
+                    {mapSlots.map((slot) => (
+                      <code key={slot}>{`${namePrefix}-${slot}`}</code>
+                    ))}
+                  </div>
+                  <div className="admin-map-name-meta">
+                    <span className="admin-map-name-meta-item">
+                      <span>指导语前缀</span>
+                      <strong className="admin-mono">{namePrefix}</strong>
+                    </span>
+                    <span className="admin-map-name-meta-item">
+                      <span>网格</span>
+                      <strong>
+                        {parsedRows !== null && parsedCols !== null
+                          ? `${parsedRows} × ${parsedCols}`
+                          : "待填写"}
+                      </strong>
+                    </span>
+                    <span className="admin-map-name-meta-item">
+                      <span>总格数</span>
+                      <strong>{totalFromInput !== null ? totalFromInput : "—"}</strong>
+                    </span>
+                  </div>
                 </div>
               </div>
               <div className="admin-form-grid">
@@ -1496,7 +1584,6 @@ export function MapGroupsPage() {
                   className="admin-col-6"
                   label="兵力配置方案"
                   htmlFor="map-group-profile"
-                  hint="仅有已发布版本；正式对局数取自方案正式行数。"
                 >
                   <select
                     id="map-group-profile"
@@ -1530,9 +1617,7 @@ export function MapGroupsPage() {
                   <div className="admin-profile-summary">
                     <span className="admin-chip">练习 1 局</span>
                     <span className="admin-chip">正式 {form.formalTrials} 局</span>
-                    <span className="admin-hint">
-                      方案共 {selectedProfileRows.length} 行（含练习行）
-                    </span>
+                    <span className="admin-chip">方案 {selectedProfileRows.length} 行</span>
                   </div>
                 </Field>
               </div>
@@ -1540,8 +1625,13 @@ export function MapGroupsPage() {
 
             <div className="admin-form-section">
               <SectionHeader
+                index="02"
                 title="分析因素"
-                meta={<span>可选，仅写入导出数据</span>}
+                meta={
+                  <span>
+                    {form.factors.length === 0 ? "可选 · 暂无因素" : "可选 · 仅写入导出数据"}
+                  </span>
+                }
                 actions={
                   <button
                     type="button"
@@ -1555,9 +1645,7 @@ export function MapGroupsPage() {
                   </button>
                 }
               />
-              {form.factors.length === 0 ? (
-                <p className="admin-hint">未添加分析因素。</p>
-              ) : (
+              {form.factors.length > 0 ? (
                 <>
                   <div className="admin-factor-list">
                     {form.factors.map((row, index) => (
@@ -1588,6 +1676,7 @@ export function MapGroupsPage() {
                             data-testid={`map-group-factor-value-${index}`}
                           />
                         </Field>
+                        {/* ui-craft-detect-ignore-next-line 仅修改未保存的草稿行 */}
                         <button
                           type="button"
                           className="admin-btn admin-btn-secondary admin-btn-sm admin-factor-remove"
@@ -1603,13 +1692,13 @@ export function MapGroupsPage() {
                   </div>
                   <p className="admin-hint">名称和取值不能为空，名称不能重复。</p>
                 </>
-              )}
+              ) : null}
             </div>
 
-            <div className="admin-form-section">
+            <div className="admin-form-section admin-map-map-section">
               <SectionHeader
-                title="地图编辑与预览"
-                meta={<span>点击选中，Ctrl/Command 或 Shift 多选</span>}
+                index="03"
+                title="地图"
                 actions={
                   <div className="admin-kind-changer">
                     {mapSlots.map((slot) => (
@@ -1628,46 +1717,71 @@ export function MapGroupsPage() {
                   </div>
                 }
               />
-              <p className="admin-hint">
-                {readOnly
-                  ? "点击格子可查看编号与选中状态。"
-                  : "选中后可上传 PNG/JPG、设置背景颜色、清除图片或标记地标。"}
-              </p>
-              <div className="admin-map-toolbar">
-                <span className="admin-label" style={{ marginBottom: 0 }}>
-                  {MAP_SLOT_LABELS[form.activeSlot]} 地图
-                </span>
-                <span className="admin-hint">
-                  {form.rowsText}×{form.colsText} · {totalCells} 格
-                </span>
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-secondary admin-btn-sm"
-                  onClick={selectAllCells}
-                  data-testid="map-group-select-all"
-                >
-                  全选
-                </button>
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-secondary admin-btn-sm"
-                  onClick={clearSelection}
-                  disabled={effectiveSelectedIndices.length === 0}
-                  data-testid="map-group-clear-selection"
-                >
-                  清空选择
-                </button>
-                {!readOnly ? <span className="admin-map-toolbar-divider" aria-hidden="true" /> : null}
-                {!readOnly ? (
-                  <>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg"
-                      hidden
-                      onChange={(event) => void handleFileChange(event)}
-                      data-testid="map-group-upload-input"
-                    />
+              <div className="admin-map-selection-strip">
+                <div className="admin-map-selection-main">
+                  {effectiveSelectedIndices.length === 0 ? (
+                    <span className="admin-map-selection-state">
+                      未选择格子 · Ctrl/Command 或 Shift 多选
+                    </span>
+                  ) : effectiveSelectedIndices.length === 1 && singleSelectedIndex !== null ? (
+                    <>
+                      <span className="admin-chip">选中格 {singleSelectedIndex}</span>
+                      <span className="admin-map-position">
+                        {cellPosition(singleSelectedIndex, form.gridCols)}
+                      </span>
+                      <span className="admin-map-selection-state">
+                        {activeCells[singleSelectedIndex] && activeColors[singleSelectedIndex]
+                          ? "已上传图片并设置背景颜色"
+                          : activeCells[singleSelectedIndex]
+                            ? "已上传图片"
+                            : activeColors[singleSelectedIndex]
+                              ? `背景颜色 ${activeColors[singleSelectedIndex]}`
+                              : "未上传图片（白色）"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="admin-chip">
+                        已选 {effectiveSelectedIndices.length} 格
+                      </span>
+                      <span className="admin-map-selection-state">
+                        批量操作作用于当前地图的选中格
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="admin-map-selection-actions">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary admin-btn-sm"
+                    onClick={selectAllCells}
+                    data-testid="map-group-select-all"
+                  >
+                    全选
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-secondary admin-btn-sm"
+                    onClick={clearSelection}
+                    disabled={effectiveSelectedIndices.length === 0}
+                    data-testid="map-group-clear-selection"
+                  >
+                    清空选择
+                  </button>
+                </div>
+              </div>
+              {!readOnly ? (
+                <div className="admin-map-toolbar">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    hidden
+                    onChange={(event) => void handleFileChange(event)}
+                    data-testid="map-group-upload-input"
+                  />
+                  <div className="admin-map-tool-group">
+                    <span className="admin-map-tool-label">图片</span>
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -1676,10 +1790,12 @@ export function MapGroupsPage() {
                       data-testid="map-group-upload-cell"
                     >
                       <Upload size={14} />
-                      {uploading ? "上传中" : "上传图片到选中格"}
+                      {uploading ? "上传中" : "上传图片"}
                     </button>
+                  </div>
+                  <div className="admin-map-tool-group">
+                    <span className="admin-map-tool-label">背景</span>
                     <label className="admin-map-color-control">
-                      <span className="admin-hint">背景色</span>
                       <input
                         type="color"
                         className="admin-color-input"
@@ -1688,6 +1804,9 @@ export function MapGroupsPage() {
                         aria-label="选择背景颜色"
                         data-testid="map-group-color-input"
                       />
+                      <span className="admin-map-color-value">
+                        {batchColor.toUpperCase()}
+                      </span>
                     </label>
                     <button
                       type="button"
@@ -1698,6 +1817,9 @@ export function MapGroupsPage() {
                     >
                       设置背景颜色
                     </button>
+                  </div>
+                  <div className="admin-map-tool-group">
+                    <span className="admin-map-tool-label">清除</span>
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -1717,7 +1839,9 @@ export function MapGroupsPage() {
                     >
                       恢复白色
                     </button>
-                    <span className="admin-map-toolbar-divider" aria-hidden="true" />
+                  </div>
+                  <div className="admin-map-tool-group">
+                    <span className="admin-map-tool-label">出生格</span>
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -1736,6 +1860,9 @@ export function MapGroupsPage() {
                     >
                       设为出生格 B
                     </button>
+                  </div>
+                  <div className="admin-map-tool-group">
+                    <span className="admin-map-tool-label">地标</span>
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -1754,45 +1881,10 @@ export function MapGroupsPage() {
                     >
                       取消地标
                     </button>
-                  </>
-                ) : null}
-              </div>
+                  </div>
+                </div>
+              ) : null}
               {imageError ? <InlineNotice tone="error">{imageError}</InlineNotice> : null}
-              <div className="admin-map-selection-line">
-                {effectiveSelectedIndices.length === 0 ? (
-                  <span className="admin-hint">未选中格子。</span>
-                ) : effectiveSelectedIndices.length === 1 && singleSelectedIndex !== null ? (
-                  <>
-                    <span className="admin-chip">选中格 {singleSelectedIndex}</span>
-                    <span className="admin-hint">
-                      {cellPosition(singleSelectedIndex, form.gridCols)}
-                    </span>
-                    <span className="admin-hint">
-                      {activeCells[singleSelectedIndex] && activeColors[singleSelectedIndex]
-                        ? "已上传图片并设置背景颜色"
-                        : activeCells[singleSelectedIndex]
-                          ? "已上传图片"
-                          : activeColors[singleSelectedIndex]
-                            ? `背景颜色 ${activeColors[singleSelectedIndex]}`
-                            : "未上传图片（白色）"}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="admin-chip">
-                      已选 {effectiveSelectedIndices.length} 格
-                    </span>
-                    <span className="admin-hint">批量操作只作用于当前地图的选中格。</span>
-                  </>
-                )}
-                <span className="admin-chip">出生格 A · {form.spawnA}</span>
-                <span className="admin-hint">{cellPosition(form.spawnA, form.gridCols)}</span>
-                <span className="admin-chip">出生格 B · {form.spawnB}</span>
-                <span className="admin-hint">{cellPosition(form.spawnB, form.gridCols)}</span>
-                <span className="admin-chip">
-                  地标 {activeLandmarks.filter(Boolean).length} 格
-                </span>
-              </div>
 
               <div className="admin-map-stage">
                 <div
@@ -1811,7 +1903,7 @@ export function MapGroupsPage() {
                     testId="map-group-board"
                   />
                   <div
-                    className="admin-map-board-overlay"
+                    className="admin-map-cell-grid"
                     style={{
                       gridTemplateColumns: `repeat(${form.gridCols}, minmax(0, 1fr))`,
                       gridTemplateRows: `repeat(${form.gridRows}, minmax(0, 1fr))`,
@@ -1845,7 +1937,27 @@ export function MapGroupsPage() {
                     ))}
                   </div>
                 </div>
-                <div className="admin-map-badge-rail">
+                <aside className="admin-map-badge-rail">
+                  <h3 className="admin-map-rail-title">预览</h3>
+                  <div className="admin-map-rail-facts">
+                    <span className="admin-map-rail-fact">
+                      <span className="admin-chip">出生格 A · {form.spawnA}</span>
+                      <span className="admin-map-position">
+                        {cellPosition(form.spawnA, form.gridCols)}
+                      </span>
+                    </span>
+                    <span className="admin-map-rail-fact">
+                      <span className="admin-chip">出生格 B · {form.spawnB}</span>
+                      <span className="admin-map-position">
+                        {cellPosition(form.spawnB, form.gridCols)}
+                      </span>
+                    </span>
+                    <span className="admin-map-rail-fact">
+                      <span className="admin-chip">
+                        地标 {activeLandmarks.filter(Boolean).length} 格
+                      </span>
+                    </span>
+                  </div>
                   <Field label="预览配置行" htmlFor="map-group-preview-row">
                     <select
                       id="map-group-preview-row"
@@ -1863,7 +1975,7 @@ export function MapGroupsPage() {
                     </select>
                   </Field>
                   {previewRowValues ? (
-                    <>
+                    <div className="admin-map-badge-row">
                       <TrialInfoBadge
                         initialSoldiersA={previewRowValues.soldiersA}
                         initialSoldiersB={previewRowValues.soldiersB}
@@ -1873,16 +1985,36 @@ export function MapGroupsPage() {
                       <p className="admin-hint admin-map-badge-caption">
                         A +{previewRowValues.soldiersA} · B +{previewRowValues.soldiersB}
                       </p>
-                    </>
+                    </div>
                   ) : (
-                    <p className="admin-hint">选择已发布的配置方案后显示对局信息浮层。</p>
+                    <p className="admin-hint">选择已发布的配置方案后显示对局信息。</p>
                   )}
-                </div>
+                </aside>
               </div>
             </div>
 
+            <details className="admin-map-more" ref={moreRef}>
+              <summary className="admin-map-more-summary">
+                <span className="admin-map-more-title">
+                  <ChevronDown
+                    size={16}
+                    className="admin-map-more-chevron"
+                    aria-hidden="true"
+                  />
+                  对局与费用参数
+                </span>
+                <span className="admin-map-more-facts">
+                  <span className="admin-chip">
+                    练习 {form.practiceTurnCap} 回合 · {form.practiceTurnSeconds} 秒
+                  </span>
+                  <span className="admin-chip">
+                    正式 {form.formalTurnCap} 回合 · {form.formalTurnSeconds} 秒
+                  </span>
+                  <span className="admin-chip">{payRangeText}</span>
+                </span>
+              </summary>
             <div className="admin-form-section">
-              <h3 className="admin-group-title">对局参数</h3>
+              <SectionHeader index="04" title="对局参数" />
               <div className="admin-form-grid">
                 <Field className="admin-col-4" label="练习回合上限" htmlFor="map-group-practice-cap">
                   <input
@@ -1940,27 +2072,6 @@ export function MapGroupsPage() {
                     data-testid="map-group-formal-turn-seconds"
                   />
                 </Field>
-                <Field
-                  className="admin-col-4"
-                  label="每回合可选集合区上限"
-                  htmlFor="map-group-max-selection-cells"
-                  hint="留空表示不限。设置上限后请同步修改指导语和理解测验。"
-                >
-                  <input
-                    id="map-group-max-selection-cells"
-                    className="admin-input"
-                    type="number"
-                    min="1"
-                    step="1"
-                    placeholder="不限"
-                    value={form.maxSelectionCellsText}
-                    onChange={(event) =>
-                      patchForm({ maxSelectionCellsText: event.target.value })
-                    }
-                    disabled={readOnly}
-                    data-testid="map-group-max-selection-cells"
-                  />
-                </Field>
                 <Field className="admin-col-4" label="局间休息（秒）" htmlFor="map-group-rest">
                   <input
                     id="map-group-rest"
@@ -1988,30 +2099,15 @@ export function MapGroupsPage() {
                     <span>随机化正式对局顺序</span>
                   </label>
                 </Field>
-                <Field className="admin-col-4" label="棋子颜色" htmlFor="map-group-piece-ink">
-                  <select
-                    id="map-group-piece-ink"
-                    className="admin-select"
-                    value={form.pieceInk}
-                    onChange={(event) =>
-                      patchForm({ pieceInk: event.target.value as PieceInkMode })
-                    }
-                    disabled={readOnly}
-                    data-testid="map-group-piece-ink"
-                  >
-                    <option value="white">白色</option>
-                    <option value="dark">深色</option>
-                    <option value="auto">自适应背景</option>
-                  </select>
-                </Field>
               </div>
             </div>
 
             <div className="admin-form-section">
-              <h3 className="admin-group-title">费用参数</h3>
-              <p className="admin-hint">
-                完成报酬为基础费、绩效费与量表费之和，绩效费截断在保底与上限之间。金额以元输入，按分存储。
-              </p>
+              <SectionHeader
+                index="05"
+                title="费用参数"
+                meta={<span>报酬 = 基础费 + 绩效费 + 量表费</span>}
+              />
               <div className="admin-form-grid">
                 <Field className="admin-col-4" label="基础被试费（元）" htmlFor="map-group-base-pay">
                   <input
@@ -2065,7 +2161,7 @@ export function MapGroupsPage() {
                   />
                 </Field>
                 <Field
-                  className="admin-col-6"
+                  className="admin-col-4"
                   label="绩效上限（元）"
                   htmlFor="map-group-performance-cap"
                 >
@@ -2119,6 +2215,7 @@ export function MapGroupsPage() {
                 </Field>
               </div>
             </div>
+            </details>
           </section>
         </div>
       )}

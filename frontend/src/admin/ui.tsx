@@ -186,7 +186,7 @@ export function Modal({
   wide?: boolean;
   danger?: boolean;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -194,79 +194,59 @@ export function Modal({
   }, [onClose]);
 
   useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const dialog = dialogRef.current;
-    const focusables = () => {
-      if (dialog === null) return [];
-      return Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((element) => element.offsetParent !== null);
-    };
-    const firstField = dialog?.querySelector<HTMLElement>(
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    const firstField = dialog.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
     );
-    const initial = firstField ?? focusables()[0] ?? dialog;
-    initial?.focus();
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = focusables();
-      if (items.length === 0) {
-        event.preventDefault();
-        dialog?.focus();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKey);
+    const firstFocusable = dialog.querySelector<HTMLElement>(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (firstField ?? firstFocusable ?? dialog).focus();
     return () => {
-      document.removeEventListener("keydown", handleKey);
+      if (dialog.open) dialog.close();
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus();
     };
   }, []);
 
   return createPortal(
-    <div
-      className="admin-modal-backdrop"
+    <dialog
+      ref={dialogRef}
+      className={`admin-modal${wide ? " admin-modal-wide" : ""}${danger ? " admin-modal--danger" : ""}`}
+      aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        onCloseRef.current();
+      }}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        const rect = event.currentTarget.getBoundingClientRect();
+        const { clientX, clientY } = event;
+        if (
+          clientX < rect.left ||
+          clientX > rect.right ||
+          clientY < rect.top ||
+          clientY > rect.bottom
+        ) {
+          onCloseRef.current();
+        }
       }}
     >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        className={`admin-modal${wide ? " admin-modal-wide" : ""}${danger ? " admin-modal--danger" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="admin-modal-head">
-          <h2 className="admin-modal-title">{title}</h2>
-          <button type="button" className="admin-icon-btn" aria-label="关闭" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-        {footer ? <div className="admin-modal-actions">{footer}</div> : null}
+      <div className="admin-modal-head">
+        <h2 className="admin-modal-title">{title}</h2>
+        <button type="button" className="admin-icon-btn" aria-label="关闭" onClick={onClose}>
+          <X size={18} />
+        </button>
       </div>
-    </div>,
+      {children}
+      {footer ? <div className="admin-modal-actions">{footer}</div> : null}
+    </dialog>,
     document.body,
   );
 }
@@ -299,16 +279,23 @@ export function CardHeader({
   meta,
   actions,
   id,
+  icon: Icon,
 }: {
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
   id?: string;
+  icon?: LucideIcon;
 }) {
   return (
     <div className="admin-card-head">
       <div className="admin-card-head-main">
         <div className="admin-card-title-row">
+          {Icon ? (
+            <span className="admin-card-icon" aria-hidden="true">
+              <Icon size={17} />
+            </span>
+          ) : null}
           <h2 className="admin-card-title" id={id}>
             {title}
           </h2>
@@ -324,14 +311,23 @@ export function SectionHeader({
   title,
   meta,
   actions,
+  index,
 }: {
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  index?: string;
 }) {
   return (
     <div className="admin-subsection-head">
-      <h3 className="admin-subsection-title">{title}</h3>
+      <h3 className="admin-subsection-title">
+        {index ? (
+          <span className="admin-section-index" aria-hidden="true">
+            {index}
+          </span>
+        ) : null}
+        <span>{title}</span>
+      </h3>
       {meta || actions ? (
         <div className="admin-subsection-head-meta">
           {meta}

@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import "../admin-rooms.css";
+
+// 弹窗使用 shared Modal；Modal 内部通过 HTMLDialogElement.showModal() 渲染原生对话框。
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  CalendarDays,
-  Copy,
-  Download,
-  FileJson,
-  Layers,
-  Plus,
-} from "lucide-react";
+import { CalendarDays, Download, Layers, Plus } from "lucide-react";
 import type { RoomSection, RoomSummary } from "../../shared/types";
 import { formatDateTime } from "../../shared/format";
 import { adminApi, adminDownload, errorMessage } from "../api";
@@ -23,6 +20,7 @@ import {
   PageHeader,
   Pagination,
   RoomStatusChip,
+  SectionHeader,
   fromShanghaiInput,
   useNow,
   useUi,
@@ -43,13 +41,21 @@ type ModalState =
   | { type: "copy"; room: RoomSummary }
   | null;
 
-const SECTION_OPTIONS: { key: RoomSection; label: string; description: string }[] = [
-  { key: "draft", label: "未开放预约", description: "草稿房间，可继续编辑配置并开放预约。" },
-  { key: "open", label: "开放预约", description: "可报名与已满、尚未开始的房间。" },
-  { key: "in_progress", label: "进行中", description: "等待、指导语、对局与问卷阶段的房间。" },
-  { key: "unpaid", label: "未完全支付", description: "已归档且仍有待支付付款的房间。" },
-  { key: "archived", label: "已归档", description: "已归档且没有待支付付款的房间。" },
+const SECTION_OPTIONS: { key: RoomSection; label: string }[] = [
+  { key: "draft", label: "未开放预约" },
+  { key: "open", label: "开放预约" },
+  { key: "in_progress", label: "进行中" },
+  { key: "unpaid", label: "未完全支付" },
+  { key: "archived", label: "已归档" },
 ];
+
+const EMPTY_STATE_TITLES: Record<RoomSection, string> = {
+  draft: "暂无草稿房间",
+  open: "暂无开放预约的房间",
+  in_progress: "暂无进行中的房间",
+  unpaid: "暂无未完全支付的房间",
+  archived: "暂无已归档的房间",
+};
 
 const PAGE_SIZE = 100;
 
@@ -114,8 +120,9 @@ export function RoomsPage() {
   const [exportingAll, setExportingAll] = useState(false);
   const now = useNow(30000);
   const { options, loading: optionsLoading, error: optionsError } = usePublishedOptions();
+  const sectionTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const sectionMeta = SECTION_OPTIONS.find((entry) => entry.key === section) ?? SECTION_OPTIONS[0];
+  const totalRooms = SECTION_OPTIONS.reduce((sum, entry) => sum + (counts[entry.key] ?? 0), 0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -172,6 +179,28 @@ export function RoomsPage() {
     nextParams.delete("status");
     nextParams.set("section", next);
     setSearchParams(nextParams, { replace: true });
+  }
+
+  function handleSectionKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+      return;
+    }
+    event.preventDefault();
+    let nextIndex = index;
+    if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + SECTION_OPTIONS.length) % SECTION_OPTIONS.length;
+    } else if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % SECTION_OPTIONS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else {
+      nextIndex = SECTION_OPTIONS.length - 1;
+    }
+    changeSection(SECTION_OPTIONS[nextIndex].key);
+    sectionTabRefs.current[nextIndex]?.focus();
   }
 
   function openCreate() {
@@ -405,261 +434,324 @@ export function RoomsPage() {
   const canCloseBooking = (room: RoomSummary): boolean =>
     ["open", "full"].includes(room.status) && !roomStarted(room) && room.bookedCount === 0;
 
+  const emptyAction =
+    section === "draft" ? (
+      <button
+        type="button"
+        className="admin-btn admin-btn-secondary"
+        onClick={openCreate}
+        disabled={optionsLoading}
+        data-testid="room-create-empty"
+      >
+        创建 Room
+      </button>
+    ) : section === "open" && counts.draft > 0 ? (
+      <button
+        type="button"
+        className="admin-btn admin-btn-secondary"
+        onClick={() => changeSection("draft")}
+      >
+        查看草稿房间
+      </button>
+    ) : undefined;
+
   return (
     <div>
       <PageHeader
         title="房间"
+        meta={
+          <span>
+            共 <strong>{totalRooms}</strong> 个房间
+          </span>
+        }
         actions={
-          <div className="admin-btn-row">
+          section === "draft" ? (
             <button
               type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={() => void exportAllRooms()}
-              disabled={exportingAll}
-              data-testid="room-export-all"
+              className="admin-btn admin-btn-primary"
+              onClick={openCreate}
+              disabled={optionsLoading}
+              data-testid="room-create"
             >
-              <Download size={16} />
-              {exportingAll ? "导出中" : "导出全部"}
+              <Plus size={16} />
+              创建 Room
             </button>
-            {section === "draft" ? (
-              <>
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-secondary"
-                  onClick={openBatch}
-                  disabled={optionsLoading}
-                  data-testid="room-batch-create"
-                >
-                  <Layers size={16} />
-                  批量创建
-                </button>
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-primary"
-                  onClick={openCreate}
-                  disabled={optionsLoading}
-                  data-testid="room-create"
-                >
-                  <Plus size={16} />
-                  创建 Room
-                </button>
-              </>
-            ) : null}
-          </div>
+          ) : undefined
         }
       />
 
       {optionsError ? <InlineNotice tone="warning">版本选项加载失败：{optionsError}</InlineNotice> : null}
       {error ? <ErrorNotice message={error} onRetry={() => void load()} /> : null}
 
-      <div className="admin-filter-bar">
-        <select
-          className="admin-select admin-filter-md"
-          value={section}
-          onChange={(event) => changeSection(event.target.value as RoomSection)}
-          aria-label="按分区筛选房间"
+      <div className="rooms-toolbar">
+        <div
+          className="rooms-tabs"
+          role="tablist"
+          aria-label="房间分区"
           data-testid="room-section-filter"
         >
-          {SECTION_OPTIONS.map((entry) => (
-            <option key={entry.key} value={entry.key}>
-              {entry.label}（{counts[entry.key] ?? 0}）
-            </option>
-          ))}
-        </select>
-        <span className="admin-toolbar-meta">共 {counts[section]} 个房间</span>
+          {SECTION_OPTIONS.map((entry, index) => {
+            const active = section === entry.key;
+            return (
+              <button
+                key={entry.key}
+                ref={(node) => {
+                  sectionTabRefs.current[index] = node;
+                }}
+                id={`room-section-tab-${entry.key}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls="room-section-panel"
+                tabIndex={active ? 0 : -1}
+                className={active ? "active" : undefined}
+                onClick={() => changeSection(entry.key)}
+                onKeyDown={(event) => handleSectionKeyDown(event, index)}
+                data-testid={`room-section-${entry.key}`}
+              >
+                {entry.label}
+                <span className="rooms-tab-count">{counts[entry.key] ?? 0}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="rooms-toolbar-actions">
+          {section === "draft" ? (
+            <button
+              type="button"
+              className="admin-btn admin-btn-secondary admin-btn-sm"
+              onClick={openBatch}
+              disabled={optionsLoading}
+              data-testid="room-batch-create"
+            >
+              <Layers size={15} />
+              批量创建
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="admin-btn admin-btn-secondary admin-btn-sm"
+            onClick={() => void exportAllRooms()}
+            disabled={exportingAll}
+            data-testid="room-export-all"
+          >
+            <Download size={15} />
+            {exportingAll ? "导出中" : "导出全部"}
+          </button>
+        </div>
       </div>
 
-      {loading ? (
-        <LoadingBlock rows={7} label="正在加载房间" />
-      ) : rooms.length === 0 ? (
-        <EmptyState
-          icon={CalendarDays}
-          title="该分区暂无房间"
-          description={sectionMeta.description}
-          action={
-            section === "draft" ? (
-              <button type="button" className="admin-btn admin-btn-primary" onClick={openCreate}>
-                创建 Room
-              </button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table admin-table--wide">
-            <thead>
-              <tr>
-                <th>内部名称</th>
-                <th>开始时间</th>
-                <th>状态</th>
-                <th className="admin-num">预约</th>
-                <th>地图组</th>
-                <th>指导语</th>
-                <th>问卷</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((room) => {
-                const started = roomStarted(room);
-                return (
-                  <tr key={room.id}>
-                    <td>
-                      <Link
-                        className="admin-row-link admin-cell-truncate"
-                        to={`/admin/rooms/${room.id}`}
-                        title={room.internalLabel}
-                      >
-                        {room.internalLabel}
-                      </Link>
-                    </td>
-                    <td className="admin-nowrap">{formatDateTime(room.startsAt)}</td>
-                    <td>
-                      <div className="admin-cell-stack">
-                        <RoomStatusChip status={room.status} />
-                        {room.archiveReason ? (
-                          <span className="admin-cell-sub">
-                            {ARCHIVE_REASON_LABELS[room.archiveReason] ?? room.archiveReason}
+      <div
+        id="room-section-panel"
+        role="tabpanel"
+        aria-labelledby={`room-section-tab-${section}`}
+        aria-busy={loading}
+      >
+        {loading ? (
+          <LoadingBlock rows={7} label="正在加载房间" />
+        ) : rooms.length === 0 ? (
+          <EmptyState
+            icon={CalendarDays}
+            title={EMPTY_STATE_TITLES[section]}
+            action={emptyAction}
+          />
+        ) : (
+          <div className="admin-table-wrap">
+            <table className="admin-table admin-table--wide rooms-table">
+              <thead>
+                <tr>
+                  <th>房间</th>
+                  <th>状态</th>
+                  <th className="admin-num">预约</th>
+                  <th>地图组</th>
+                  <th>指导语</th>
+                  <th>问卷</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rooms.map((room) => {
+                  const started = roomStarted(room);
+                  return (
+                    <tr key={room.id}>
+                      <td>
+                        <div className="admin-cell-stack">
+                          <Link
+                            className="admin-row-link admin-cell-truncate"
+                            to={`/admin/rooms/${room.id}`}
+                            title={room.internalLabel}
+                          >
+                            {room.internalLabel}
+                          </Link>
+                          <span className="admin-cell-sub rooms-time">
+                            {formatDateTime(room.startsAt)}
                           </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="admin-num">
-                      {room.bookedCount}/{room.capacity}
-                    </td>
-                    <td>
-                      <div
-                        className="admin-cell-truncate"
-                        title={`${room.mapGroup.name} v${room.mapGroup.version}`}
-                      >
-                        {room.mapGroup.name} v{room.mapGroup.version}
-                      </div>
-                      <div className="admin-cell-sub">
-                        {room.mapGroup.rows} × {room.mapGroup.cols} ·{" "}
-                        {room.mapGroup.mode === "both" ? "Both" : "A/B"}
-                      </div>
-                    </td>
-                    <td>
-                      <div
-                        className="admin-cell-truncate"
-                        title={`P1: ${room.instructions.player1.name} v${room.instructions.player1.version}`}
-                      >
-                        P1: {room.instructions.player1.name} v{room.instructions.player1.version}
-                      </div>
-                      <div
-                        className="admin-cell-sub admin-cell-truncate"
-                        title={`P2: ${room.instructions.player2.name} v${room.instructions.player2.version}`}
-                      >
-                        P2: {room.instructions.player2.name} v{room.instructions.player2.version}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="admin-cell-truncate" title={room.questionnaire.name}>
-                        {room.questionnaire.name}
-                      </div>
-                      <div className="admin-cell-sub">v{room.questionnaire.version}</div>
-                    </td>
-                    <td className="admin-actions-cell">
-                      <Link className="admin-btn admin-btn-ghost admin-btn-sm" to={`/admin/rooms/${room.id}`}>
-                        查看
-                      </Link>
-                      {room.status === "draft" ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-ghost admin-btn-sm"
-                          onClick={() => void publishRoom(room)}
-                          disabled={busyId === room.id || started}
-                          title={started ? "开始时间必须晚于当前时间" : undefined}
-                          data-testid="room-publish"
-                          data-room-id={room.id}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="admin-cell-stack">
+                          <RoomStatusChip status={room.status} />
+                          {room.archiveReason ? (
+                            <span className="admin-cell-sub">
+                              {ARCHIVE_REASON_LABELS[room.archiveReason] ?? room.archiveReason}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="rooms-capacity">
+                          <span className="rooms-capacity-text">
+                            {room.bookedCount}/{room.capacity}
+                          </span>
+                          <span className="rooms-capacity-meter" aria-hidden="true">
+                            {Array.from({ length: Math.max(0, room.capacity) }).map((_, index) => (
+                              <span
+                                key={index}
+                                className={index < room.bookedCount ? "is-filled" : undefined}
+                              />
+                            ))}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <div
+                          className="admin-cell-sub admin-cell-truncate"
+                          title={`${room.mapGroup.name} v${room.mapGroup.version}`}
                         >
-                          开放预约
-                        </button>
-                      ) : null}
-                      {["open", "full"].includes(room.status) ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-ghost admin-btn-sm"
-                          onClick={() => void closeBooking(room)}
-                          disabled={busyId === room.id || !canCloseBooking(room)}
-                          title={
-                            started
-                              ? "开始时间已过，不能关闭预约"
-                              : room.bookedCount > 0
-                                ? "存在有效预约，无法关闭预约"
-                                : undefined
-                          }
-                          data-testid="room-close-booking"
-                          data-room-id={room.id}
+                          {room.mapGroup.name} v{room.mapGroup.version}
+                        </div>
+                        <div className="admin-cell-sub">
+                          {room.mapGroup.rows} × {room.mapGroup.cols} ·{" "}
+                          {room.mapGroup.mode === "both" ? "Both" : "A/B"}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="admin-cell-stack admin-cell-sub">
+                          <span
+                            className="admin-cell-truncate"
+                            title={`玩家 1：${room.instructions.player1.name} v${room.instructions.player1.version}`}
+                          >
+                            P1 {room.instructions.player1.name} v{room.instructions.player1.version}
+                          </span>
+                          <span
+                            className="admin-cell-truncate"
+                            title={`玩家 2：${room.instructions.player2.name} v${room.instructions.player2.version}`}
+                          >
+                            P2 {room.instructions.player2.name} v{room.instructions.player2.version}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <div
+                          className="admin-cell-sub admin-cell-truncate"
+                          title={room.questionnaire.name}
                         >
-                          关闭预约
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-ghost admin-btn-sm"
-                        onClick={() => openCopy(room)}
-                        disabled={busyId === room.id}
-                        data-testid="room-copy"
-                      >
-                        <Copy size={13} />
-                        复制
-                      </button>
-                      {PRE_START_STATUSES.includes(room.status) ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-ghost admin-btn-sm"
-                          onClick={() => void cancelRoom(room)}
-                          disabled={busyId === room.id}
-                        >
-                          取消
-                        </button>
-                      ) : null}
-                      {IN_PROGRESS_STATUSES.includes(room.status) ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-ghost admin-btn-sm"
-                          onClick={() => void archiveRoom(room)}
-                          disabled={busyId === room.id}
-                        >
-                          归档
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-ghost admin-btn-sm"
-                        onClick={() => void exportRoom(room, "json")}
-                        data-testid="room-export-json"
-                      >
-                        <FileJson size={13} />
-                        导出 JSON
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-ghost admin-btn-sm"
-                        onClick={() => void exportRoom(room, "analysis")}
-                        data-testid="room-export-analysis"
-                      >
-                        <Download size={13} />
-                        分析 ZIP
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                          {room.questionnaire.name}
+                        </div>
+                        <div className="admin-cell-sub">v{room.questionnaire.version}</div>
+                      </td>
+                      <td className="admin-actions-cell">
+                        <div className="rooms-actions">
+                          <Link className="admin-link-button" to={`/admin/rooms/${room.id}`}>
+                            查看
+                          </Link>
+                          {room.status === "draft" ? (
+                            <button
+                              type="button"
+                              className="admin-link-button"
+                              onClick={() => void publishRoom(room)}
+                              disabled={busyId === room.id || started}
+                              title={started ? "开始时间必须晚于当前时间" : undefined}
+                              data-testid="room-publish"
+                              data-room-id={room.id}
+                            >
+                              开放预约
+                            </button>
+                          ) : null}
+                          {["open", "full"].includes(room.status) ? (
+                            <button
+                              type="button"
+                              className="admin-link-button"
+                              onClick={() => void closeBooking(room)}
+                              disabled={busyId === room.id || !canCloseBooking(room)}
+                              title={
+                                started
+                                  ? "开始时间已过，不能关闭预约"
+                                  : room.bookedCount > 0
+                                    ? "存在有效预约，无法关闭预约"
+                                    : undefined
+                              }
+                              data-testid="room-close-booking"
+                              data-room-id={room.id}
+                            >
+                              关闭预约
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="admin-link-button"
+                            onClick={() => openCopy(room)}
+                            disabled={busyId === room.id}
+                            data-testid="room-copy"
+                          >
+                            复制
+                          </button>
+                          {PRE_START_STATUSES.includes(room.status) ? (
+                            <button
+                              type="button"
+                              className="admin-link-button rooms-action-danger"
+                              onClick={() => void cancelRoom(room)}
+                              disabled={busyId === room.id}
+                            >
+                              取消
+                            </button>
+                          ) : null}
+                          {IN_PROGRESS_STATUSES.includes(room.status) ? (
+                            <button
+                              type="button"
+                              className="admin-link-button rooms-action-danger"
+                              onClick={() => void archiveRoom(room)}
+                              disabled={busyId === room.id}
+                            >
+                              归档
+                            </button>
+                          ) : null}
+                          <span className="rooms-actions-divider" aria-hidden="true" />
+                          <button
+                            type="button"
+                            className="admin-link-button"
+                            onClick={() => void exportRoom(room, "json")}
+                            data-testid="room-export-json"
+                          >
+                            导出 JSON
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-link-button"
+                            onClick={() => void exportRoom(room, "analysis")}
+                            data-testid="room-export-analysis"
+                          >
+                            分析 ZIP
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {!loading && rooms.length > 0 ? (
-        <Pagination
-          total={counts[section]}
-          offset={offset}
-          limit={PAGE_SIZE}
-          onChange={setOffset}
-        />
-      ) : null}
+        {!loading && rooms.length > 0 ? (
+          <Pagination
+            total={counts[section]}
+            offset={offset}
+            limit={PAGE_SIZE}
+            onChange={setOffset}
+          />
+        ) : null}
+      </div>
 
       {modal?.type === "create" ? (
         <Modal title="创建 Room" onClose={closeModal} wide>
@@ -693,9 +785,6 @@ export function RoomsPage() {
       {modal?.type === "batch" ? (
         <Modal title="批量创建并行 Room" onClose={closeModal} wide>
           <form onSubmit={handleBatch}>
-            <InlineNotice tone="info">
-              所有 Room 使用相同的地图组、指导语、问卷、开始时间与窗口配置。内部名称会按数量追加序号。
-            </InlineNotice>
             {optionsLoading ? <LoadingBlock rows={3} label="正在加载版本选项" /> : null}
             <RoomConfigFields
               form={form}
@@ -703,22 +792,28 @@ export function RoomsPage() {
               options={options}
               onChange={setForm}
               disabled={submitting}
+              basicExtra={
+                <Field
+                  className="admin-col-4"
+                  label="创建数量"
+                  htmlFor="batch-count"
+                  error={formErrors.batchCount}
+                  hint="内部名称会按数量追加序号。"
+                >
+                  <input
+                    id="batch-count"
+                    className="admin-input"
+                    type="number"
+                    min="1"
+                    max="20"
+                    step="1"
+                    value={batchCount}
+                    onChange={(event) => setBatchCount(event.target.value)}
+                    data-testid="room-batch-count"
+                  />
+                </Field>
+              }
             />
-            <div className="admin-form-section">
-              <Field label="创建数量" htmlFor="batch-count" error={formErrors.batchCount}>
-                <input
-                  id="batch-count"
-                  className="admin-input"
-                  type="number"
-                  min="1"
-                  max="20"
-                  step="1"
-                  value={batchCount}
-                  onChange={(event) => setBatchCount(event.target.value)}
-                  data-testid="room-batch-count"
-                />
-              </Field>
-            </div>
             {modalError ? <InlineNotice tone="error">{modalError}</InlineNotice> : null}
             <div className="admin-modal-actions">
               <button type="button" className="admin-btn admin-btn-secondary" onClick={closeModal}>
@@ -741,31 +836,58 @@ export function RoomsPage() {
         <Modal title="复制 Room" onClose={closeModal}>
           <form onSubmit={handleCopy}>
             <InlineNotice tone="info">
-              复制会保留地图组、指导语、问卷与窗口配置，不复制预约和运行数据。付款参数与容量继承自地图组。
+              复制会保留地图组、指导语、问卷与窗口配置，不复制预约与运行数据。
             </InlineNotice>
-            <Field label="内部名称" htmlFor="copy-label" error={formErrors.copyLabel}>
-              <input
-                id="copy-label"
-                className="admin-input"
-                value={copyLabel}
-                onChange={(event) => setCopyLabel(event.target.value)}
-                data-testid="room-copy-label"
-              />
-            </Field>
-            <Field label="新的开始时间（Asia/Shanghai）" htmlFor="copy-start" error={formErrors.copyStartsAt}>
-              <input
-                id="copy-start"
-                className="admin-input"
-                type="datetime-local"
-                value={copyStartsAt}
-                onChange={(event) => setCopyStartsAt(event.target.value)}
-                data-testid="room-copy-start"
-              />
-            </Field>
-            <div className="admin-hint">
-              来源：{modal.room.internalLabel}（{formatDateTime(modal.room.startsAt)}，
-              {modal.room.mapGroup.name} v{modal.room.mapGroup.version}）
-            </div>
+            <dl className="admin-detail-list rooms-copy-source">
+              <div>
+                <dt>来源</dt>
+                <dd>{modal.room.internalLabel}</dd>
+              </div>
+              <div>
+                <dt>开始时间</dt>
+                <dd>{formatDateTime(modal.room.startsAt)}</dd>
+              </div>
+              <div>
+                <dt>地图组</dt>
+                <dd>
+                  {modal.room.mapGroup.name} v{modal.room.mapGroup.version}
+                </dd>
+              </div>
+            </dl>
+            <section className="admin-form-section">
+              <SectionHeader index="01" title="基本信息" />
+              <div className="admin-form-grid">
+                <Field
+                  className="admin-col-6"
+                  label="内部名称"
+                  htmlFor="copy-label"
+                  error={formErrors.copyLabel}
+                >
+                  <input
+                    id="copy-label"
+                    className="admin-input"
+                    value={copyLabel}
+                    onChange={(event) => setCopyLabel(event.target.value)}
+                    data-testid="room-copy-label"
+                  />
+                </Field>
+                <Field
+                  className="admin-col-6"
+                  label="开始时间（Asia/Shanghai）"
+                  htmlFor="copy-start"
+                  error={formErrors.copyStartsAt}
+                >
+                  <input
+                    id="copy-start"
+                    className="admin-input"
+                    type="datetime-local"
+                    value={copyStartsAt}
+                    onChange={(event) => setCopyStartsAt(event.target.value)}
+                    data-testid="room-copy-start"
+                  />
+                </Field>
+              </div>
+            </section>
             {modalError ? <InlineNotice tone="error">{modalError}</InlineNotice> : null}
             <div className="admin-modal-actions">
               <button type="button" className="admin-btn admin-btn-secondary" onClick={closeModal}>

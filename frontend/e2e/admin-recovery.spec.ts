@@ -180,7 +180,9 @@ test("管理端可以合并重复账号并在名单中看到已合并记录", as
       .fill("手机号输错产生重复账号");
     await adminPage.getByTestId("participants-merge-submit").click();
     await adminPage.getByRole("button", { name: "确认合并" }).last().click();
-    await expect(adminPage.getByText("账号已合并")).toBeVisible({
+    await expect(
+      adminPage.locator(".admin-toast", { hasText: "账号已合并" }),
+    ).toBeVisible({
       timeout: 15000,
     });
     await adminPage.getByTestId("participants-search").fill(source.phone);

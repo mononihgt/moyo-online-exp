@@ -1,47 +1,255 @@
-.admin-bulk-range-actions {
+/* 付款页与批量付款页 */
+
+/* 付款：筛选与汇总 */
+
+.admin-payments-secondary-actions {
+  flex-wrap: wrap;
+}
+
+.admin-payments-filter .admin-input-with-icon .admin-input {
+  min-width: 0;
+}
+
+.admin-payments-summary {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-payments-summary--notice {
+  align-items: baseline;
+}
+
+.admin-payments-summary-prompt {
+  margin: 0;
+  color: var(--admin-text-soft);
+  font-size: 0.875rem;
+}
+
+.admin-payments-summary-prompt.admin-payments-summary-error {
+  color: var(--admin-error);
+  font-weight: 600;
+}
+
+.admin-payments-summary-note {
+  margin: 0 0 0.125rem auto;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+}
+
+.admin-pay-stat {
+  display: grid;
+  gap: 4px;
+  min-width: 96px;
+}
+
+.admin-pay-stat-label {
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.admin-pay-stat-value {
+  color: var(--admin-text);
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.admin-pay-stat-unit {
+  margin-left: 0.25rem;
+  color: var(--admin-muted);
+  font-family: var(--font-admin);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-pay-stat-sub {
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+}
+
+/* 付款：表格 */
+
+.admin-payment-table {
+  min-width: 1120px;
+}
+
+.admin-payment-table th.admin-num {
+  text-align: right;
+}
+
+.admin-payment-name {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+.admin-payment-phone {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-payment-breakdown {
+  display: block;
+  min-width: 220px;
+  white-space: normal;
+}
+
+.admin-payment-amount {
+  gap: 4px;
+}
+
+.admin-payment-deadline {
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.admin-payment-note {
+  display: block;
+  max-width: 14rem;
+  color: var(--admin-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.admin-payment-actions {
+  text-align: right;
+}
+
+.admin-payment-actions .admin-link-button + .admin-link-button {
+  margin-left: 1rem;
+}
+
+.admin-payment-actions .admin-link-button:disabled {
+  color: var(--admin-muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.admin-payment-override-facts {
+  margin-bottom: 1rem;
+}
+
+.admin-payment-override-note {
+  min-height: 6rem;
+}
+
+/* 批量付款：日期与汇总 */
+
+.admin-bulk-filter-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 1px;
+  padding-bottom: 2px;
 }
 
 .admin-bulk-summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 24px;
-  padding: 12px 16px;
+  gap: 24px 32px;
   margin-bottom: 16px;
+  padding: 24px;
   border: 1px solid var(--admin-border);
   border-radius: var(--radius-admin-md);
-  background: #ffffff;
+  background: var(--admin-bg);
+  box-shadow: var(--shadow-admin-card);
 }
 
-.admin-bulk-summary-item {
+.admin-bulk-summary-stats {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 76px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px 32px;
 }
 
-.admin-bulk-summary-item strong {
+.admin-bulk-stat {
+  display: grid;
+  gap: 4px;
+  min-width: 96px;
+}
+
+.admin-bulk-stat + .admin-bulk-stat {
+  padding-left: 32px;
+  border-left: 1px solid var(--admin-border);
+}
+
+.admin-bulk-stat-label {
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.admin-bulk-stat-value {
+  color: var(--admin-text);
   font-family: var(--font-mono);
-  font-size: 1rem;
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
+  line-height: 1.15;
 }
 
-.admin-bulk-summary-selected strong {
+.admin-bulk-stat--total .admin-bulk-stat-value {
   color: var(--admin-accent);
+  font-size: 1.75rem;
+}
+
+.admin-bulk-stat--total.is-empty .admin-bulk-stat-value {
+  color: var(--admin-muted);
+}
+
+.admin-bulk-stat-unit {
+  margin-left: 0.25rem;
+  color: var(--admin-muted);
+  font-family: var(--font-admin);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-bulk-stat-sub {
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
 }
 
 .admin-bulk-summary-actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
   margin-left: auto;
 }
 
+.admin-bulk-selection-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.admin-bulk-selection-links .admin-link-button:disabled {
+  color: var(--admin-muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.admin-bulk-mark-paid {
+  min-height: 44px;
+  padding: 0 24px;
+}
+
+/* 批量付款：表格 */
+
 .admin-bulk-table {
-  min-width: 900px;
+  min-width: 760px;
+}
+
+.admin-bulk-table th.admin-num {
+  text-align: right;
 }
 
 .admin-bulk-check-head,
@@ -62,17 +270,94 @@
   cursor: not-allowed;
 }
 
+.admin-bulk-name {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
 .admin-bulk-phone {
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
+.admin-bulk-status {
+  gap: 4px;
+}
+
+/* 响应式 */
+
+@media (max-width: 900px) {
+  .admin-payments-summary-note {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
   .admin-bulk-summary {
-    gap: 16px;
+    align-items: flex-start;
   }
 
   .admin-bulk-summary-actions {
     width: 100%;
+    justify-content: space-between;
     margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-payments-secondary-actions {
+    flex: 1 1 100%;
+  }
+
+  .admin-payments-secondary-actions .admin-btn {
+    flex: 1 1 0;
+  }
+
+  .admin-payments-summary {
+    gap: 16px;
+  }
+
+  .admin-pay-stat {
+    flex: 1 1 96px;
+  }
+
+  .admin-bulk-filter-actions {
+    flex: 1 1 100%;
+  }
+
+  .admin-bulk-filter-actions .admin-btn {
+    width: 100%;
+  }
+
+  .admin-bulk-summary {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .admin-bulk-summary-stats {
+    width: 100%;
+    gap: 16px;
+  }
+
+  .admin-bulk-stat {
+    flex: 1 1 96px;
+    min-width: 0;
+  }
+
+  .admin-bulk-stat + .admin-bulk-stat {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .admin-bulk-summary-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .admin-bulk-mark-paid {
+    width: 100%;
+  }
+
+  .admin-bulk-selection-links {
+    justify-content: flex-start;
   }
 }

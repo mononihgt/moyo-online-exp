@@ -4,21 +4,25 @@ import { Link, useParams } from "react-router-dom";
 import {
   Activity,
   Archive,
+  CalendarDays,
   CheckCircle2,
-  ClipboardList,
   Copy,
   Database,
   Download,
   ExternalLink,
   Eye,
   FileJson,
-  LayoutDashboard,
-  RefreshCw,
+  History,
+  LayoutGrid,
+  Link2,
+  ListChecks,
   Search,
   Send,
+  Settings2,
   TimerReset,
   UserPlus,
   UserX,
+  Users,
   Wallet,
 } from "lucide-react";
 import type {
@@ -86,6 +90,7 @@ import {
 } from "../roomForm";
 import type { RoomFormState } from "../roomForm";
 import { RoomMapPreview } from "./room-preview";
+import "../admin-room-detail.css";
 
 type TabKey = "overview" | "bookings" | "monitor" | "data" | "payments";
 
@@ -1095,23 +1100,77 @@ export function RoomDetailPage() {
       return { monitor: participant, detail: detailParticipant };
     }) ?? [];
 
+  const pendingPayments = detail.payments.filter((payment) => payment.status === "pending");
+  const pendingPaymentCents = pendingPayments.reduce(
+    (sum, payment) => sum + payment.totalCents,
+    0,
+  );
+  const questionnairePendingCount = detail.participants.filter(
+    (participant) =>
+      participant.instructionStartedAt !== null &&
+      participant.questionnaireStatus !== "completed",
+  ).length;
+  const questionnaireStage =
+    room.status === "questionnaire" || isEarlyExitArchive(room);
+  const openSlots = Math.max(0, room.capacity - room.bookedCount);
+  const overviewTasks: {
+    key: string;
+    title: string;
+    note: string;
+    actionLabel: string;
+    onAction: () => void;
+  }[] = [];
+  if (pendingPayments.length > 0) {
+    overviewTasks.push({
+      key: "payments",
+      title: `${pendingPayments.length} 笔付款待支付`,
+      note: `合计 ${formatMoney(pendingPaymentCents)}，等待标记已支付。`,
+      actionLabel: "去付款",
+      onAction: () => setTab("payments"),
+    });
+  }
+  if (questionnaireStage && questionnairePendingCount > 0) {
+    overviewTasks.push({
+      key: "questionnaire",
+      title: `${questionnairePendingCount} 名参与者尚未提交问卷`,
+      note: "可以重发问卷链接，并确认提交状态。",
+      actionLabel: "去监控",
+      onAction: () => setTab("monitor"),
+    });
+  }
+  if (room.status === "draft") {
+    overviewTasks.push({
+      key: "draft",
+      title: "房间仍是草稿",
+      note: "开放预约前可以继续修改配置。",
+      actionLabel: "编辑配置",
+      onAction: beginEdit,
+    });
+  }
+  if (room.status === "open" && openSlots > 0) {
+    overviewTasks.push({
+      key: "open-slots",
+      title: `${openSlots} 个名额待报名`,
+      note: "报名开放中，可以继续添加预约。",
+      actionLabel: "去预约",
+      onAction: () => setTab("bookings"),
+    });
+  }
+
   return (
-    <div>
+    <div className="admin-room-detail">
       <PageHeader
-        title="房间详情"
+        title={room.internalLabel}
         meta={
           <>
-            <strong>{room.internalLabel}</strong>
-            <span className="admin-page-meta-item admin-mono">房间 {room.id}</span>
+            <span className="admin-page-meta-item admin-mono" title={room.id}>
+              房间 {room.id.length > 8 ? `${room.id.slice(0, 8)}…` : room.id}
+            </span>
             <span className="admin-page-meta-item">
               <RoomStatusChip status={room.status} />
               {room.archiveReason ? (
                 <span>{ARCHIVE_REASON_LABELS[room.archiveReason] ?? room.archiveReason}</span>
               ) : null}
-            </span>
-            <span className="admin-page-meta-item">开始 {formatDateTime(room.startsAt)}</span>
-            <span className="admin-page-meta-item">
-              报名 {room.bookedCount}/{room.capacity}
             </span>
           </>
         }
@@ -1132,6 +1191,34 @@ export function RoomDetailPage() {
           </>
         }
       />
+
+      <div className="room-summary" role="group" aria-label="房间摘要">
+        <div className="room-summary-item">
+          <span className="room-summary-label">开始时间</span>
+          <span className="room-summary-value">{formatDateTime(room.startsAt)}</span>
+        </div>
+        <div className="room-summary-item">
+          <span className="room-summary-label">报名</span>
+          <span className="room-summary-value">
+            {room.bookedCount} / {room.capacity}
+          </span>
+        </div>
+        <div className="room-summary-item">
+          <span className="room-summary-label">地图组</span>
+          <span className="room-summary-value">
+            {room.mapGroup.name} v{room.mapGroup.version}
+            <span className="room-summary-note">
+              {room.mapGroup.rows} × {room.mapGroup.cols}
+            </span>
+          </span>
+        </div>
+        <div className="room-summary-item">
+          <span className="room-summary-label">问卷</span>
+          <span className="room-summary-value">
+            {room.questionnaire.name} v{room.questionnaire.version}
+          </span>
+        </div>
+      </div>
 
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
 
@@ -1165,236 +1252,279 @@ export function RoomDetailPage() {
           id="room-panel-overview"
           aria-labelledby="room-tab-overview"
         >
+          {overviewTasks.length > 0 ? (
+            <section className="admin-card">
+              <CardHeader
+                icon={ListChecks}
+                title="待处理"
+                meta={<span>{overviewTasks.length} 项</span>}
+              />
+              <ul className="room-task-list">
+                {overviewTasks.map((task) => (
+                  <li className="room-task" key={task.key}>
+                    <div className="room-task-main">
+                      <span className="room-task-title">{task.title}</span>
+                      <span className="room-task-note">{task.note}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                      onClick={task.onAction}
+                    >
+                      {task.actionLabel}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section className="admin-card">
             <CardHeader
-              title="配置概览"
-              actions={
-                canEdit && !editing ? (
-                  <button
-                    type="button"
-                    className="admin-btn admin-btn-secondary admin-btn-sm"
-                    onClick={beginEdit}
-                    data-testid="room-edit"
-                  >
-                    编辑配置
-                  </button>
-                ) : undefined
+              icon={Users}
+              title="参与者"
+              meta={
+                <>
+                  <span>{detail.participants.length} 人</span>
+                  {detail.jatosStudyCode ? (
+                    <span className="admin-mono">JATOS {detail.jatosStudyCode}</span>
+                  ) : null}
+                </>
               }
             />
-
-            {editing && editForm ? (
-              <form onSubmit={saveEdit}>
-                <InlineNotice tone="info">
-                  {lockStartsAt
-                    ? "非草稿房间不可修改开始时间。地图组、指导语、问卷与窗口配置的变动会写入配置变更历史。"
-                    : "保存后配置变动会写入配置变更历史。开始时间之后不能再修改配置。"}
-                </InlineNotice>
-                <RoomConfigFields
-                  form={editForm}
-                  errors={editErrors}
-                  options={options}
-                  onChange={setEditForm}
-                  lockStartsAt={lockStartsAt}
-                  disabled={savingEdit || !canEdit}
-                />
-                {editError ? <InlineNotice tone="error">{editError}</InlineNotice> : null}
-                <div className="admin-form-actions">
-                  <button
-                    type="submit"
-                    className="admin-btn admin-btn-primary"
-                    disabled={savingEdit || !canEdit}
-                    data-testid="room-edit-save"
-                  >
-                    {savingEdit ? "保存中" : "保存配置"}
-                  </button>
-                  <button
-                    type="button"
-                    className="admin-btn admin-btn-secondary"
-                    onClick={() => setEditing(false)}
-                    disabled={savingEdit}
-                  >
-                    取消
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="admin-detail-groups">
-                <section className="admin-detail-group">
-                  <h3 className="admin-detail-group-title">地图与兵力</h3>
-                  <dl className="admin-detail-list">
-                    <div>
-                      <dt>地图组</dt>
-                      <dd>
-                        {room.mapGroup.name} v{room.mapGroup.version}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>模式</dt>
-                      <dd>{room.mapGroup.mode === "both" ? "Both 单图" : "A/B 双图"}</dd>
-                    </div>
-                    <div>
-                      <dt>尺寸</dt>
-                      <dd className="admin-mono">
-                        {room.mapGroup.rows} × {room.mapGroup.cols}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>地图</dt>
-                      <dd>
-                        {room.mapGroup.maps.map((map) => (
-                          <div key={map.slot}>
-                            {map.slot}：{map.name}
-                          </div>
-                        ))}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>兵力方案</dt>
-                      <dd>
-                        {room.mapGroup.troopProfile.name} v{room.mapGroup.troopProfile.version}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section className="admin-detail-group">
-                  <h3 className="admin-detail-group-title">材料</h3>
-                  <dl className="admin-detail-list">
-                    <div>
-                      <dt>玩家 1 指导语</dt>
-                      <dd>
-                        {room.instructions.player1.name} v{room.instructions.player1.version}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>玩家 2 指导语</dt>
-                      <dd>
-                        {room.instructions.player2.name} v{room.instructions.player2.version}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>问卷</dt>
-                      <dd>
-                        {room.questionnaire.name} v{room.questionnaire.version}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section className="admin-detail-group">
-                  <h3 className="admin-detail-group-title">报酬（继承自地图组）</h3>
-                  <dl className="admin-detail-list">
-                    <div>
-                      <dt>基础费</dt>
-                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.basePayCents)}</dd>
-                    </div>
-                    <div>
-                      <dt>绩效单价</dt>
-                      <dd className="admin-mono">
-                        {formatMoney(room.mapGroup.payment.performanceRateCents)} / 士兵
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>绩效保底</dt>
-                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.performanceFloorCents)}</dd>
-                    </div>
-                    <div>
-                      <dt>绩效上限</dt>
-                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.performanceCapCents)}</dd>
-                    </div>
-                    <div>
-                      <dt>到场费</dt>
-                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.showupPayCents)}</dd>
-                    </div>
-                    <div>
-                      <dt>量表费</dt>
-                      <dd className="admin-mono">{formatMoney(room.mapGroup.payment.scalePayCents ?? 0)}</dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section className="admin-detail-group">
-                  <h3 className="admin-detail-group-title">窗口与记录</h3>
-                  <dl className="admin-detail-list">
-                    <div>
-                      <dt>等待窗口</dt>
-                      <dd>{formatDuration(room.waitWindowSeconds)}</dd>
-                    </div>
-                    <div>
-                      <dt>重连窗口</dt>
-                      <dd>{formatDuration(room.reconnectWindowSeconds)}</dd>
-                    </div>
-                    <div>
-                      <dt>配置锁定</dt>
-                      <dd>{room.configLockedAt ? formatDateTime(room.configLockedAt) : "未锁定"}</dd>
-                    </div>
-                    <div>
-                      <dt>发布时间</dt>
-                      <dd>{formatDateTime(room.publishedAt)}</dd>
-                    </div>
-                    <div>
-                      <dt>创建时间</dt>
-                      <dd>{formatDateTime(room.createdAt)}</dd>
-                    </div>
-                  </dl>
-                </section>
-              </div>
-            )}
-          </section>
-
-          <section className="admin-card">
-            <CardHeader title="地图预览" meta={<span>只读预览</span>} />
-            <RoomMapPreview
-              mapGroup={previewMapGroup}
-              loading={optionsLoading || previewLoading}
-              error={previewError}
-            />
-          </section>
-
-          <section className="admin-card">
-            <CardHeader
-              title="配置记录"
-              meta={<span>共 {detail.configRevisions.length} 次变更</span>}
-            />
-            <SectionHeader title="变更历史" />
-            {detail.configRevisions.length === 0 ? (
-              <p className="admin-hint">暂无配置变更记录。</p>
+            {detail.participants.length === 0 ? (
+              <EmptyState compact title="暂无参与者" />
             ) : (
               <div className="admin-table-wrap">
-                <table className="admin-table admin-compact-table">
+                <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>版本</th>
-                      <th>记录时间</th>
-                      <th>配置</th>
+                      <th>参与者</th>
+                      <th>分析编号</th>
+                      <th>指导语</th>
+                      <th>理解测验</th>
+                      <th>问卷</th>
+                      <th>完成时间</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {[...detail.configRevisions].reverse().map((revision) => (
-                      <tr key={revision.revision}>
-                        <td className="admin-mono">#{revision.revision}</td>
-                        <td>{formatDateTime(revision.createdAt)}</td>
+                    {detail.participants.map((participant) => (
+                      <tr key={participant.id}>
                         <td>
-                          <JsonDetails value={revision.config} label="查看配置" />
+                          {participant.name}
+                          <div className="admin-cell-sub">
+                            玩家 {participant.role} · {participant.phoneMasked}
+                          </div>
                         </td>
+                        <td className="admin-mono">{participant.analysisCode}</td>
+                        <td>{participant.instructionCompletedAt ? "已完成" : "未完成"}</td>
+                        <td>
+                          {participant.comprehensionPassedAt
+                            ? `通过（${participant.comprehensionAttempts} 次）`
+                            : participant.comprehensionAttempts > 0
+                              ? `未通过（${participant.comprehensionAttempts} 次）`
+                              : "未提交"}
+                        </td>
+                        <td>
+                          <QuestionnaireStatusChip status={participant.questionnaireStatus} />
+                        </td>
+                        <td>{formatDateTime(participant.completedAt)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-            <div className="admin-form-section">
-              <SectionHeader
-                title="配置快照"
-                meta={detail.configSnapshot ? <span>已锁定</span> : <span>未锁定</span>}
-              />
-              {detail.configSnapshot ? (
-                <JsonDetails value={detail.configSnapshot} label="查看最终配置快照" />
-              ) : (
-                <p className="admin-hint">房间尚未锁定配置。进入指导语阶段时会生成配置快照。</p>
-              )}
-            </div>
           </section>
+
+          <div className="room-overview-split">
+            <section className="admin-card">
+              <CardHeader
+                icon={Settings2}
+                title="房间配置"
+                actions={
+                  canEdit && !editing ? (
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                      onClick={beginEdit}
+                      data-testid="room-edit"
+                    >
+                      编辑配置
+                    </button>
+                  ) : undefined
+                }
+              />
+
+              {editing && editForm ? (
+                <form onSubmit={saveEdit}>
+                  <InlineNotice tone="info">
+                    {lockStartsAt
+                      ? "非草稿房间不可修改开始时间。地图组、指导语、问卷与窗口配置的变动会写入配置变更历史。"
+                      : "保存后配置变动会写入配置变更历史。开始时间之后不能再修改配置。"}
+                  </InlineNotice>
+                  <RoomConfigFields
+                    form={editForm}
+                    errors={editErrors}
+                    options={options}
+                    onChange={setEditForm}
+                    lockStartsAt={lockStartsAt}
+                    disabled={savingEdit || !canEdit}
+                  />
+                  {editError ? <InlineNotice tone="error">{editError}</InlineNotice> : null}
+                  <div className="admin-form-actions">
+                    <button
+                      type="submit"
+                      className="admin-btn admin-btn-primary"
+                      disabled={savingEdit || !canEdit}
+                      data-testid="room-edit-save"
+                    >
+                      {savingEdit ? "保存中" : "保存配置"}
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={() => setEditing(false)}
+                      disabled={savingEdit}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="admin-detail-groups">
+                  <section className="admin-detail-group">
+                    <SectionHeader title="地图与兵力" />
+                    <dl className="admin-detail-list">
+                      <div>
+                        <dt>地图组</dt>
+                        <dd>
+                          {room.mapGroup.name} v{room.mapGroup.version}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>模式</dt>
+                        <dd>{room.mapGroup.mode === "both" ? "Both 单图" : "A/B 双图"}</dd>
+                      </div>
+                      <div>
+                        <dt>尺寸</dt>
+                        <dd className="admin-mono">
+                          {room.mapGroup.rows} × {room.mapGroup.cols}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>地图</dt>
+                        <dd>
+                          {room.mapGroup.maps.map((map) => (
+                            <div key={map.slot}>
+                              {map.slot}：{map.name}
+                            </div>
+                          ))}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>兵力方案</dt>
+                        <dd>
+                          {room.mapGroup.troopProfile.name} v{room.mapGroup.troopProfile.version}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section className="admin-detail-group">
+                    <SectionHeader title="材料" />
+                    <dl className="admin-detail-list">
+                      <div>
+                        <dt>玩家 1 指导语</dt>
+                        <dd>
+                          {room.instructions.player1.name} v{room.instructions.player1.version}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>玩家 2 指导语</dt>
+                        <dd>
+                          {room.instructions.player2.name} v{room.instructions.player2.version}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>问卷</dt>
+                        <dd>
+                          {room.questionnaire.name} v{room.questionnaire.version}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section className="admin-detail-group">
+                    <SectionHeader title="报酬（继承自地图组）" />
+                    <dl className="admin-detail-list">
+                      <div>
+                        <dt>基础费</dt>
+                        <dd className="admin-mono">{formatMoney(room.mapGroup.payment.basePayCents)}</dd>
+                      </div>
+                      <div>
+                        <dt>绩效单价</dt>
+                        <dd className="admin-mono">
+                          {formatMoney(room.mapGroup.payment.performanceRateCents)} / 士兵
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>绩效保底</dt>
+                        <dd className="admin-mono">{formatMoney(room.mapGroup.payment.performanceFloorCents)}</dd>
+                      </div>
+                      <div>
+                        <dt>绩效上限</dt>
+                        <dd className="admin-mono">{formatMoney(room.mapGroup.payment.performanceCapCents)}</dd>
+                      </div>
+                      <div>
+                        <dt>到场费</dt>
+                        <dd className="admin-mono">{formatMoney(room.mapGroup.payment.showupPayCents)}</dd>
+                      </div>
+                      <div>
+                        <dt>量表费</dt>
+                        <dd className="admin-mono">{formatMoney(room.mapGroup.payment.scalePayCents ?? 0)}</dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section className="admin-detail-group">
+                    <SectionHeader title="窗口与记录" />
+                    <dl className="admin-detail-list">
+                      <div>
+                        <dt>等待窗口</dt>
+                        <dd>{formatDuration(room.waitWindowSeconds)}</dd>
+                      </div>
+                      <div>
+                        <dt>重连窗口</dt>
+                        <dd>{formatDuration(room.reconnectWindowSeconds)}</dd>
+                      </div>
+                      <div>
+                        <dt>配置锁定</dt>
+                        <dd>{room.configLockedAt ? formatDateTime(room.configLockedAt) : "未锁定"}</dd>
+                      </div>
+                      <div>
+                        <dt>发布时间</dt>
+                        <dd>{formatDateTime(room.publishedAt)}</dd>
+                      </div>
+                      <div>
+                        <dt>创建时间</dt>
+                        <dd>{formatDateTime(room.createdAt)}</dd>
+                      </div>
+                    </dl>
+                  </section>
+                </div>
+              )}
+            </section>
+
+            <section className="admin-card room-overview-side">
+              <CardHeader icon={LayoutGrid} title="地图预览" />
+              <RoomMapPreview
+                mapGroup={previewMapGroup}
+                loading={optionsLoading || previewLoading}
+                error={previewError}
+              />
+            </section>
+          </div>
         </div>
       ) : null}
 
@@ -1406,7 +1536,17 @@ export function RoomDetailPage() {
           aria-labelledby="room-tab-bookings"
         >
           <section className="admin-card">
-            <CardHeader title="添加预约" />
+            <CardHeader
+              icon={UserPlus}
+              title="添加预约"
+              meta={
+                <span>
+                  {searchingParticipants
+                    ? "正在加载候选参与者"
+                    : `候选 ${candidates?.length ?? 0} 人`}
+                </span>
+              }
+            />
             {!["open", "full"].includes(room.status) ? (
               <InlineNotice tone="warning">
                 只有可报名或已满状态的房间可以添加预约。当前状态：{room.status}。
@@ -1454,18 +1594,16 @@ export function RoomDetailPage() {
                 <UserPlus size={15} />
                 {addingBooking ? "添加中" : "添加预约"}
               </button>
-              <span className="admin-hint">
-                {searchingParticipants ? "正在加载候选参与者" : `候选 ${candidates?.length ?? 0} 人`}
-              </span>
             </form>
             {bookingError ? <InlineNotice tone="error">{bookingError}</InlineNotice> : null}
-            <p className="admin-hint" style={{ marginBottom: 0 }}>
+            <p className="admin-hint">
               参与者必须已签署当前知情同意书，且没有其他有效预约。
             </p>
           </section>
 
           <section className="admin-card">
             <CardHeader
+              icon={CalendarDays}
               title="预约名单"
               meta={<span>共 {detail.bookings.length} 条记录</span>}
             />
@@ -1476,8 +1614,7 @@ export function RoomDetailPage() {
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>姓名</th>
-                      <th>手机号</th>
+                      <th>参与者</th>
                       <th>参与者状态</th>
                       <th>预约状态</th>
                       <th>到场时间</th>
@@ -1488,8 +1625,10 @@ export function RoomDetailPage() {
                   <tbody>
                     {detail.bookings.map((booking) => (
                       <tr key={booking.id}>
-                        <td>{booking.name}</td>
-                        <td className="admin-mono">{booking.phoneMasked}</td>
+                        <td>
+                          {booking.name}
+                          <div className="admin-cell-sub admin-mono">{booking.phoneMasked}</div>
+                        </td>
                         <td>
                           <ParticipantStatusChip status={booking.participantStatus} />
                         </td>
@@ -1581,17 +1720,18 @@ export function RoomDetailPage() {
             <>
               <section className="admin-card">
                 <CardHeader
+                  icon={Activity}
                   title="运行状态"
                   meta={<span>自动刷新 3 秒</span>}
                 />
-                <div className="admin-monitor-panel">
-                  <div className="admin-monitor-stat">
-                    <div className="admin-monitor-stat-label">阶段</div>
-                    <div className="admin-monitor-stat-value">{phaseLabel(monitor.phase)}</div>
+                <div className="room-console-stats">
+                  <div className="room-console-stat">
+                    <div className="room-console-stat-label">阶段</div>
+                    <div className="room-console-stat-value">{phaseLabel(monitor.phase)}</div>
                   </div>
-                  <div className="admin-monitor-stat">
-                    <div className="admin-monitor-stat-label">Trial / 回合</div>
-                    <div className="admin-monitor-stat-value">
+                  <div className="room-console-stat">
+                    <div className="room-console-stat-label">Trial / 回合</div>
+                    <div className="room-console-stat-value">
                       {monitor.trialIndex === null || monitor.trialIndex === undefined
                         ? "—"
                         : monitor.trialIndex + 1}
@@ -1599,17 +1739,17 @@ export function RoomDetailPage() {
                       {monitor.round ?? "—"}
                     </div>
                   </div>
-                  <div className="admin-monitor-stat">
-                    <div className="admin-monitor-stat-label">回合倒计时</div>
-                    <div className="admin-timer-countdown">
+                  <div className="room-console-stat">
+                    <div className="room-console-stat-label">回合倒计时</div>
+                    <div className="room-console-stat-value">
                       {monitor.turnDeadline
                         ? formatCountdown(secondsUntil(monitor.turnDeadline, now))
                         : "—"}
                     </div>
                   </div>
-                  <div className="admin-monitor-stat">
-                    <div className="admin-monitor-stat-label">休息倒计时</div>
-                    <div className="admin-timer-countdown">
+                  <div className="room-console-stat">
+                    <div className="room-console-stat-label">休息倒计时</div>
+                    <div className="room-console-stat-value">
                       {monitor.restDeadline
                         ? formatCountdown(secondsUntil(monitor.restDeadline, now))
                         : "—"}
@@ -1620,6 +1760,7 @@ export function RoomDetailPage() {
 
               <section className="admin-card">
                 <CardHeader
+                  icon={Users}
                   title="参与者"
                   meta={<span>{monitor.participants.length} 人</span>}
                 />
@@ -1643,14 +1784,15 @@ export function RoomDetailPage() {
                         {monitorParticipantRows.map(({ monitor: participant, detail: detailParticipant }) => (
                           <tr key={participant.role}>
                             <td>
-                              玩家 {participant.role} · {participant.name}
+                              {participant.name}
+                              <div className="admin-cell-sub">玩家 {participant.role}</div>
                             </td>
                             <td>
-                              {participant.online ? (
-                                <span style={{ color: "var(--admin-success)" }}>在线</span>
-                              ) : (
-                                <span style={{ color: "var(--admin-error)" }}>离线</span>
-                              )}
+                              <span
+                                className={`room-presence ${participant.online ? "is-online" : "is-offline"}`}
+                              >
+                                {participant.online ? "在线" : "离线"}
+                              </span>
                             </td>
                             <td>{participant.instructionCompleted ? "已完成" : "未完成"}</td>
                             <td>
@@ -1699,62 +1841,8 @@ export function RoomDetailPage() {
               </section>
 
               <section className="admin-card">
-                <CardHeader title="房间操作" />
+                <CardHeader icon={Settings2} title="房间操作" />
                 <div className="admin-action-list">
-                  <div className="admin-action-row">
-                    <div className="admin-action-main">
-                      <div className="admin-action-title">强制归档</div>
-                      <div className="admin-action-detail">
-                        {canForceArchive
-                          ? "选择结束原因后归档，操作不可撤销。"
-                          : "房间已归档，不能再次归档。"}
-                      </div>
-                      {canForceArchive ? (
-                        <Field
-                          label="结束原因"
-                          htmlFor="archive-reason"
-                          className="admin-action-field"
-                        >
-                          <select
-                            id="archive-reason"
-                            className="admin-select"
-                            value={archiveReason}
-                            onChange={(event) => setArchiveReasonChoice(event.target.value)}
-                          >
-                            {archiveOptions.map((reason) => (
-                              <option key={reason} value={reason}>
-                                {ARCHIVE_REASON_LABELS[reason]}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      ) : null}
-                    </div>
-                    <div className="admin-action-controls">
-                      {detail.archiveReasonCorrectionOptions.length > 0 ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary"
-                          onClick={openArchiveCorrection}
-                          disabled={actionBusy !== null}
-                          data-testid="room-correct-archive-reason"
-                        >
-                          <Archive size={15} />
-                          更正结束原因
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-danger"
-                        onClick={() => void forceArchive()}
-                        disabled={actionBusy !== null || !canForceArchive}
-                      >
-                        <Archive size={15} />
-                        强制归档
-                      </button>
-                    </div>
-                  </div>
-
                   <div className="admin-action-row">
                     <div className="admin-action-main">
                       <div className="admin-action-title">等待窗口</div>
@@ -1806,12 +1894,12 @@ export function RoomDetailPage() {
                 {questionnaireLinks.length > 0 ? (
                   <div className="admin-import-report">
                     <SectionHeader title="问卷链接" />
-                    {questionnaireLinks.map((link) => (
-                      <div key={link.participantId} style={{ marginBottom: "10px" }}>
-                        <div className="admin-hint">
-                          {participantNameById.get(link.participantId) ?? link.participantId}
-                        </div>
-                        <div className="admin-inline-actions">
+                    <div className="room-link-list">
+                      {questionnaireLinks.map((link) => (
+                        <div className="room-link-row" key={link.participantId}>
+                          <span className="room-link-name">
+                            {participantNameById.get(link.participantId) ?? link.participantId}
+                          </span>
                           <span className="admin-url-cell">{link.url}</span>
                           <button
                             type="button"
@@ -1822,76 +1910,152 @@ export function RoomDetailPage() {
                             复制
                           </button>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 ) : null}
-              </section>
-
-              <section className="admin-card">
-                <CardHeader title="Timer 与事件" />
-                <div className="admin-grid admin-grid-2">
-                  <div>
-                    <SectionHeader title="Timers" />
-                    {monitor.timers.length === 0 ? (
-                      <p className="admin-hint">暂无计时器。</p>
-                    ) : (
-                      <div className="admin-table-wrap">
-                        <table className="admin-table admin-compact-table">
-                          <thead>
-                            <tr>
-                              <th>类型</th>
-                              <th>到期时间</th>
-                              <th>状态</th>
-                              <th>触发时间</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {monitor.timers.map((timer, index) => (
-                              <tr key={`${timer.kind}-${index}`}>
-                                <td className="admin-mono">{timer.kind}</td>
-                                <td>{formatDateTime(timer.dueAt)}</td>
-                                <td>{timer.status}</td>
-                                <td>{formatDateTime(timer.firedAt)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <SectionHeader title="最近事件" />
-                    {monitor.events.length === 0 ? (
-                      <p className="admin-hint">暂无事件。</p>
-                    ) : (
-                      <div className="admin-import-errors" style={{ maxHeight: "320px" }}>
-                        {monitor.events.map((event, index) => (
-                          <div
-                            key={`${event.type}-${index}`}
-                            style={{
-                              padding: "8px 0",
-                              borderBottom: "1px solid var(--admin-border)",
-                              fontSize: "0.8125rem",
-                            }}
+                <div className="room-danger-zone">
+                  <SectionHeader title="归档管理" meta={<span>归档后不能恢复</span>} />
+                  <div className="admin-action-list">
+                    <div className="admin-action-row">
+                      <div className="admin-action-main">
+                        <div className="admin-action-title">强制归档</div>
+                        <div className="admin-action-detail">
+                          {canForceArchive
+                            ? "选择结束原因后归档，操作不可撤销。"
+                            : "房间已归档，不能再次归档。"}
+                        </div>
+                        {canForceArchive ? (
+                          <Field
+                            label="结束原因"
+                            htmlFor="archive-reason"
+                            className="admin-action-field"
                           >
-                            <div className="admin-inline-actions" style={{ justifyContent: "space-between" }}>
-                              <span className="admin-event-type">{event.type}</span>
-                              <span className="admin-hint">{formatDateTime(event.createdAt)}</span>
-                            </div>
-                            {event.payload ? (
-                              <JsonDetails value={event.payload} label="事件数据" />
-                            ) : null}
-                          </div>
-                        ))}
+                            <select
+                              id="archive-reason"
+                              className="admin-select"
+                              value={archiveReason}
+                              onChange={(event) => setArchiveReasonChoice(event.target.value)}
+                            >
+                              {archiveOptions.map((reason) => (
+                                <option key={reason} value={reason}>
+                                  {ARCHIVE_REASON_LABELS[reason]}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        ) : null}
                       </div>
-                    )}
+                      <div className="admin-action-controls">
+                        {detail.archiveReasonCorrectionOptions.length > 0 ? (
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary"
+                            onClick={openArchiveCorrection}
+                            disabled={actionBusy !== null}
+                            data-testid="room-correct-archive-reason"
+                          >
+                            <Archive size={15} />
+                            更正结束原因
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-danger"
+                          onClick={() => void forceArchive()}
+                          disabled={actionBusy !== null || !canForceArchive}
+                        >
+                          <Archive size={15} />
+                          强制归档
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </section>
 
+              <div className="room-console-grid">
+                <section className="admin-card">
+                  <CardHeader
+                    icon={TimerReset}
+                    title="计时器"
+                    meta={<span>{monitor.timers.length} 条</span>}
+                  />
+                  {monitor.timers.length === 0 ? (
+                    <p className="admin-hint">暂无计时器。</p>
+                  ) : (
+                    <div className="admin-table-wrap">
+                      <table className="admin-table admin-compact-table">
+                        <thead>
+                          <tr>
+                            <th>类型</th>
+                            <th>到期时间</th>
+                            <th>状态</th>
+                            <th>触发时间</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {monitor.timers.map((timer, index) => (
+                            <tr key={`${timer.kind}-${index}`}>
+                              <td className="admin-mono">{timer.kind}</td>
+                              <td>{formatDateTime(timer.dueAt)}</td>
+                              <td>{timer.status}</td>
+                              <td>{formatDateTime(timer.firedAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <section className="admin-card">
+                  <CardHeader
+                    icon={History}
+                    title="最近事件"
+                    meta={<span>{monitor.events.length} 条</span>}
+                  />
+                  {monitor.events.length === 0 ? (
+                    <p className="admin-hint">暂无事件。</p>
+                  ) : (
+                    <div className="admin-table-wrap">
+                      <table className="admin-table admin-compact-table">
+                        <thead>
+                          <tr>
+                            <th>事件</th>
+                            <th>时间</th>
+                            <th>数据</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {monitor.events.map((event, index) => (
+                            <tr key={`${event.type}-${index}`}>
+                              <td>
+                                <span className="admin-event-type">{event.type}</span>
+                              </td>
+                              <td>{formatDateTime(event.createdAt)}</td>
+                              <td>
+                                {event.payload ? (
+                                  <JsonDetails value={event.payload} label="事件数据" />
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+
               <section className="admin-card">
-                <CardHeader title="Trial 记录" />
+                <CardHeader
+                  icon={History}
+                  title="Trial 记录"
+                  meta={<span>{monitor.trials.length} 条</span>}
+                />
                 {monitor.trials.length === 0 ? (
                   <p className="admin-hint">暂无 Trial 记录。</p>
                 ) : (
@@ -1936,7 +2100,7 @@ export function RoomDetailPage() {
           aria-labelledby="room-tab-data"
         >
           <section className="admin-card">
-            <CardHeader title="数据导出" />
+            <CardHeader icon={Download} title="数据导出" />
             <div className="admin-btn-row">
               <button
                 type="button"
@@ -1957,89 +2121,43 @@ export function RoomDetailPage() {
                 下载分析 ZIP
               </button>
             </div>
-            <p className="admin-hint" style={{ marginTop: "12px", marginBottom: 0 }}>
+            <p className="admin-hint room-card-note">
               分析 ZIP 使用假名分析编号，不包含姓名和手机号。
             </p>
           </section>
 
           <section className="admin-card">
             <CardHeader
-              title="参与者数据状态"
-              meta={detail.jatosStudyCode ? <span>JATOS study code: {detail.jatosStudyCode}</span> : undefined}
+              icon={Link2}
+              title="问卷链接"
+              meta={
+                <span>
+                  {room.status === "questionnaire"
+                    ? "问卷阶段"
+                    : isEarlyExitArchive(room)
+                      ? "提前结束待问卷"
+                      : "当前不在问卷阶段"}
+                </span>
+              }
               actions={
-                <>
-                  <button
-                    type="button"
-                    className="admin-btn admin-btn-secondary admin-btn-sm"
-                    onClick={() => void resendQuestionnaire()}
-                    disabled={actionBusy !== null || !canResendQuestionnaire}
-                  >
-                    <Send size={14} />
-                    获取问卷链接
-                  </button>
-                  {detail.jatosAdminUrl ? (
-                    <a
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      href={detail.jatosAdminUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <ExternalLink size={14} />
-                      打开 JATOS 后台
-                    </a>
-                  ) : null}
-                </>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-secondary admin-btn-sm"
+                  onClick={() => void resendQuestionnaire()}
+                  disabled={actionBusy !== null || !canResendQuestionnaire}
+                >
+                  <Send size={14} />
+                  获取问卷链接
+                </button>
               }
             />
-            {detail.participants.length === 0 ? (
-              <EmptyState compact title="暂无参与者" />
+            {questionnaireLinks.length === 0 ? (
+              <p className="admin-hint room-card-note">尚未生成链接。</p>
             ) : (
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>角色</th>
-                      <th>分析编号</th>
-                      <th>姓名</th>
-                      <th>指导语完成</th>
-                      <th>理解测验</th>
-                      <th>问卷状态</th>
-                      <th>完成时间</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.participants.map((participant) => (
-                      <tr key={participant.id}>
-                        <td>玩家 {participant.role}</td>
-                        <td className="admin-mono">{participant.analysisCode}</td>
-                        <td>
-                          {participant.name}
-                          <div className="admin-cell-sub">{participant.phoneMasked}</div>
-                        </td>
-                        <td>{participant.instructionCompletedAt ? "已完成" : "未完成"}</td>
-                        <td>
-                          {participant.comprehensionPassedAt
-                            ? `通过（${participant.comprehensionAttempts} 次）`
-                            : participant.comprehensionAttempts > 0
-                              ? `未通过（${participant.comprehensionAttempts} 次）`
-                              : "未提交"}
-                        </td>
-                        <td>
-                          <QuestionnaireStatusChip status={participant.questionnaireStatus} />
-                        </td>
-                        <td>{formatDateTime(participant.completedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {questionnaireLinks.length > 0 ? (
-              <div className="admin-import-report">
-                <h3>问卷链接</h3>
+              <div className="room-link-list">
                 {questionnaireLinks.map((link) => (
-                  <div key={link.participantId} className="admin-inline-actions" style={{ marginBottom: "8px" }}>
-                    <span className="admin-hint">
+                  <div className="room-link-row" key={link.participantId}>
+                    <span className="room-link-name">
                       {participantNameById.get(link.participantId) ?? link.participantId}
                     </span>
                     <span className="admin-url-cell">{link.url}</span>
@@ -2054,17 +2172,35 @@ export function RoomDetailPage() {
                   </div>
                 ))}
               </div>
-            ) : null}
+            )}
           </section>
 
           <section className="admin-card">
             <CardHeader
+              icon={Database}
               title="从 JATOS 补齐问卷结果"
-              meta={<span>按结果 ID 幂等保存</span>}
+              meta={
+                <>
+                  {detail.jatosStudyCode ? (
+                    <span className="admin-mono">study code {detail.jatosStudyCode}</span>
+                  ) : null}
+                  <span>按结果 ID 幂等保存</span>
+                </>
+              }
+              actions={
+                detail.jatosAdminUrl ? (
+                  <a
+                    className="admin-btn admin-btn-secondary admin-btn-sm"
+                    href={detail.jatosAdminUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink size={14} />
+                    打开 JATOS 后台
+                  </a>
+                ) : undefined
+              }
             />
-            <p className="admin-hint">
-              使用 JATOS 后台的结果 ID 和答案 JSON 补齐平台副本。
-            </p>
             <form onSubmit={submitJatos}>
               <div className="admin-form-row">
                 <Field label="参与者" htmlFor="jatos-participant">
@@ -2124,19 +2260,66 @@ export function RoomDetailPage() {
                   value={jatosAnswers}
                   onChange={(event) => setJatosAnswers(event.target.value)}
                   placeholder='{"q1": "option_a"}'
-                  style={{ minHeight: "120px" }}
                 />
               </Field>
               {jatosError ? <InlineNotice tone="error">{jatosError}</InlineNotice> : null}
-              <button
-                type="submit"
-                className="admin-btn admin-btn-primary"
-                disabled={jatosSubmitting}
-                data-testid="jatos-import-submit"
-              >
-                {jatosSubmitting ? "补齐中" : "补齐结果"}
-              </button>
+              <div className="admin-submit-row">
+                <button
+                  type="submit"
+                  className="admin-btn admin-btn-primary"
+                  disabled={jatosSubmitting}
+                  data-testid="jatos-import-submit"
+                >
+                  {jatosSubmitting ? "补齐中" : "补齐结果"}
+                </button>
+              </div>
             </form>
+          </section>
+
+          <section className="admin-card">
+            <CardHeader
+              icon={History}
+              title="配置记录"
+              meta={<span>共 {detail.configRevisions.length} 次变更</span>}
+            />
+            <SectionHeader title="变更历史" />
+            {detail.configRevisions.length === 0 ? (
+              <p className="admin-hint">暂无配置变更记录。</p>
+            ) : (
+              <div className="admin-table-wrap">
+                <table className="admin-table admin-compact-table">
+                  <thead>
+                    <tr>
+                      <th>版本</th>
+                      <th>记录时间</th>
+                      <th>配置</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...detail.configRevisions].reverse().map((revision) => (
+                      <tr key={revision.revision}>
+                        <td className="admin-mono">#{revision.revision}</td>
+                        <td>{formatDateTime(revision.createdAt)}</td>
+                        <td>
+                          <JsonDetails value={revision.config} label="查看配置" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="admin-form-section">
+              <SectionHeader
+                title="配置快照"
+                meta={detail.configSnapshot ? <span>已锁定</span> : <span>未锁定</span>}
+              />
+              {detail.configSnapshot ? (
+                <JsonDetails value={detail.configSnapshot} label="查看最终配置快照" />
+              ) : (
+                <p className="admin-hint">房间尚未锁定配置。进入指导语阶段时会生成配置快照。</p>
+              )}
+            </div>
           </section>
         </div>
       ) : null}
@@ -2150,7 +2333,15 @@ export function RoomDetailPage() {
         >
           <section className="admin-card">
             <CardHeader
-              title="房间付款"
+              icon={Wallet}
+              title="付款明细"
+              meta={
+                detail.payments.length === 0
+                  ? "尚无付款记录"
+                  : pendingPayments.length > 0
+                    ? `共 ${detail.payments.length} 笔 · 待支付 ${pendingPayments.length} 笔 ${formatMoney(pendingPaymentCents)}`
+                    : `共 ${detail.payments.length} 笔`
+              }
               actions={
                 <button
                   type="button"
@@ -2175,7 +2366,6 @@ export function RoomDetailPage() {
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>分析编号</th>
                       <th>参与者</th>
                       <th>来源</th>
                       <th className="admin-num">基础费</th>
@@ -2192,8 +2382,12 @@ export function RoomDetailPage() {
                   <tbody>
                     {detail.payments.map((payment, index) => (
                       <tr key={payment.id ?? index}>
-                        <td className="admin-mono">{payment.analysisCode ?? "—"}</td>
-                        <td>{payment.name ?? "—"}</td>
+                        <td>
+                          {payment.name ?? "—"}
+                          <div className="admin-cell-sub admin-mono">
+                            {payment.analysisCode ?? "无分析编号"}
+                          </div>
+                        </td>
                         <td>{paymentSourceLabel(payment.source)}</td>
                         <td className="admin-amount">{formatMoney(payment.basePayCents)}</td>
                         <td className="admin-amount">{formatMoney(payment.performancePayCents)}</td>

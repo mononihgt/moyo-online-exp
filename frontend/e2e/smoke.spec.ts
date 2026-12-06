@@ -169,14 +169,17 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
 
   await page.getByTestId("nav-rooms").click();
   await expect(page.locator("h1.admin-page-title")).toHaveText("房间");
-  const sectionFilter = page.getByTestId("room-section-filter");
-  await expect(sectionFilter).toHaveValue("draft");
-  const sectionTexts = (await sectionFilter.locator("option").allTextContents()).map(
-    (text) => text.trim(),
+  await expect(page.getByTestId("room-section-draft")).toHaveAttribute(
+    "aria-selected",
+    "true",
   );
-  expect(sectionTexts.map((text) => text.split("（")[0])).toEqual(ROOM_SECTIONS);
-  for (const text of sectionTexts) {
-    expect(text).toMatch(/（\d+）$/);
+  const sectionTabs = page.getByTestId("room-section-filter").getByRole("tab");
+  await expect(sectionTabs).toHaveCount(ROOM_SECTIONS.length);
+  for (const [index, label] of ROOM_SECTIONS.entries()) {
+    await expect(sectionTabs.nth(index)).toContainText(label);
+    await expect(sectionTabs.nth(index).locator(".rooms-tab-count")).toHaveText(
+      /^\d+$/,
+    );
   }
   await expect(page.getByTestId("room-create")).toBeVisible();
   await expect(page.getByTestId("room-batch-create")).toBeVisible();
@@ -188,7 +191,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
     table.getByRole("link", { name: "烟测开放房间", exact: true }),
   ).toHaveCount(0);
 
-  await sectionFilter.selectOption("open");
+  await page.getByTestId("room-section-open").click();
   await expect(
     table.getByRole("link", { name: "烟测开放房间", exact: true }),
   ).toBeVisible();
@@ -215,7 +218,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
     table.getByRole("link", { name: "烟测关闭房间", exact: true }),
   ).toHaveCount(0);
 
-  await sectionFilter.selectOption("draft");
+  await page.getByTestId("room-section-draft").click();
   await expect(
     table.getByRole("link", { name: "烟测关闭房间", exact: true }),
   ).toBeVisible();
@@ -224,7 +227,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
   await table
     .getByRole("link", { name: "烟测草稿房间", exact: true })
     .click();
-  await expect(page.locator("h1.admin-page-title")).toHaveText("房间详情");
+  await expect(page.locator("h1.admin-page-title")).toHaveText("烟测草稿房间");
   await expect(page.locator("[data-testid^='room-tab-']")).toHaveText(
     DETAIL_TABS,
   );
@@ -282,7 +285,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
   await table
     .getByRole("link", { name: "烟测开始锁定房间", exact: true })
     .click();
-  await expect(page.locator("h1.admin-page-title")).toHaveText("房间详情");
+  await expect(page.locator("h1.admin-page-title")).toHaveText("烟测开始锁定房间");
   await expect(page.getByTestId("room-edit")).toHaveCount(0);
   await expect(page.getByTestId("room-form-starts-at")).toHaveCount(0);
   await expect(page.locator("[data-testid^='room-tab-']")).toHaveText(
@@ -299,7 +302,17 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
   expect(new URL(page.url()).pathname).toBe("/admin/payments/bulk");
   await expect(page.getByTestId("bulk-range-from")).toBeVisible();
   await expect(page.getByTestId("bulk-range-to")).toBeVisible();
-  await expect(page.getByTestId("bulk-mark-paid")).toBeDisabled();
+  await page.waitForLoadState("networkidle");
+  if ((await page.getByTestId("bulk-summary").count()) > 0) {
+    const selectAll = page.getByTestId("bulk-select-all");
+    if (await selectAll.isChecked()) {
+      await selectAll.click();
+    }
+    await expect(page.getByTestId("bulk-mark-paid")).toBeDisabled();
+  } else {
+    await expect(page.getByText("该日期区间没有付款记录")).toBeVisible();
+    await expect(page.getByTestId("bulk-mark-paid")).toHaveCount(0);
+  }
 
   await page.getByTestId("nav-settings").click();
   await expect(page.locator("h1.admin-page-title")).toHaveText("设置");

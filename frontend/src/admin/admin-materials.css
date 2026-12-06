@@ -1,0 +1,433 @@
+/* 材料编辑页：指导语与兵力方案 */
+
+.admin-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 指导语 */
+
+.admin-material-field-wrap > .admin-field {
+  margin-bottom: 0;
+}
+
+.admin-material-placeholder {
+  color: var(--admin-subtle);
+}
+
+.admin-material-pane-head {
+  justify-content: space-between;
+}
+
+.admin-material-pane-label {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--admin-text-soft);
+}
+
+.admin-material-textarea {
+  min-height: 480px;
+}
+
+.admin-material-preview {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-bg);
+  padding: 24px;
+  min-height: 480px;
+  max-height: 640px;
+  overflow-y: auto;
+}
+
+.admin-material-preview--readonly {
+  min-height: 96px;
+}
+
+.admin-material-preview .admin-preview {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-height: none;
+  overflow: visible;
+}
+
+.admin-material-preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  margin: 0;
+  border: 1px dashed var(--admin-border-strong);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-surface);
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-material-empty {
+  border: 1px dashed var(--admin-border-strong);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-surface);
+  padding: 24px;
+}
+
+.admin-material-empty p {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--admin-text);
+}
+
+.admin-material-empty span {
+  color: var(--admin-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-quiz-editor-card.admin-material-quiz-card {
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-surface);
+  box-shadow: none;
+}
+
+.admin-material-quiz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.admin-material-quiz-head strong {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--admin-text);
+}
+
+.admin-material-quiz-card > .admin-field {
+  margin-bottom: 16px;
+}
+
+.admin-material-quiz-card .admin-form-row {
+  margin-top: 16px;
+}
+
+.admin-material-quiz-card .admin-form-row .admin-field {
+  margin-bottom: 0;
+}
+
+.admin-material-quiz-card .admin-quiz-options {
+  margin-top: 16px;
+}
+
+.admin-material-quiz-card .admin-quiz-option-row input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--admin-accent);
+  flex: 0 0 auto;
+}
+
+.admin-material-quiz-prompt-input {
+  min-height: 64px;
+}
+
+.admin-material-quiz-note-input {
+  min-height: 56px;
+}
+
+.admin-material-file-input {
+  width: 100%;
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+
+.admin-material-file-input::file-selector-button {
+  margin-right: 12px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--radius-admin-sm);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-material-quiz-readonly {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-material-quiz-readonly:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.admin-material-quiz-prompt {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--admin-text);
+}
+
+.admin-material-quiz-readonly img {
+  display: block;
+  max-width: 320px;
+  margin-bottom: 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-sm);
+}
+
+.admin-material-option-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-material-option-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--admin-text-soft);
+}
+
+.admin-material-quiz-note {
+  margin: 8px 0 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-material-assets-meta {
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-material-page .admin-media-strip {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.admin-material-page .admin-media-card img {
+  height: 72px;
+}
+
+.admin-material-page .admin-media-card-info {
+  padding: 8px;
+}
+
+.admin-material-asset-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-material-asset-line .admin-media-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-material-asset-line .admin-material-assets-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.admin-media-hash-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-admin-sm);
+  background: transparent;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+
+.admin-media-hash-btn:hover {
+  background: var(--admin-surface-strong);
+  color: var(--admin-text);
+}
+
+.admin-media-hash-btn:focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+  color: var(--admin-text);
+}
+
+.admin-material-page .admin-media-card-info .admin-btn {
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.admin-material-copy-note {
+  margin: 0 0 16px;
+}
+
+.admin-material-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-error);
+}
+
+.admin-material-danger:hover:not(:disabled),
+.admin-material-danger:focus-visible {
+  background: var(--admin-error-soft);
+  border-color: var(--admin-error-line);
+}
+
+/* 兵力方案 */
+
+.admin-troop-table tbody tr {
+  height: 48px;
+}
+
+.admin-table.admin-troop-table td {
+  padding: 4px 16px;
+}
+
+.admin-troop-row-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.admin-material-row-col {
+  width: 96px;
+}
+
+.admin-material-num-cell {
+  text-align: right;
+}
+
+.admin-troop-table .admin-num-input {
+  text-align: right;
+}
+
+.admin-troop-row-no {
+  flex: 0 0 auto;
+  min-width: 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-material-ratio-cell {
+  width: 180px;
+  min-width: 180px;
+}
+
+.admin-troop-ratio-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-troop-ratio-text {
+  flex: 0 0 auto;
+  color: var(--admin-text-soft);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-material-action-cell {
+  width: 88px;
+  text-align: right;
+}
+
+.admin-troop-ratio {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 32px;
+  max-width: 80px;
+  height: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-sm);
+  background: var(--admin-surface);
+  overflow: hidden;
+}
+
+.admin-troop-ratio > span {
+  display: block;
+  flex: 1 1 0;
+  height: 100%;
+}
+
+.admin-troop-ratio-a {
+  background: var(--admin-text-soft);
+}
+
+.admin-troop-ratio-b {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--admin-border-strong) 0 3px,
+    var(--admin-surface-strong) 3px 6px
+  );
+}
+
+.admin-troop-ratio-empty {
+  color: var(--admin-subtle);
+  font-size: 13px;
+}
+
+/* 响应式 */
+
+@media (max-width: 1100px) {
+  .admin-material-preview:not(.admin-material-preview--readonly),
+  .admin-material-textarea {
+    min-height: 360px;
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-material-page .admin-subsection-head,
+  .admin-troop-page .admin-subsection-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-material-page .admin-subsection-head-meta,
+  .admin-troop-page .admin-subsection-head-meta {
+    width: 100%;
+  }
+
+  .admin-material-preview:not(.admin-material-preview--readonly),
+  .admin-material-textarea {
+    min-height: 280px;
+  }
+
+  .admin-material-quiz-head {
+    align-items: flex-start;
+  }
+}

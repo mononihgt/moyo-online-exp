@@ -1,7 +1,172 @@
+/* 房间列表与地图预览 */
+
+.rooms-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.rooms-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-surface);
+  overflow-x: auto;
+}
+
+.rooms-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-admin-sm);
+  background: transparent;
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rooms-tabs button:hover {
+  color: var(--admin-text);
+}
+
+.rooms-tabs button:focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+.rooms-tabs button.active {
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  box-shadow: var(--shadow-admin-card);
+}
+
+.rooms-tabs button.active .rooms-tab-count {
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent);
+}
+
+.rooms-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--admin-surface-strong);
+  color: var(--admin-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rooms-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rooms-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.rooms-capacity {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rooms-capacity-text {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-text);
+}
+
+.rooms-capacity-meter {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rooms-capacity-meter span {
+  width: 12px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--admin-surface-strong);
+}
+
+.rooms-capacity-meter span.is-filled {
+  background: var(--admin-text-soft);
+}
+
+.rooms-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.rooms-actions .admin-link-button {
+  font-size: 0.8125rem;
+}
+
+.rooms-actions .admin-link-button:disabled {
+  color: var(--admin-subtle);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.rooms-action-danger {
+  color: var(--admin-error);
+}
+
+.rooms-actions-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--admin-border);
+}
+
+.rooms-copy-source {
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-admin-md);
+  background: var(--admin-surface);
+}
+
+.rooms-copy-source > div {
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  .rooms-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rooms-toolbar-actions {
+    justify-content: flex-start;
+  }
+}
+
+/* 地图预览 */
+
 .room-map-preview {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .room-map-preview__toolbar {
@@ -15,14 +180,14 @@
 .room-map-preview__board-wrap {
   max-width: 100%;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
 }
 
 .room-map-preview__board {
   position: relative;
   line-height: 0;
   border: 1px solid var(--admin-border);
-  background: #ffffff;
+  background: var(--admin-bg);
 }
 
 .room-map-preview__board canvas {
@@ -46,16 +211,16 @@
   justify-content: center;
   width: 20px;
   height: 20px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #1c1c1e;
-  color: #1c1c1e;
-  font-size: 0.625rem;
+  background: var(--admin-bg);
+  border: 1px solid var(--admin-text);
+  color: var(--admin-text);
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .room-map-preview__marker-a .room-map-preview__marker-shape {
-  border-radius: 50%;
+  border-radius: 999px;
 }
 
 .room-map-preview__marker-b .room-map-preview__marker-shape {
@@ -68,10 +233,9 @@
 }
 
 .room-map-preview__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.room-map-preview__meta > div {
+  grid-template-columns: 4.5rem minmax(0, 1fr);
 }

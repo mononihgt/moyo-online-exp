@@ -108,6 +108,10 @@ export function BulkPaymentsPage() {
     () => selectedPayments.reduce((total, payment) => total + payment.totalCents, 0),
     [selectedPayments],
   );
+  const pendingTotalCents = useMemo(
+    () => selectablePayments.reduce((total, payment) => total + payment.totalCents, 0),
+    [selectablePayments],
+  );
   const selectedAll =
     selectablePayments.length > 0 && selectedPayments.length === selectablePayments.length;
   const selectedSome = selectedPayments.length > 0 && !selectedAll;
@@ -190,27 +194,12 @@ export function BulkPaymentsPage() {
     <div>
       <PageHeader
         title="批量付款"
+        meta="北京时间，含首尾两天"
         actions={
-          <>
-            <Link className="admin-btn admin-btn-secondary" to={backTo}>
-              <ArrowLeft size={16} />
-              返回付款列表
-            </Link>
-            <button
-              type="button"
-              className="admin-btn admin-btn-primary"
-              onClick={() => void markSelectedPaid()}
-              disabled={
-                selectedPayments.length === 0 || marking || rangeDirty || loading
-              }
-              data-testid="bulk-mark-paid"
-            >
-              <ListChecks size={16} />
-              {marking
-                ? "处理中"
-                : `批量标记已支付${selectedPayments.length > 0 ? `（${selectedPayments.length}）` : ""}`}
-            </button>
-          </>
+          <Link className="admin-btn admin-btn-secondary" to={backTo}>
+            <ArrowLeft size={16} />
+            返回付款列表
+          </Link>
         }
       />
 
@@ -239,25 +228,21 @@ export function BulkPaymentsPage() {
             data-testid="bulk-range-to"
           />
         </Field>
-        <div className="admin-bulk-range-actions">
+        <div className="admin-bulk-filter-actions">
           <button
             type="button"
-            className="admin-btn admin-btn-secondary"
+            className={`admin-btn ${rangeDirty ? "admin-btn-primary" : "admin-btn-secondary"}`}
             onClick={applyRange}
             disabled={draftRangeError !== null || loading}
             data-testid="bulk-refresh"
           >
             <RefreshCw size={16} className={loading ? "admin-spin" : undefined} />
-            刷新
+            {rangeDirty ? "应用日期" : "刷新"}
           </button>
         </div>
-        <div className="admin-filter-note">
-          <span className="admin-hint">
-            北京时间，含首尾两天。{rangeDirty ? "日期已修改，点击刷新应用。" : ""}
-          </span>
-          {draftRangeError ? <span className="admin-error">{draftRangeError}</span> : null}
-        </div>
       </div>
+
+      {draftRangeError ? <InlineNotice tone="error">{draftRangeError}</InlineNotice> : null}
 
       {error ? (
         <ErrorNotice
@@ -267,46 +252,66 @@ export function BulkPaymentsPage() {
       ) : null}
 
       {!loading && payments.length > 0 ? (
-        <div className="admin-bulk-summary" data-testid="bulk-summary">
-          <div className="admin-bulk-summary-item">
-            <span className="admin-hint">区间记录</span>
-            <strong>{payments.length} 笔</strong>
-          </div>
-          <div className="admin-bulk-summary-item">
-            <span className="admin-hint">待支付</span>
-            <strong>{selectablePayments.length} 笔</strong>
-          </div>
-          <div className="admin-bulk-summary-item admin-bulk-summary-selected">
-            <span className="admin-hint">已选</span>
-            <strong>{selectedPayments.length} 笔</strong>
-          </div>
-          <div className="admin-bulk-summary-item admin-bulk-summary-selected">
-            <span className="admin-hint">已选合计</span>
-            <strong data-testid="bulk-selected-total">
-              {formatMoney(selectedTotalCents)}
-            </strong>
+        <section className="admin-bulk-summary" data-testid="bulk-summary" aria-label="付款选择汇总">
+          <div className="admin-bulk-summary-stats">
+            <div className="admin-bulk-stat">
+              <span className="admin-bulk-stat-label">已选</span>
+              <strong className="admin-bulk-stat-value">
+                {selectedPayments.length}
+                <span className="admin-bulk-stat-unit">笔</span>
+              </strong>
+            </div>
+            <div
+              className={`admin-bulk-stat admin-bulk-stat--total${
+                selectedPayments.length === 0 ? " is-empty" : ""
+              }`}
+            >
+              <span className="admin-bulk-stat-label">已选合计</span>
+              <strong className="admin-bulk-stat-value" data-testid="bulk-selected-total">
+                {formatMoney(selectedTotalCents)}
+              </strong>
+            </div>
+            <div className="admin-bulk-stat">
+              <span className="admin-bulk-stat-label">待支付合计</span>
+              <strong className="admin-bulk-stat-value">{formatMoney(pendingTotalCents)}</strong>
+              <span className="admin-bulk-stat-sub">{selectablePayments.length} 笔待支付</span>
+            </div>
           </div>
           <div className="admin-bulk-summary-actions">
+            <div className="admin-bulk-selection-links">
+              <button
+                type="button"
+                className="admin-link-button"
+                onClick={selectAll}
+                disabled={selectablePayments.length === 0}
+                data-testid="bulk-select-all-button"
+              >
+                全选
+              </button>
+              <button
+                type="button"
+                className="admin-link-button"
+                onClick={invertSelection}
+                disabled={selectablePayments.length === 0}
+                data-testid="bulk-invert-selection"
+              >
+                反选
+              </button>
+            </div>
             <button
               type="button"
-              className="admin-btn admin-btn-secondary admin-btn-sm"
-              onClick={selectAll}
-              disabled={selectablePayments.length === 0}
-              data-testid="bulk-select-all-button"
+              className="admin-btn admin-btn-primary admin-bulk-mark-paid"
+              onClick={() => void markSelectedPaid()}
+              disabled={
+                selectedPayments.length === 0 || marking || rangeDirty || loading
+              }
+              data-testid="bulk-mark-paid"
             >
-              全选
-            </button>
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary admin-btn-sm"
-              onClick={invertSelection}
-              disabled={selectablePayments.length === 0}
-              data-testid="bulk-invert-selection"
-            >
-              反选
+              <ListChecks size={16} />
+              {marking ? "处理中" : "标记已支付"}
             </button>
           </div>
-        </div>
+        </section>
       ) : null}
 
       {loading ? (
@@ -316,93 +321,105 @@ export function BulkPaymentsPage() {
           icon={Wallet}
           compact
           title="该日期区间没有付款记录"
-          description="调整日期范围后点击刷新。"
+          description="调整日期范围后刷新。"
         />
       ) : (
-        <>
-          <div className="admin-table-wrap">
-            <table className="admin-table admin-bulk-table">
-              <thead>
-                <tr>
-                  <th className="admin-bulk-check-head">
-                    <input
-                      type="checkbox"
-                      aria-label="全选待支付记录"
-                      checked={selectedAll}
-                      ref={(node) => {
-                        if (node) node.indeterminate = selectedSome;
-                      }}
-                      onChange={(event) => {
-                        if (event.target.checked) {
-                          selectAll();
-                        } else {
-                          setSelectedIds(new Set());
-                        }
-                      }}
-                      disabled={selectablePayments.length === 0}
-                      data-testid="bulk-select-all"
-                    />
-                  </th>
-                  <th>姓名</th>
-                  <th>来源</th>
-                  <th>支付宝手机号</th>
-                  <th>参与日期</th>
-                  <th className="admin-num">金额</th>
-                  <th>状态</th>
-                  <th>支付时间</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((payment) => {
-                  const selectable = payment.status === "pending";
-                  return (
-                    <tr
-                      key={payment.paymentId}
-                      data-testid={`bulk-payment-row-${payment.paymentId}`}
-                    >
-                      <td className="admin-bulk-check-cell">
-                        <input
-                          type="checkbox"
-                          aria-label={`选择 ${payment.name} 的付款`}
-                          checked={selectable && selectedIds.has(payment.paymentId)}
-                          disabled={!selectable}
-                          onChange={() => togglePayment(payment.paymentId)}
-                          data-testid={`bulk-payment-checkbox-${payment.paymentId}`}
-                        />
-                      </td>
-                      <td>{payment.name}</td>
-                      <td>{paymentSourceLabel(payment.source)}</td>
-                      <td className="admin-mono admin-bulk-phone">
-                        {payment.alipayPhone ?? payment.phone}
+        <div className="admin-table-wrap">
+          <table className="admin-table admin-bulk-table">
+            <thead>
+              <tr>
+                <th className="admin-bulk-check-head">
+                  <input
+                    type="checkbox"
+                    aria-label="全选待支付记录"
+                    checked={selectedAll}
+                    ref={(node) => {
+                      if (node) node.indeterminate = selectedSome;
+                    }}
+                    onChange={(event) => {
+                      if (event.target.checked) {
+                        selectAll();
+                      } else {
+                        setSelectedIds(new Set());
+                      }
+                    }}
+                    disabled={selectablePayments.length === 0}
+                    data-testid="bulk-select-all"
+                  />
+                </th>
+                <th>参与者</th>
+                <th>房间</th>
+                <th className="admin-num">金额</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((payment) => {
+                const selectable = payment.status === "pending";
+                return (
+                  <tr
+                    key={payment.paymentId}
+                    data-testid={`bulk-payment-row-${payment.paymentId}`}
+                  >
+                    <td className="admin-bulk-check-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={`选择 ${payment.name} 的付款`}
+                        checked={selectable && selectedIds.has(payment.paymentId)}
+                        disabled={!selectable}
+                        onChange={() => togglePayment(payment.paymentId)}
+                        data-testid={`bulk-payment-checkbox-${payment.paymentId}`}
+                      />
+                    </td>
+                    <td>
+                      <div className="admin-cell-stack">
+                        <span className="admin-bulk-name">{payment.name}</span>
+                        <span className="admin-mono admin-bulk-phone">
+                          {payment.alipayPhone ?? payment.phone}
+                        </span>
                         {payment.alipayPhone === null ? (
-                          <div className="admin-cell-sub">未录入支付宝手机号，显示登录手机号</div>
-                        ) : null}
-                      </td>
-                      <td>
-                        <div className="admin-cell-stack">
-                          <span>{formatDateTime(payment.roomStartsAt)}</span>
                           <span className="admin-cell-sub">
-                            {payment.archiveReason
-                              ? ARCHIVE_REASON_LABELS[payment.archiveReason]
-                              : "—"}
+                            未录入支付宝手机号，显示登录手机号
                           </span>
-                        </div>
-                      </td>
-                      <td className="admin-amount admin-total">{formatMoney(payment.totalCents)}</td>
-                      <td>
+                        ) : null}
+                        {(payment.source ?? "computed") !== "computed" ? (
+                          <span className="admin-cell-sub">
+                            {paymentSourceLabel(payment.source)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="admin-cell-stack">
+                        <span className="admin-nowrap">
+                          {formatDateTime(payment.roomStartsAt)}
+                        </span>
+                        <span className="admin-cell-sub">
+                          {payment.archiveReason
+                            ? ARCHIVE_REASON_LABELS[payment.archiveReason]
+                            : "—"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="admin-amount admin-total">
+                      {formatMoney(payment.totalCents)}
+                    </td>
+                    <td>
+                      <div className="admin-cell-stack admin-bulk-status">
                         <PaymentStatusChip status={payment.status} />
-                      </td>
-                      <td>{payment.paidAt ? formatDateTime(payment.paidAt) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="admin-hint">
-            已支付记录不可勾选；批量操作只提交勾选的待支付记录。
-          </p>
-        </>
+                        {payment.paidAt ? (
+                          <span className="admin-cell-sub admin-nowrap">
+                            支付 {formatDateTime(payment.paidAt)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

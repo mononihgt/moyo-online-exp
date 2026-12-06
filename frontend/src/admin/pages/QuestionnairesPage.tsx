@@ -4,7 +4,6 @@ import {
   ArrowUp,
   CheckCircle2,
   ClipboardList,
-  Eye,
   Lock,
   Plus,
   Save,
@@ -38,8 +37,30 @@ import {
   useUi,
 } from "../ui";
 import { QUESTION_TYPE_LABELS } from "../labels";
+import "../admin-questionnaire-builder.css";
 
 type Selection = string | "new" | null;
+
+interface VersionGroup {
+  name: string;
+  items: QuestionnaireVersion[];
+}
+
+function groupVersionsByName(versions: QuestionnaireVersion[]): VersionGroup[] {
+  const groups: VersionGroup[] = [];
+  const byName = new Map<string, VersionGroup>();
+  for (const version of versions) {
+    const group = byName.get(version.name);
+    if (group) {
+      group.items.push(version);
+    } else {
+      const created: VersionGroup = { name: version.name, items: [version] };
+      byName.set(version.name, created);
+      groups.push(created);
+    }
+  }
+  return groups;
+}
 
 const PROTECTED_TYPES: ProtectedQuestionType[] = [
   "real_name",
@@ -457,9 +478,23 @@ function buildQuestionnairePayload(draft: QuestionnaireDraft): {
   return { name, schema, errors: [] };
 }
 
-function QuestionPreviewItem({ question }: { question: DraftQuestion }) {
+function QuestionPreviewItem({
+  question,
+  mediaById,
+}: {
+  question: DraftQuestion;
+  mediaById: Map<string, MediaAsset>;
+}) {
   const min = parseOptionalInteger(question.min);
   const max = parseOptionalInteger(question.max);
+  const selfValues = (question.selfValues || "")
+    .split(/[,，\s]+/)
+    .filter((value) => value !== "");
+  const otherValues = (question.otherValues || "")
+    .split(/[,，\s]+/)
+    .filter((value) => value !== "");
+  const image =
+    question.type === "rmet_item" ? mediaById.get(question.imageAssetId) : undefined;
   return (
     <div className="q-item">
       <div className="q-label">
@@ -468,9 +503,8 @@ function QuestionPreviewItem({ question }: { question: DraftQuestion }) {
       </div>
       {question.help.trim() ? <div className="q-help">{question.help}</div> : null}
       {isProtectedType(question.type) ? (
-        <div className="q-protected">
-          <Lock size={12} />
-          受保护字段 · 必填
+        <div className="q-badge-row">
+          <StatusChip tone="info">受保护字段 · 必填</StatusChip>
         </div>
       ) : null}
       {question.type === "single_choice" || question.type === "multiple_choice" ? (
@@ -518,10 +552,22 @@ function QuestionPreviewItem({ question }: { question: DraftQuestion }) {
         <input type="number" disabled aria-label="数字输入预览" />
       ) : null}
       {question.type === "real_name" ? (
-        <input type="text" disabled aria-label="真实姓名输入预览" placeholder="真实姓名" />
+        <input
+          type="text"
+          disabled
+          autoComplete="name"
+          aria-label="真实姓名输入预览"
+          placeholder="真实姓名"
+        />
       ) : null}
       {question.type === "alipay_phone" ? (
-        <input type="tel" disabled aria-label="支付宝手机号输入预览" placeholder="支付宝手机号" />
+        <input
+          type="tel"
+          disabled
+          autoComplete="tel"
+          aria-label="支付宝手机号输入预览"
+          placeholder="支付宝手机号"
+        />
       ) : null}
       {question.type === "identity_document" ? (
         <div className="q-identity-preview">
@@ -533,61 +579,117 @@ function QuestionPreviewItem({ question }: { question: DraftQuestion }) {
         </div>
       ) : null}
       {question.type === "svo_slider" ? (
-        <div className="q-scale">
-          {(question.selfValues || "")
-            .split(/[,，\s]+/)
-            .filter(Boolean)
-            .map((value, index) => (
-              <span key={index}>{value}</span>
-            ))}
+        <div>
+          {selfValues.length > 0 ? (
+            <div className="q-svo-grid">
+              {selfValues.map((value, index) => (
+                <div className="q-svo-cell" key={index}>
+                  <span className="q-svo-self">你 {value}</span>
+                  <span className="q-svo-other">对方 {otherValues[index] ?? "—"}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="q-note">尚未填写分配金额。</div>
+          )}
+          {question.example ? <div className="q-note">说明中的只读示例条</div> : null}
         </div>
       ) : null}
       {question.type === "rmet_item" ? (
-        <div className="q-options">
-          {question.options.map((option, index) => (
-            <label className="q-option" key={index}>
-              <input type="radio" disabled aria-label={option.label || `选项 ${index + 1}`} />
-              <span>{option.label || `选项 ${index + 1}`}</span>
-            </label>
-          ))}
-          <div className="admin-hint">该题还会要求判断图中人物性别。</div>
+        <div>
+          {image ? (
+            <>
+              <img
+                className="q-rmet-image"
+                src={image.url}
+                alt={image.filename}
+                width={image.width}
+                height={image.height}
+              />
+              <div className="q-asset-meta">
+                <span className="q-asset-name" title={image.filename}>
+                  {image.filename}
+                </span>
+                <span className="q-asset-dimensions">
+                  {image.width} × {image.height}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="q-note">未选择图片</div>
+          )}
+          <div className="q-options">
+            {question.options.map((option, index) => (
+              <label className="q-option" key={index}>
+                <input type="radio" disabled aria-label={option.label || `选项 ${index + 1}`} />
+                <span>{option.label || `选项 ${index + 1}`}</span>
+              </label>
+            ))}
+          </div>
+          <div className="q-note">该题还会要求判断图中人物性别。</div>
         </div>
       ) : null}
     </div>
   );
 }
 
-function QuestionnairePreview({ draft }: { draft: QuestionnaireDraft }) {
+function QuestionnairePreview({
+  draft,
+  media,
+}: {
+  draft: QuestionnaireDraft;
+  media: MediaAsset[];
+}) {
+  const mediaById = new Map(media.map((asset) => [asset.id, asset]));
   return (
     <div className="admin-question-preview">
-      <h3>{draft.title || "（未填写问卷标题）"}</h3>
-      {draft.description.trim() ? <div className="q-subtitle">{draft.description}</div> : null}
+      <div className="q-cover">
+        <h3>{draft.title || "（未填写问卷标题）"}</h3>
+        {draft.description.trim() ? <p className="q-subtitle">{draft.description}</p> : null}
+      </div>
+      {draft.pages.length === 0 ? <p className="admin-hint">暂无页面。</p> : null}
       {draft.pages.map((page, pageIndex) => (
-        <div className="q-page" key={pageIndex}>
-          <div className="admin-question-id" style={{ marginBottom: "8px" }}>
-            第 {pageIndex + 1} 页 · {page.id || "（无页面 id）"}
-            {page.audience === "formal" ? " · 仅正式完成实验" : ""}
+        <section className="q-page" key={pageIndex}>
+          <div className="q-page-head">
+            <span className="q-page-number">第 {pageIndex + 1} 页</span>
+            <div className="q-page-head-main">
+              <h4>{page.title.trim() || "未填写页面标题"}</h4>
+              <span className="q-page-id">{page.id || "（无页面 id）"}</span>
+            </div>
+            {page.audience === "formal" ? (
+              <StatusChip tone="info">仅正式完成实验</StatusChip>
+            ) : null}
           </div>
-          {page.title.trim() ? <h4>{page.title}</h4> : null}
           {page.description.trim() ? (
-            <p className="q-subtitle">{page.description}</p>
+            <p className="q-page-description">{page.description}</p>
           ) : null}
           {page.questions.length === 0 ? (
-            <div className="admin-hint">本页暂无题目。</div>
+            <p className="admin-hint">本页暂无题目。</p>
           ) : (
             page.questions.map((question, questionIndex) => (
-              <QuestionPreviewItem key={questionIndex} question={question} />
+              <QuestionPreviewItem
+                key={questionIndex}
+                question={question}
+                mediaById={mediaById}
+              />
             ))
           )}
-        </div>
+        </section>
       ))}
-      {draft.pages.length === 0 ? <div className="admin-hint">暂无页面。</div> : null}
       {draft.glossary.length > 0 ? (
-        <div className="q-page">
-          <div className="admin-question-id" style={{ marginBottom: "8px" }}>
-            词义表 · {draft.glossary.length} 条
+        <section className="q-page q-glossary">
+          <div className="q-glossary-head">
+            <h4>词义表</h4>
+            <span>{draft.glossary.length} 条</span>
           </div>
-        </div>
+          <div className="q-glossary-terms">
+            {draft.glossary
+              .filter((entry) => entry.term.trim())
+              .map((entry, index) => (
+                <StatusChip key={index}>{entry.term.trim()}</StatusChip>
+              ))}
+          </div>
+        </section>
       ) : null}
     </div>
   );
@@ -1062,6 +1164,8 @@ export function QuestionnairesPage() {
     }
   }
 
+  const publishedCount = versions.filter((version) => version.status === "published").length;
+  const versionGroups = groupVersionsByName(versions);
   const pageCount = draft.pages.length;
   const questionCount = draft.pages.reduce((total, page) => total + page.questions.length, 0);
   const draftJSON = buildQuestionnairePayload(draft);
@@ -1078,6 +1182,18 @@ export function QuestionnairesPage() {
     <div>
       <PageHeader
         title="问卷"
+        meta={
+          versions.length > 0 ? (
+            <>
+              <span>
+                <strong>{versions.length}</strong> 个版本
+              </span>
+              <span>
+                <strong>{publishedCount}</strong> 个已发布
+              </span>
+            </>
+          ) : undefined
+        }
         actions={
           <button
             type="button"
@@ -1109,46 +1225,67 @@ export function QuestionnairesPage() {
       ) : (
         <div className="admin-layout-columns">
           <aside className="admin-card admin-sticky-side admin-version-side">
-            <h2 className="admin-sr-only">版本列表</h2>
-            <div className="admin-version-list">
-              {versions.map((version) => (
-                <button
-                  type="button"
-                  key={version.id}
-                  className={`admin-version-item${selection === version.id ? " active" : ""}`}
-                  onClick={() => applyVersion(version)}
-                  data-testid={`questionnaire-version-${version.id}`}
-                >
-                  <div className="admin-version-item-head">
-                    <span>
-                      {version.name} · v{version.version}
-                    </span>
-                    <VersionStatusChip status={version.status} />
-                  </div>
-                  <div className="admin-version-item-meta">{version.schema.title}</div>
-                  <div className="admin-version-item-meta">
-                    {version.schema.pages.length} 页 ·{" "}
-                    {version.schema.pages.reduce(
-                      (total, page) => total + page.questions.length,
-                      0,
-                    )}{" "}
-                    题
-                  </div>
-                  <div className="admin-version-item-meta">
-                    发布：{formatDateTime(version.publishedAt)}
-                  </div>
-                </button>
-              ))}
-              {isNew ? (
-                <div className="admin-version-item active admin-version-item--static admin-version-item--new">
-                  <div className="admin-version-item-head">
-                    <span>新草稿</span>
-                    <StatusChip>未保存</StatusChip>
-                  </div>
-                  <div className="admin-version-item-meta">保存后生成版本号</div>
+            <CardHeader title="版本" meta={<span>{versions.length} 个</span>} />
+            {versionGroups.map((group) => (
+              <div key={group.name} className="admin-profile-group">
+                <div className="admin-profile-group-head" title={group.name}>
+                  <span>{group.name}</span>
+                  <span className="questionnaire-version-group-count">
+                    {group.items.length} 版
+                  </span>
                 </div>
-              ) : null}
-            </div>
+                <div className="admin-version-list">
+                  {group.items.map((version) => (
+                    <button
+                      type="button"
+                      key={version.id}
+                      className={`admin-version-item${selection === version.id ? " active" : ""}`}
+                      aria-current={selection === version.id ? "true" : undefined}
+                      onClick={() => applyVersion(version)}
+                      data-testid={`questionnaire-version-${version.id}`}
+                    >
+                      <div className="admin-version-item-head">
+                        <span className="questionnaire-version-name">
+                          第 {version.version} 版
+                        </span>
+                        <VersionStatusChip status={version.status} />
+                      </div>
+                      <div
+                        className="questionnaire-version-title"
+                        title={version.schema.title}
+                      >
+                        {version.schema.title}
+                      </div>
+                      <div className="admin-version-item-meta">
+                        {version.schema.pages.length} 页 ·{" "}
+                        {version.schema.pages.reduce(
+                          (total, page) => total + page.questions.length,
+                          0,
+                        )}{" "}
+                        题
+                      </div>
+                      <div className="admin-version-item-meta questionnaire-version-time">
+                        {version.publishedAt
+                          ? `发布 ${formatDateTime(version.publishedAt)}`
+                          : `创建 ${formatDateTime(version.createdAt)}`}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {versions.length === 0 ? (
+              <p className="admin-hint">暂无历史版本。</p>
+            ) : null}
+            {isNew ? (
+              <div className="admin-version-item active admin-version-item--static admin-version-item--new">
+                <div className="admin-version-item-head">
+                  <span>新草稿</span>
+                  <StatusChip>未保存</StatusChip>
+                </div>
+                <div className="admin-version-item-meta">保存后生成版本号</div>
+              </div>
+            ) : null}
           </aside>
 
           <section className="admin-card">
@@ -1176,6 +1313,7 @@ export function QuestionnairesPage() {
                 readOnly ? undefined : (
                   <>
                     {selected !== null ? (
+                      // ui-craft-detect-ignore-next-line handleDelete 内调用 confirm() 二次确认
                       <button
                         type="button"
                         className="admin-btn admin-btn-danger"
@@ -1242,75 +1380,113 @@ export function QuestionnairesPage() {
                   <Lock size={14} />
                   已发布版本只读。新建草稿并发布新版本后可继续修改。
                 </div>
-                <QuestionnairePreview draft={draft} />
+                <div>
+                  <SectionHeader
+                    title="预览"
+                    meta={
+                      <span>
+                        {pageCount} 页 · {questionCount} 题
+                      </span>
+                    }
+                  />
+                  <div className="questionnaire-readonly-preview">
+                    <QuestionnairePreview draft={draft} media={media} />
+                  </div>
+                </div>
                 {selected ? (
                   <JsonDetails value={selected.schema} label="查看问卷 schema JSON" />
                 ) : null}
               </div>
             ) : (
-              <div className="admin-split-editor admin-split-editor--stack">
-                <div>
-                  <div className="admin-form-grid">
-                    <Field className="admin-col-6" label="版本名称" htmlFor="questionnaire-name">
-                      <input
-                        id="questionnaire-name"
-                        className="admin-input"
-                        value={draft.name}
-                        onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                        placeholder="例如：正式问卷"
-                        data-testid="questionnaire-name"
-                      />
-                    </Field>
-                    <Field className="admin-col-6" label="问卷标题" htmlFor="questionnaire-title">
-                      <input
-                        id="questionnaire-title"
-                        className="admin-input"
-                        value={draft.title}
-                        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                        data-testid="questionnaire-title"
-                      />
-                    </Field>
-                    <Field className="admin-col-12" label="问卷说明" htmlFor="questionnaire-description">
-                      <textarea
-                        id="questionnaire-description"
-                        className="admin-textarea"
-                        value={draft.description}
-                        onChange={(event) =>
-                          setDraft({ ...draft, description: event.target.value })
-                        }
-                        style={{ minHeight: "72px" }}
-                        data-testid="questionnaire-description"
-                      />
-                    </Field>
-                  </div>
+              <div className="admin-split-editor questionnaire-editor-split">
+                <div className="questionnaire-editor-main">
+                  <section className="admin-form-section">
+                    <SectionHeader index="01" title="基本信息" />
+                    <div className="admin-form-grid">
+                      <Field className="admin-col-6" label="版本名称" htmlFor="questionnaire-name">
+                        <input
+                          id="questionnaire-name"
+                          className="admin-input"
+                          value={draft.name}
+                          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                          placeholder="例如：正式问卷"
+                          data-testid="questionnaire-name"
+                        />
+                      </Field>
+                      <Field className="admin-col-6" label="问卷标题" htmlFor="questionnaire-title">
+                        <input
+                          id="questionnaire-title"
+                          className="admin-input"
+                          value={draft.title}
+                          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                          data-testid="questionnaire-title"
+                        />
+                      </Field>
+                      <Field className="admin-col-12" label="问卷说明" htmlFor="questionnaire-description">
+                        <textarea
+                          id="questionnaire-description"
+                          className="admin-textarea questionnaire-textarea-sm"
+                          value={draft.description}
+                          onChange={(event) =>
+                            setDraft({ ...draft, description: event.target.value })
+                          }
+                          data-testid="questionnaire-description"
+                        />
+                      </Field>
+                    </div>
+                  </section>
 
-                  <div className="admin-inline-actions" style={{ marginBottom: "12px" }}>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={() => void insertPreset("svo_primary")}
-                      disabled={presetBusy !== null}
-                      data-testid="questionnaire-insert-svo"
-                    >
-                      <Plus size={14} />
-                      {presetBusy === "svo_primary" ? "插入中" : "插入 SVO 量表"}
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={() => void insertPreset("rmet_adult_zh")}
-                      disabled={presetBusy !== null}
-                      data-testid="questionnaire-insert-rmet"
-                    >
-                      <Plus size={14} />
-                      {presetBusy === "rmet_adult_zh" ? "插入中" : "插入眼区测验"}
-                    </button>
-                  </div>
+                  <section className="admin-form-section">
+                    <SectionHeader
+                      index="02"
+                      title="页面与题目"
+                      meta={
+                        <span>
+                          {pageCount} 页 · {questionCount} 题
+                        </span>
+                      }
+                      actions={
+                        <>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            onClick={() => void insertPreset("svo_primary")}
+                            disabled={presetBusy !== null}
+                            data-testid="questionnaire-insert-svo"
+                          >
+                            <Plus size={14} />
+                            {presetBusy === "svo_primary" ? "插入中" : "插入 SVO 量表"}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn-secondary admin-btn-sm"
+                            onClick={() => void insertPreset("rmet_adult_zh")}
+                            disabled={presetBusy !== null}
+                            data-testid="questionnaire-insert-rmet"
+                          >
+                            <Plus size={14} />
+                            {presetBusy === "rmet_adult_zh" ? "插入中" : "插入眼区测验"}
+                          </button>
+                        </>
+                      }
+                    />
 
-                  {draft.pages.map((page, pageIndex) => (
-                    <div className="admin-page-editor-row" key={`page-${pageIndex}`}>
-                      <div className="admin-page-editor-head">
-                        <h3>第 {pageIndex + 1} 页</h3>
+                    {draft.pages.map((page, pageIndex) => (
+                    <div
+                      className="admin-page-editor-row questionnaire-page-card"
+                      key={`page-${pageIndex}`}
+                    >
+                      <div className="admin-page-editor-head questionnaire-page-head">
+                        <div className="questionnaire-page-head-main">
+                          <h4>第 {pageIndex + 1} 页</h4>
+                          <span className="questionnaire-page-title">
+                            {page.title.trim() || "未填写页面标题"}
+                          </span>
+                          <span className="admin-chip">{page.questions.length} 题</span>
+                          {page.audience === "formal" ? (
+                            <StatusChip tone="info">仅正式完成实验</StatusChip>
+                          ) : null}
+                        </div>
                         <div className="admin-inline-actions">
                           <button
                             type="button"
@@ -1330,6 +1506,7 @@ export function QuestionnairesPage() {
                           >
                             <ArrowDown size={14} />
                           </button>
+                          {/* ui-craft-detect-ignore-next-line removePage 内调用 confirm() 二次确认 */}
                           <button
                             type="button"
                             className="admin-btn admin-btn-ghost admin-btn-sm"
@@ -1341,27 +1518,26 @@ export function QuestionnairesPage() {
                           </button>
                         </div>
                       </div>
-                      <Field
-                        label="页面 id"
-                        htmlFor={`questionnaire-page-id-${pageIndex}`}
-                        hint="同一问卷内必须唯一。"
-                      >
-                        <input
-                          id={`questionnaire-page-id-${pageIndex}`}
-                          className="admin-input"
-                          value={page.id}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              pages: current.pages.map((item, index) =>
-                                index === pageIndex ? { ...item, id: event.target.value } : item,
-                              ),
-                            }))
-                          }
-                          data-testid={`questionnaire-page-id-${pageIndex}`}
-                        />
-                      </Field>
                       <div className="admin-form-row">
+                        <Field
+                          label="页面 id"
+                          htmlFor={`questionnaire-page-id-${pageIndex}`}
+                        >
+                          <input
+                            id={`questionnaire-page-id-${pageIndex}`}
+                            className="admin-input"
+                            value={page.id}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                pages: current.pages.map((item, index) =>
+                                  index === pageIndex ? { ...item, id: event.target.value } : item,
+                                ),
+                              }))
+                            }
+                            data-testid={`questionnaire-page-id-${pageIndex}`}
+                          />
+                        </Field>
                         <Field
                           label="页面标题（可选）"
                           htmlFor={`questionnaire-page-title-${pageIndex}`}
@@ -1382,36 +1558,36 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="填写范围">
-                          <label className="admin-check-item">
-                            <input
-                              type="checkbox"
-                              checked={page.audience === "formal"}
-                              onChange={(event) =>
-                                setDraft((current) => ({
-                                  ...current,
-                                  pages: current.pages.map((item, index) =>
-                                    index === pageIndex
-                                      ? {
-                                          ...item,
-                                          audience: event.target.checked ? "formal" : "",
-                                        }
-                                      : item,
-                                  ),
-                                }))
-                              }
-                            />
-                            <span>仅正式完成实验的参与者填写</span>
-                          </label>
-                        </Field>
                       </div>
+                      <Field label="填写范围">
+                        <label className="admin-check-item">
+                          <input
+                            type="checkbox"
+                            checked={page.audience === "formal"}
+                            onChange={(event) =>
+                              setDraft((current) => ({
+                                ...current,
+                                pages: current.pages.map((item, index) =>
+                                  index === pageIndex
+                                    ? {
+                                        ...item,
+                                        audience: event.target.checked ? "formal" : "",
+                                      }
+                                    : item,
+                                ),
+                              }))
+                            }
+                          />
+                          <span>仅正式完成实验的参与者填写</span>
+                        </label>
+                      </Field>
                       <Field
                         label="页面说明（可选，支持 Markdown）"
                         htmlFor={`questionnaire-page-description-${pageIndex}`}
                       >
                         <textarea
                           id={`questionnaire-page-description-${pageIndex}`}
-                          className="admin-textarea"
+                          className="admin-textarea questionnaire-textarea-sm"
                           value={page.description}
                           onChange={(event) =>
                             setDraft((current) => ({
@@ -1423,23 +1599,59 @@ export function QuestionnairesPage() {
                               ),
                             }))
                           }
-                          style={{ minHeight: "72px" }}
                         />
                       </Field>
 
                       {page.questions.map((question, questionIndex) => (
                         <div
-                          className="admin-question-editor"
+                          className="admin-question-editor admin-quiz-editor-card questionnaire-question-card"
                           key={`question-${pageIndex}-${questionIndex}`}
                           data-testid={`questionnaire-question-${pageIndex}-${questionIndex}`}
                         >
-                          <div className="admin-question-editor-head">
-                            <span>
-                              第 {questionIndex + 1} 题
-                              <span className="admin-question-id" style={{ marginLeft: "8px" }}>
-                                {question.id}
-                              </span>
-                            </span>
+                          <div className="admin-question-editor-head questionnaire-question-head">
+                            <div className="questionnaire-question-head-main">
+                              <div className="questionnaire-question-title-row">
+                                <span className="questionnaire-question-number">
+                                  第 {questionIndex + 1} 题
+                                </span>
+                                <span className="questionnaire-question-title">
+                                  {question.label.trim() || "未填写题干"}
+                                </span>
+                              </div>
+                              <div className="questionnaire-question-meta">
+                                <StatusChip>{QUESTION_TYPE_LABELS[question.type]}</StatusChip>
+                                <label
+                                  className={`questionnaire-question-required${
+                                    isProtectedType(question.type) || question.required
+                                      ? " is-required"
+                                      : ""
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={
+                                      isProtectedType(question.type)
+                                        ? true
+                                        : question.required
+                                    }
+                                    disabled={isProtectedType(question.type)}
+                                    onChange={(event) =>
+                                      updateQuestion(pageIndex, questionIndex, {
+                                        required: event.target.checked,
+                                      })
+                                    }
+                                    data-testid={`questionnaire-required-${pageIndex}-${questionIndex}`}
+                                  />
+                                  {isProtectedType(question.type) ? (
+                                    <Lock size={12} className="admin-inline-icon" />
+                                  ) : null}
+                                  <span>
+                                    {isProtectedType(question.type) ? "始终必填" : "必答"}
+                                  </span>
+                                </label>
+                                <span className="admin-question-id">{question.id}</span>
+                              </div>
+                            </div>
                             <div className="admin-inline-actions">
                               <button
                                 type="button"
@@ -1459,6 +1671,7 @@ export function QuestionnairesPage() {
                               >
                                 <ArrowDown size={14} />
                               </button>
+                              {/* ui-craft-detect-ignore-next-line removeQuestion 内调用 confirm() 二次确认 */}
                               <button
                                 type="button"
                                 className="admin-btn admin-btn-ghost admin-btn-sm"
@@ -1470,7 +1683,7 @@ export function QuestionnairesPage() {
                               </button>
                             </div>
                           </div>
-                          <div className="admin-form-row admin-form-row-3">
+                          <div className="admin-form-row">
                             <Field
                               label="题目 id"
                               htmlFor={`questionnaire-question-id-${pageIndex}-${questionIndex}`}
@@ -1490,11 +1703,6 @@ export function QuestionnairesPage() {
                             <Field
                               label="题型"
                               htmlFor={`questionnaire-question-type-${pageIndex}-${questionIndex}`}
-                              hint={
-                                isProtectedType(question.type)
-                                  ? "受保护字段会加密存储。"
-                                  : undefined
-                              }
                             >
                               <select
                                 id={`questionnaire-question-type-${pageIndex}-${questionIndex}`}
@@ -1527,41 +1735,6 @@ export function QuestionnairesPage() {
                                   },
                                 )}
                               </select>
-                            </Field>
-                            <Field
-                              label={
-                                isProtectedType(question.type)
-                                  ? "必答（受保护字段）"
-                                  : "必答"
-                              }
-                            >
-                              <label className="admin-check-item">
-                                <input
-                                  type="checkbox"
-                                  checked={
-                                    isProtectedType(question.type)
-                                      ? true
-                                      : question.required
-                                  }
-                                  disabled={isProtectedType(question.type)}
-                                  onChange={(event) =>
-                                    updateQuestion(pageIndex, questionIndex, {
-                                      required: event.target.checked,
-                                    })
-                                  }
-                                  data-testid={`questionnaire-required-${pageIndex}-${questionIndex}`}
-                                />
-                                <span>
-                                  {isProtectedType(question.type) ? (
-                                    <>
-                                      <Lock size={12} className="admin-inline-icon" />
-                                      始终必填
-                                    </>
-                                  ) : (
-                                    "必须回答"
-                                  )}
-                                </span>
-                              </label>
                             </Field>
                           </div>
                           <Field
@@ -1597,10 +1770,9 @@ export function QuestionnairesPage() {
                           </Field>
 
                           {isProtectedType(question.type) ? (
-                            <div className="admin-protected-hint">
-                              <Lock size={13} />
+                            <InlineNotice tone="info">
                               受保护字段会加密存储，始终必填；每种受保护类型每份问卷只能有一题。
-                            </div>
+                            </InlineNotice>
                           ) : null}
 
                           {question.type === "short_text" ? (
@@ -1632,7 +1804,7 @@ export function QuestionnairesPage() {
                           {question.type === "single_choice" ||
                           question.type === "multiple_choice" ||
                           question.type === "rmet_item" ? (
-                            <div style={{ marginTop: "12px" }}>
+                            <div className="questionnaire-options-editor">
                               <div className="admin-label">
                                 {question.type === "rmet_item"
                                   ? "选项（依次对应左上、右上、左下、右下）"
@@ -1706,7 +1878,7 @@ export function QuestionnairesPage() {
                           ) : null}
 
                           {question.type === "svo_slider" ? (
-                            <div className="admin-form-section">
+                            <div className="questionnaire-question-extra">
                               <div className="admin-form-row">
                                 <Field
                                   label="你获得的金额（9 个，逗号分隔）"
@@ -1784,8 +1956,8 @@ export function QuestionnairesPage() {
                           ) : null}
 
                           {question.type === "rmet_item" ? (
-                            <div className="admin-form-section">
-                              <div className="admin-form-row">
+                            <div className="questionnaire-question-extra">
+                              <div className="admin-form-row admin-form-row-3">
                                 <Field
                                   label="图片资产"
                                   htmlFor={`questionnaire-rmet-image-${pageIndex}-${questionIndex}`}
@@ -1829,8 +2001,12 @@ export function QuestionnairesPage() {
                                       ))}
                                   </select>
                                 </Field>
-                                <Field label="人物性别（可选）">
+                                <Field
+                                  label="人物性别（可选）"
+                                  htmlFor={`questionnaire-rmet-gender-${pageIndex}-${questionIndex}`}
+                                >
                                   <select
+                                    id={`questionnaire-rmet-gender-${pageIndex}-${questionIndex}`}
                                     className="admin-select"
                                     value={question.genderKey}
                                     onChange={(event) =>
@@ -1886,8 +2062,12 @@ export function QuestionnairesPage() {
                                   data-testid={`questionnaire-question-max-${pageIndex}-${questionIndex}`}
                                 />
                               </Field>
-                              <Field label="最小端标签（可选）">
+                              <Field
+                                label="最小端标签（可选）"
+                                htmlFor={`questionnaire-question-min-label-${pageIndex}-${questionIndex}`}
+                              >
                                 <input
+                                  id={`questionnaire-question-min-label-${pageIndex}-${questionIndex}`}
                                   className="admin-input"
                                   value={question.minLabel}
                                   onChange={(event) =>
@@ -1897,8 +2077,12 @@ export function QuestionnairesPage() {
                                   }
                                 />
                               </Field>
-                              <Field label="最大端标签（可选）">
+                              <Field
+                                label="最大端标签（可选）"
+                                htmlFor={`questionnaire-question-max-label-${pageIndex}-${questionIndex}`}
+                              >
                                 <input
+                                  id={`questionnaire-question-max-label-${pageIndex}-${questionIndex}`}
                                   className="admin-input"
                                   value={question.maxLabel}
                                   onChange={(event) =>
@@ -1913,8 +2097,12 @@ export function QuestionnairesPage() {
 
                           {question.type === "number" ? (
                             <div className="admin-form-row">
-                              <Field label="最小值（可选）">
+                              <Field
+                                label="最小值（可选）"
+                                htmlFor={`questionnaire-question-number-min-${pageIndex}-${questionIndex}`}
+                              >
                                 <input
+                                  id={`questionnaire-question-number-min-${pageIndex}-${questionIndex}`}
                                   className="admin-input"
                                   type="number"
                                   step="any"
@@ -1926,8 +2114,12 @@ export function QuestionnairesPage() {
                                   }
                                 />
                               </Field>
-                              <Field label="最大值（可选）">
+                              <Field
+                                label="最大值（可选）"
+                                htmlFor={`questionnaire-question-number-max-${pageIndex}-${questionIndex}`}
+                              >
                                 <input
+                                  id={`questionnaire-question-number-max-${pageIndex}-${questionIndex}`}
                                   className="admin-input"
                                   type="number"
                                   step="any"
@@ -1969,11 +2161,15 @@ export function QuestionnairesPage() {
                       添加页面
                     </button>
                   </div>
+                  </section>
 
-                  <section className="admin-form-section" data-testid="questionnaire-glossary-editor">
+                  <section
+                    className="admin-form-section questionnaire-glossary"
+                    data-testid="questionnaire-glossary-editor"
+                  >
                     <SectionHeader
                       title="词义表"
-                      meta={<span>眼区测验题目中的“查看词义”使用此表</span>}
+                      meta={<span>{draft.glossary.length} 条</span>}
                       actions={
                         <button
                           type="button"
@@ -2004,8 +2200,12 @@ export function QuestionnairesPage() {
                     ) : null}
                     {draft.glossary.map((entry, entryIndex) => (
                       <div key={entryIndex} className="admin-form-row admin-form-row-3">
-                        <Field label="词条">
+                        <Field
+                          label="词条"
+                          htmlFor={`questionnaire-glossary-term-${entryIndex}`}
+                        >
                           <input
+                            id={`questionnaire-glossary-term-${entryIndex}`}
                             className="admin-input"
                             value={entry.term}
                             onChange={(event) =>
@@ -2020,8 +2220,12 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="英文">
+                        <Field
+                          label="英文"
+                          htmlFor={`questionnaire-glossary-english-${entryIndex}`}
+                        >
                           <input
+                            id={`questionnaire-glossary-english-${entryIndex}`}
                             className="admin-input"
                             value={entry.english}
                             onChange={(event) =>
@@ -2036,8 +2240,12 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="中文注释">
+                        <Field
+                          label="中文注释"
+                          htmlFor={`questionnaire-glossary-chinese-note-${entryIndex}`}
+                        >
                           <input
+                            id={`questionnaire-glossary-chinese-note-${entryIndex}`}
                             className="admin-input"
                             value={entry.chineseNote}
                             onChange={(event) =>
@@ -2052,8 +2260,12 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="英文注释">
+                        <Field
+                          label="英文注释"
+                          htmlFor={`questionnaire-glossary-english-note-${entryIndex}`}
+                        >
                           <input
+                            id={`questionnaire-glossary-english-note-${entryIndex}`}
                             className="admin-input"
                             value={entry.englishNote}
                             onChange={(event) =>
@@ -2068,8 +2280,12 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="例句">
+                        <Field
+                          label="例句"
+                          htmlFor={`questionnaire-glossary-example-${entryIndex}`}
+                        >
                           <input
+                            id={`questionnaire-glossary-example-${entryIndex}`}
                             className="admin-input"
                             value={entry.example}
                             onChange={(event) =>
@@ -2084,7 +2300,7 @@ export function QuestionnairesPage() {
                             }
                           />
                         </Field>
-                        <Field label="操作">
+                        <div className="questionnaire-glossary-remove">
                           <button
                             type="button"
                             className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -2100,24 +2316,25 @@ export function QuestionnairesPage() {
                           >
                             <Trash2 size={14} />
                           </button>
-                        </Field>
+                        </div>
                       </div>
                     ))}
                   </section>
                 </div>
 
-                <div className="admin-sticky-side">
+                <div className="admin-sticky-side questionnaire-preview-rail">
                   <SectionHeader
-                    title={
-                      <>
-                        <Eye size={15} className="admin-inline-icon" />
-                        实时预览
-                      </>
+                    index="03"
+                    title="预览"
+                    meta={
+                      <span>
+                        {pageCount} 页 · {questionCount} 题
+                      </span>
                     }
                   />
-                  <QuestionnairePreview draft={draft} />
+                  <QuestionnairePreview draft={draft} media={media} />
                   {draftJSON.errors.length === 0 ? (
-                    <div style={{ marginTop: "16px" }}>
+                    <div className="questionnaire-json-details">
                       <JsonDetails value={draftJSON.schema} label="查看当前 schema JSON" />
                     </div>
                   ) : null}

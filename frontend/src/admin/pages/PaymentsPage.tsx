@@ -129,13 +129,31 @@ export function PaymentsPage() {
     });
   }, [payments, search]);
 
-  const pendingSummary = useMemo(() => {
-    const pending = payments.filter((payment) => payment.status === "pending");
+  const summary = useMemo(() => {
+    let totalCents = 0;
+    let pendingCount = 0;
+    let pendingCents = 0;
+    let paidCount = 0;
+    let paidCents = 0;
+    for (const payment of visiblePayments) {
+      totalCents += payment.totalCents;
+      if (payment.status === "pending") {
+        pendingCount += 1;
+        pendingCents += payment.totalCents;
+      } else {
+        paidCount += 1;
+        paidCents += payment.totalCents;
+      }
+    }
     return {
-      count: pending.length,
-      amount: pending.reduce((total, payment) => total + payment.totalCents, 0),
+      count: visiblePayments.length,
+      totalCents,
+      pendingCount,
+      pendingCents,
+      paidCount,
+      paidCents,
     };
-  }, [payments]);
+  }, [visiblePayments]);
 
   function openOverride(payment: PaymentAdmin) {
     setOverrideTarget(payment);
@@ -279,26 +297,28 @@ export function PaymentsPage() {
         title="付款"
         actions={
           <>
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={openBulkPayments}
-              disabled={dateRangeError !== null}
-              data-testid="payment-bulk-entry"
-            >
-              <ListChecks size={16} />
-              批量付款
-            </button>
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={() => void handleExport("payment")}
-              disabled={exporting !== null || dateRangeError !== null}
-              data-testid="payment-export-list"
-            >
-              <Download size={16} />
-              {exporting === "payment" ? "导出中" : "导出支付名单"}
-            </button>
+            <div className="admin-btn-row admin-payments-secondary-actions">
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                onClick={openBulkPayments}
+                disabled={dateRangeError !== null}
+                data-testid="payment-bulk-entry"
+              >
+                <ListChecks size={16} />
+                批量付款
+              </button>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                onClick={() => void handleExport("payment")}
+                disabled={exporting !== null || dateRangeError !== null}
+                data-testid="payment-export-list"
+              >
+                <Download size={16} />
+                {exporting === "payment" ? "导出中" : "导出支付名单"}
+              </button>
+            </div>
             <button
               type="button"
               className="admin-btn admin-btn-primary"
@@ -313,7 +333,7 @@ export function PaymentsPage() {
         }
       />
 
-      <div className="admin-filter-bar">
+      <div className="admin-filter-bar admin-payments-filter">
         <Field label="开始日期" htmlFor="payment-range-from" className="admin-filter-sm">
           <input
             id="payment-range-from"
@@ -334,12 +354,7 @@ export function PaymentsPage() {
             data-testid="payment-range-to"
           />
         </Field>
-        <Field
-          label="状态"
-          htmlFor="payment-status-filter"
-          className="admin-filter-sm"
-          hideLabel
-        >
+        <Field label="状态" htmlFor="payment-status-filter" className="admin-filter-sm">
           <select
             id="payment-status-filter"
             className="admin-select"
@@ -367,21 +382,50 @@ export function PaymentsPage() {
             data-testid="payment-search"
           />
         </div>
-        <div className="admin-filter-note">
-          <span className="admin-hint">
-            {!statusFilter
-              ? "选择状态后显示日期区间内的付款记录。"
-              : dateRangeError
-                ? "请先修正日期范围。"
-                : loading
-                  ? "正在加载付款记录…"
-                  : `当前列表 ${visiblePayments.length} 条，待支付 ${pendingSummary.count} 条 · ${formatMoney(
-                      pendingSummary.amount,
-                    )}`}
-          </span>
-          <span className="admin-hint">北京时间，含首尾两天。</span>
-          {dateRangeError ? <span className="admin-error">{dateRangeError}</span> : null}
-        </div>
+
+        {dateRangeError !== null ? (
+          <div className="admin-payments-summary admin-payments-summary--notice">
+            <p className="admin-payments-summary-prompt admin-payments-summary-error" role="alert">
+              {dateRangeError}
+            </p>
+            <p className="admin-payments-summary-note">
+              按房间开始日期筛选，北京时间，含首尾两天。
+            </p>
+          </div>
+        ) : !statusFilter ? (
+          <div className="admin-payments-summary admin-payments-summary--notice">
+            <p className="admin-payments-summary-prompt">
+              选择状态后显示日期区间内的付款记录。
+            </p>
+            <p className="admin-payments-summary-note">
+              按房间开始日期筛选，北京时间，含首尾两天。
+            </p>
+          </div>
+        ) : (
+          <div className="admin-payments-summary" aria-label="付款汇总">
+            <div className="admin-pay-stat">
+              <span className="admin-pay-stat-label">记录</span>
+              <strong className="admin-pay-stat-value">
+                {summary.count}
+                <span className="admin-pay-stat-unit">笔</span>
+              </strong>
+              <span className="admin-pay-stat-sub">合计 {formatMoney(summary.totalCents)}</span>
+            </div>
+            <div className="admin-pay-stat">
+              <span className="admin-pay-stat-label">待支付</span>
+              <strong className="admin-pay-stat-value">{formatMoney(summary.pendingCents)}</strong>
+              <span className="admin-pay-stat-sub">{summary.pendingCount} 笔</span>
+            </div>
+            <div className="admin-pay-stat">
+              <span className="admin-pay-stat-label">已支付</span>
+              <strong className="admin-pay-stat-value">{formatMoney(summary.paidCents)}</strong>
+              <span className="admin-pay-stat-sub">{summary.paidCount} 笔</span>
+            </div>
+            <p className="admin-payments-summary-note">
+              按房间开始日期筛选，北京时间，含首尾两天。
+            </p>
+          </div>
+        )}
       </div>
 
       {error && listEnabled ? (
@@ -395,135 +439,138 @@ export function PaymentsPage() {
           icon={Wallet}
           compact
           title="暂无付款记录"
-          description="当前状态在所选日期区间内没有记录。"
+          description={`所选日期区间内没有${
+            statusFilter === "pending" ? "待支付" : "已支付"
+          }记录。`}
         />
       ) : visiblePayments.length === 0 ? (
-        <EmptyState icon={Search} compact title="没有匹配的付款记录" />
+        <EmptyState
+          icon={Search}
+          compact
+          title="没有匹配的付款记录"
+          description="更换关键词后重试。"
+        />
       ) : (
-        <>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>参与者</th>
-                  <th>房间</th>
-                  <th>分析代码</th>
-                  <th>明细</th>
-                  <th className="admin-num">金额</th>
-                  <th>状态</th>
-                  <th>时间</th>
-                  <th>备注</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visiblePayments.map((payment, index) => (
-                  <tr
-                    key={payment.id ?? `${payment.participantId}-${payment.roomId}-${index}`}
-                    data-testid={payment.id ? `payment-row-${payment.id}` : undefined}
-                  >
-                    <td>
-                      <div className="admin-cell-stack">
-                        <span>{payment.name}</span>
-                        <span className="admin-cell-sub">{payment.phoneMasked}</span>
-                        {(payment.source ?? "computed") !== "computed" ? (
-                          <span className="admin-cell-sub">
-                            {paymentSourceLabel(payment.source)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="admin-cell-stack">
-                        <span>
-                          {payment.roomStartsAt ? formatDateTime(payment.roomStartsAt) : "—"}
-                        </span>
-                        {payment.roomId ? (
-                          <span className="admin-cell-sub admin-mono">{payment.roomId}</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="admin-mono">{payment.analysisCode ?? "—"}</td>
-                    <td>
-                      <div className="admin-cell-stack admin-amount">
-                        <span className="admin-cell-sub">基础 {formatMoney(payment.basePayCents)}</span>
+        <div className="admin-table-wrap">
+          <table className="admin-table admin-payment-table">
+            <thead>
+              <tr>
+                <th>参与者</th>
+                <th>房间</th>
+                <th>分析代码</th>
+                <th>明细</th>
+                <th className="admin-num">金额</th>
+                <th>状态</th>
+                <th className="admin-num">截止</th>
+                <th>备注</th>
+                <th className="admin-num">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visiblePayments.map((payment, index) => (
+                <tr
+                  key={payment.id ?? `${payment.participantId}-${payment.roomId}-${index}`}
+                  data-testid={payment.id ? `payment-row-${payment.id}` : undefined}
+                >
+                  <td>
+                    <div className="admin-cell-stack">
+                      <span className="admin-payment-name">{payment.name}</span>
+                      <span className="admin-cell-sub admin-payment-phone">
+                        {payment.phoneMasked}
+                      </span>
+                      {(payment.source ?? "computed") !== "computed" ? (
                         <span className="admin-cell-sub">
-                          绩效 {formatMoney(payment.performancePayCents)}
+                          {paymentSourceLabel(payment.source)}
                         </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="admin-cell-stack">
+                      <span className="admin-nowrap">
+                        {payment.roomStartsAt ? formatDateTime(payment.roomStartsAt) : "—"}
+                      </span>
+                      {payment.roomId ? (
+                        <span className="admin-cell-sub admin-mono">{payment.roomId}</span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="admin-mono">{payment.analysisCode ?? "—"}</td>
+                  <td>
+                    <span className="admin-cell-sub admin-payment-breakdown">
+                      基础 {formatMoney(payment.basePayCents)} · 绩效{" "}
+                      {formatMoney(payment.performancePayCents)} · 到场{" "}
+                      {formatMoney(payment.showupPayCents)} · 量表{" "}
+                      {formatMoney(payment.scalePayCents)}
+                    </span>
+                  </td>
+                  <td className="admin-amount">
+                    <div className="admin-cell-stack admin-payment-amount">
+                      <span className="admin-total">{formatMoney(payment.totalCents)}</span>
+                      {payment.overrideAmountCents !== null ? (
                         <span className="admin-cell-sub">
-                          到场 {formatMoney(payment.showupPayCents)}
+                          覆盖 {formatMoney(payment.overrideAmountCents)}
                         </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td>
+                    <PaymentStatusChip status={payment.status} />
+                  </td>
+                  <td className="admin-num">
+                    <div className="admin-cell-stack admin-payment-deadline">
+                      <span>{formatDateTime(payment.deadlineAt)}</span>
+                      {payment.paidAt ? (
                         <span className="admin-cell-sub">
-                          量表 {formatMoney(payment.scalePayCents)}
+                          支付 {formatDateTime(payment.paidAt)}
                         </span>
-                      </div>
-                    </td>
-                    <td className="admin-amount">
-                      <div className="admin-cell-stack">
-                        <span className="admin-cell-sub">
-                          覆盖{" "}
-                          {payment.overrideAmountCents === null
-                            ? "—"
-                            : formatMoney(payment.overrideAmountCents)}
-                        </span>
-                        <span className="admin-total">{formatMoney(payment.totalCents)}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <PaymentStatusChip status={payment.status} />
-                    </td>
-                    <td>
-                      <div className="admin-cell-stack">
-                        <span className="admin-cell-sub">
-                          计算 {formatDateTime(payment.computedAt)}
-                        </span>
-                        <span className="admin-cell-sub">
-                          截止 {formatDateTime(payment.deadlineAt)}
-                        </span>
-                        <span className="admin-cell-sub">
-                          支付 {payment.paidAt ? formatDateTime(payment.paidAt) : "—"}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="admin-url-cell">{payment.note || "—"}</td>
-                    <td className="admin-actions-cell">
+                      ) : null}
+                    </div>
+                  </td>
+                  <td>
+                    {payment.note ? (
+                      <span className="admin-payment-note">{payment.note}</span>
+                    ) : (
+                      <span className="admin-cell-sub">—</span>
+                    )}
+                  </td>
+                  <td className="admin-payment-actions">
+                    <button
+                      type="button"
+                      className="admin-link-button"
+                      onClick={() => openOverride(payment)}
+                      disabled={!payment.id || busyId === payment.id}
+                      data-testid={payment.id ? `payment-override-${payment.id}` : undefined}
+                    >
+                      金额覆盖
+                    </button>
+                    {payment.status === "pending" ? (
                       <button
                         type="button"
-                        className="admin-btn admin-btn-secondary admin-btn-sm"
-                        onClick={() => openOverride(payment)}
+                        className="admin-link-button"
+                        onClick={() => void changeStatus(payment, "paid")}
                         disabled={!payment.id || busyId === payment.id}
-                        data-testid={payment.id ? `payment-override-${payment.id}` : undefined}
+                        data-testid={payment.id ? `payment-mark-paid-${payment.id}` : undefined}
                       >
-                        金额覆盖
+                        {busyId === payment.id ? "处理中" : "标记已支付"}
                       </button>
-                      {payment.status === "pending" ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-primary admin-btn-sm"
-                          onClick={() => void changeStatus(payment, "paid")}
-                          disabled={!payment.id || busyId === payment.id}
-                          data-testid={payment.id ? `payment-mark-paid-${payment.id}` : undefined}
-                        >
-                          {busyId === payment.id ? "处理中" : "标记已支付"}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary admin-btn-sm"
-                          onClick={() => void changeStatus(payment, "pending")}
-                          disabled={!payment.id || busyId === payment.id}
-                          data-testid={payment.id ? `payment-mark-pending-${payment.id}` : undefined}
-                        >
-                          {busyId === payment.id ? "处理中" : "改回待支付"}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="admin-link-button"
+                        onClick={() => void changeStatus(payment, "pending")}
+                        disabled={!payment.id || busyId === payment.id}
+                        data-testid={payment.id ? `payment-mark-pending-${payment.id}` : undefined}
+                      >
+                        {busyId === payment.id ? "处理中" : "改回待支付"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {overrideTarget ? (
@@ -552,7 +599,7 @@ export function PaymentsPage() {
             </>
           }
         >
-          <dl className="admin-detail-list" style={{ marginBottom: "16px" }}>
+          <dl className="admin-detail-list admin-payment-override-facts">
             <div>
               <dt>当前合计</dt>
               <dd>{formatMoney(overrideTarget.totalCents)}</dd>
@@ -594,10 +641,9 @@ export function PaymentsPage() {
           >
             <textarea
               id="payment-override-note"
-              className="admin-textarea"
+              className="admin-textarea admin-payment-override-note"
               value={overrideNote}
               onChange={(event) => setOverrideNote(event.target.value)}
-              style={{ minHeight: "96px" }}
               data-testid="payment-override-note"
             />
           </Field>

@@ -1,0 +1,98 @@
+/* 仪表盘与登录页的页面专属样式，基础样式见 styles/admin.css */
+
+/* 仪表盘：工作队列 */
+
+.dash-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-meta-value {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+.dash-queue-table {
+  min-width: 720px;
+}
+
+.dash-attention {
+  color: var(--admin-text-soft);
+  font-size: 0.875rem;
+}
+
+/* 仪表盘：房间状态分布 */
+
+.dash-archived-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 0.8125rem;
+}
+
+.dash-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 32px;
+}
+
+.dash-status-row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.dash-status-label {
+  color: var(--admin-text-soft);
+  font-size: 0.875rem;
+}
+
+.dash-status-track {
+  height: 6px;
+  border-radius: var(--radius-admin-xs);
+  background: var(--admin-surface-strong);
+  overflow: hidden;
+}
+
+.dash-status-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--admin-subtle);
+}
+
+.dash-status-count {
+  color: var(--admin-text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 登录页 */
+
+.admin-login-page .admin-login-title {
+  font-size: 1.75rem;
+  letter-spacing: -0.025em;
+}
+
+@media (max-width: 1023px) {
+  .dash-status-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-login-page .admin-login-card {
+    padding: 24px;
+  }
+}

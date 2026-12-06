@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { adminApi, errorMessage } from "../api";
 import type { AdminIdentity, AdminMeResponse } from "../types";
+import { Field, InlineNotice } from "../ui";
+import "../admin-dashboard.css";
 
 export function LoginPage({ onSuccess }: { onSuccess: (admin: AdminIdentity) => void }) {
   const navigate = useNavigate();
@@ -37,14 +39,8 @@ export function LoginPage({ onSuccess }: { onSuccess: (admin: AdminIdentity) => 
   return (
     <div className="admin-login-page">
       <form className="admin-login-card" onSubmit={handleSubmit}>
-        <div className="admin-brand-mark">
-          <ShieldCheck size={20} />
-        </div>
         <h1 className="admin-login-title">实验平台管理端</h1>
-        <div className="admin-field">
-          <label className="admin-label" htmlFor="admin-username">
-            用户名
-          </label>
+        <Field label="用户名" htmlFor="admin-username">
           <input
             id="admin-username"
             className="admin-input"
@@ -53,11 +49,8 @@ export function LoginPage({ onSuccess }: { onSuccess: (admin: AdminIdentity) => 
             onChange={(event) => setUsername(event.target.value)}
             data-testid="admin-login-username"
           />
-        </div>
-        <div className="admin-field">
-          <label className="admin-label" htmlFor="admin-password">
-            密码
-          </label>
+        </Field>
+        <Field label="密码" htmlFor="admin-password">
           <input
             id="admin-password"
             className="admin-input"
@@ -67,19 +60,20 @@ export function LoginPage({ onSuccess }: { onSuccess: (admin: AdminIdentity) => 
             onChange={(event) => setPassword(event.target.value)}
             data-testid="admin-login-password"
           />
-        </div>
+        </Field>
         {error ? (
-          <div className="admin-error admin-login-error" role="alert">
-            {error}
+          <div role="alert">
+            <InlineNotice tone="error">{error}</InlineNotice>
           </div>
         ) : null}
         <button
           type="submit"
           className="admin-btn admin-btn-primary admin-login-submit"
           disabled={submitting}
+          aria-busy={submitting}
           data-testid="admin-login-submit"
         >
-          {submitting ? <Loader2 size={16} className="admin-spin" /> : <LockKeyhole size={16} />}
+          {submitting ? <Loader2 size={16} className="admin-spin" /> : null}
           {submitting ? "登录中" : "登录"}
         </button>
       </form>

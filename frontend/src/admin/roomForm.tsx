@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type {
   InstructionVersion,
   MapGroupVersion,
@@ -18,6 +19,7 @@ import {
   Field,
   InlineNotice,
   LoadingBlock,
+  SectionHeader,
   fromShanghaiInput,
   toShanghaiInput,
 } from "./ui";
@@ -198,6 +200,8 @@ export function RoomConfigFields({
   onChange,
   lockStartsAt = false,
   disabled = false,
+  basicExtra = null,
+  indexStart = 1,
 }: {
   form: RoomFormState;
   errors: Record<string, string>;
@@ -205,10 +209,15 @@ export function RoomConfigFields({
   onChange: (next: RoomFormState) => void;
   lockStartsAt?: boolean;
   disabled?: boolean;
+  basicExtra?: ReactNode;
+  indexStart?: number;
 }) {
   const set = <K extends keyof RoomFormState>(key: K, value: RoomFormState[K]) => {
     onChange({ ...form, [key]: value });
   };
+
+  const basicFieldClass = basicExtra ? "admin-col-4" : "admin-col-6";
+  const sectionIndex = (offset: number) => String(indexStart + offset).padStart(2, "0");
 
   const selectedGroup = options.mapGroups.find(
     (item) => item.versionId === form.mapGroupVersionId || item.id === form.mapGroupVersionId,
@@ -252,10 +261,10 @@ export function RoomConfigFields({
   return (
     <div className="admin-form-sections">
       <section className="admin-form-section">
-        <h3 className="admin-group-title">基本信息</h3>
+        <SectionHeader index={sectionIndex(0)} title="基本信息" />
         <div className="admin-form-grid">
           <Field
-            className="admin-col-6"
+            className={basicFieldClass}
             label="内部名称"
             htmlFor="room-internal-label"
             error={errors.internalLabel}
@@ -271,7 +280,7 @@ export function RoomConfigFields({
             />
           </Field>
           <Field
-            className="admin-col-6"
+            className={basicFieldClass}
             label="开始时间（Asia/Shanghai）"
             htmlFor="room-starts-at"
             error={errors.startsAt}
@@ -287,11 +296,12 @@ export function RoomConfigFields({
               data-testid="room-form-starts-at"
             />
           </Field>
+          {basicExtra}
         </div>
       </section>
 
       <section className="admin-form-section">
-        <h3 className="admin-group-title">材料</h3>
+        <SectionHeader index={sectionIndex(1)} title="比赛材料" />
         <div className="admin-form-grid">
           <Field
             className="admin-col-6"
@@ -427,15 +437,16 @@ export function RoomConfigFields({
               <strong>{formatMoney(selectedGroup.payment.scalePayCents ?? 0)}</strong>
             </div>
           </div>
-        ) : (
-          <p className="admin-hint admin-derived-placeholder">
-            选择地图组后显示继承的容量、尺寸和付款参数。
-          </p>
-        )}
+        ) : null}
+        {missingResources.length > 0 ? (
+          <InlineNotice tone="warning">
+            缺少已发布的{missingResources.join("、")}版本，请先在对应页面创建并发布。
+          </InlineNotice>
+        ) : null}
       </section>
 
       <section className="admin-form-section">
-        <h3 className="admin-group-title">窗口</h3>
+        <SectionHeader index={sectionIndex(2)} title="对局设置" />
         <div className="admin-form-grid">
           <Field
             className="admin-col-6"
@@ -475,12 +486,6 @@ export function RoomConfigFields({
           </Field>
         </div>
       </section>
-
-      {missingResources.length > 0 ? (
-        <InlineNotice tone="warning">
-          缺少已发布的{missingResources.join("、")}版本，请先在对应页面创建并发布。
-        </InlineNotice>
-      ) : null}
     </div>
   );
 }

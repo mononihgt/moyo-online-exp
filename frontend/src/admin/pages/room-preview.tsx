@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { Map } from "lucide-react";
 import type { MapGroupVersion, MapSlot } from "../../shared/types";
 import { BoardCanvas } from "../../shared/board/BoardCanvas";
-import { LoadingBlock } from "../ui";
+import { EmptyState, LoadingBlock } from "../ui";
 import "../admin-rooms.css";
 
 const MAX_BOARD_WIDTH = 420;
@@ -57,14 +58,17 @@ export function RoomMapPreview({
 
   if (!mapGroup) {
     return (
-      <p className="admin-hint">
-        {error ? `地图预览加载失败：${error}` : "暂无可用的地图组数据。"}
-      </p>
+      <EmptyState
+        compact
+        icon={Map}
+        title={error ? "地图预览加载失败" : "暂无可用的地图组"}
+        description={error ?? undefined}
+      />
     );
   }
 
   if (map === null) {
-    return <p className="admin-hint">该地图组不包含所选槽位的地图。</p>;
+    return <EmptyState compact icon={Map} title="该槽位没有地图" />;
   }
 
   const cellSize = previewCellSize(mapGroup.rows, mapGroup.cols);
@@ -102,9 +106,6 @@ export function RoomMapPreview({
             ))
           )}
         </div>
-        <span className="admin-hint">
-          {mapGroup.rows} × {mapGroup.cols}
-        </span>
       </div>
 
       <div className="room-map-preview__board-wrap">
@@ -142,13 +143,28 @@ export function RoomMapPreview({
         </div>
       </div>
 
-      <div className="room-map-preview__meta">
+      <dl className="admin-detail-list room-map-preview__meta">
         <div>
-          <strong>{map.name}</strong>
-          <span className="admin-hint"> · {map.sizeToken}</span>
+          <dt>地图</dt>
+          <dd>{map.name}</dd>
         </div>
-        <div className="admin-hint">因素水平：{map.factorLevel}</div>
-      </div>
+        <div>
+          <dt>尺寸</dt>
+          <dd className="admin-mono">
+            {mapGroup.rows} × {mapGroup.cols}
+          </dd>
+        </div>
+        <div>
+          <dt>因素水平</dt>
+          <dd>{map.factorLevel}</dd>
+        </div>
+        <div>
+          <dt>出生格</dt>
+          <dd className="admin-mono">
+            A {mapGroup.spawns.A} · B {mapGroup.spawns.B}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }

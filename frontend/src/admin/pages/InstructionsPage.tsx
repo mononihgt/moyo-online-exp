@@ -4,6 +4,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Copy,
+  BookOpen,
   ImagePlus,
   ListChecks,
   Lock,
@@ -34,14 +35,15 @@ import {
   Field,
   InlineNotice,
   LoadingBlock,
+  Modal,
   PageHeader,
   SectionHeader,
   StatusChip,
   VersionStatusChip,
-  formatBytes,
   useUi,
 } from "../ui";
 import { MAP_GROUP_MODE_LABELS } from "../labels";
+import "../admin-materials.css";
 
 type Selection = string | "new" | null;
 type Role = 1 | 2;
@@ -386,6 +388,15 @@ export function InstructionsPage() {
 
   function insertAsset(asset: MediaAsset) {
     insertAssets([asset], `已插入 ${asset.filename} 的图片引用`);
+  }
+
+  async function copyAssetHash(asset: MediaAsset) {
+    try {
+      await navigator.clipboard.writeText(asset.sha256);
+      notify("SHA-256 已复制");
+    } catch {
+      notify("无法访问剪贴板，请手动复制", "error");
+    }
   }
 
   async function uploadImages(files: FileList | File[]) {
@@ -733,7 +744,7 @@ export function InstructionsPage() {
   }
 
   return (
-    <div>
+    <div className="admin-material-page">
       <PageHeader
         title="指导语"
         meta={dirty ? <StatusChip tone="warning">未保存</StatusChip> : undefined}
@@ -756,11 +767,11 @@ export function InstructionsPage() {
         <LoadingBlock rows={6} label="正在加载指导语版本" />
       ) : versions.length === 0 && selection !== "new" ? (
         <EmptyState
-          icon={ImagePlus}
+          icon={BookOpen}
           title="尚未创建指导语"
           description="选择已发布地图组，为角色 A 与角色 B 分别创建指导语并发布后，才能创建 Room。"
           action={
-            <button type="button" className="admin-btn admin-btn-primary" onClick={startNew}>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={startNew}>
               新建草稿
             </button>
           }
@@ -785,25 +796,18 @@ export function InstructionsPage() {
                     >
                       <div className="admin-version-item-head">
                         <span>
-                          第 {version.version} 版 · 玩家{" "}
-                          {version.role === 1 ? "A" : "B"}
+                          第 {version.version} 版 · 玩家 {version.role === 1 ? "A" : "B"}
                         </span>
                         <VersionStatusChip status={version.status} />
                       </div>
                       <div className="admin-version-item-meta">
                         最短阅读 {version.minReadingSeconds} 秒
                       </div>
-                      {version.contentHash ? (
-                        <div
-                          className="admin-version-item-meta admin-mono"
-                          title={version.contentHash}
-                        >
-                          哈希 {version.contentHash.slice(0, 19)}…
+                      {version.publishedAt ? (
+                        <div className="admin-version-item-meta">
+                          发布 {formatDateTime(version.publishedAt)}
                         </div>
                       ) : null}
-                      <div className="admin-version-item-meta">
-                        发布：{formatDateTime(version.publishedAt)}
-                      </div>
                     </button>
                   ))}
                 </div>
@@ -836,7 +840,6 @@ export function InstructionsPage() {
                 selected ? (
                   <>
                     <VersionStatusChip status={selected.status} />
-                    <span>{selected.name}</span>
                     <span>玩家 {selected.role === 1 ? "A" : "B"}</span>
                     {selected.publishedAt ? (
                       <span>发布于 {formatDateTime(selected.publishedAt)}</span>
@@ -849,7 +852,7 @@ export function InstructionsPage() {
                   {readOnly ? null : (
                     <button
                       type="button"
-                      className="admin-btn admin-btn-secondary"
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
                       onClick={() => void insertBuiltinQuiz()}
                       disabled={quizPresetBusy}
                       data-testid="instruction-quiz-preset-top"
@@ -861,7 +864,7 @@ export function InstructionsPage() {
                   {selected !== null ? (
                     <button
                       type="button"
-                      className="admin-btn admin-btn-secondary"
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
                       onClick={openCopy}
                       data-testid="instruction-copy"
                     >
@@ -874,9 +877,10 @@ export function InstructionsPage() {
                       {selected !== null ? (
                         <button
                           type="button"
-                          className="admin-btn admin-btn-danger"
-                          onClick={() => void handleDelete()}
+                          className="admin-btn admin-btn-sm admin-material-danger"
+                          onClick={handleDelete}
                           disabled={deleting || saving || publishing}
+                          aria-haspopup="dialog"
                           data-testid="instruction-delete"
                         >
                           <Trash2 size={15} />
@@ -910,64 +914,73 @@ export function InstructionsPage() {
             />
 
             {copyOpen && selected !== null ? (
-              <div className="admin-form-section" data-testid="instruction-copy-panel">
-                <SectionHeader
-                  title="复制为新草稿"
-                  meta={<span>正文、最短阅读时间和理解测验会一起复制</span>}
-                />
-                <div className="admin-form-row">
-                  <Field label="目标地图组" htmlFor="instruction-copy-group">
-                    <select
-                      id="instruction-copy-group"
-                      className="admin-select"
-                      value={copyGroupId}
-                      onChange={(event) => setCopyGroupId(event.target.value)}
+              <Modal
+                title="复制为新草稿"
+                onClose={() => {
+                  if (!copying) setCopyOpen(false);
+                }}
+                footer={
+                  <>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary"
+                      onClick={() => setCopyOpen(false)}
+                      disabled={copying}
                     >
-                      {publishedGroups.map((group) => (
-                        <option key={group.versionId} value={group.versionId}>
-                          {group.name} · 第 {group.version} 版
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="目标角色" htmlFor="instruction-copy-role">
-                    <select
-                      id="instruction-copy-role"
-                      className="admin-select"
-                      value={copyRole}
-                      onChange={(event) =>
-                        setCopyRole(Number(event.target.value) === 2 ? 2 : 1)
-                      }
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-primary"
+                      onClick={() => void handleCopy()}
+                      disabled={copying || !copyGroupId}
+                      data-testid="instruction-copy-confirm"
                     >
-                      <option value={1}>玩家 A（角色 1）</option>
-                      <option value={2}>玩家 B（角色 2）</option>
-                    </select>
-                  </Field>
+                      {copying ? "复制中" : "复制"}
+                    </button>
+                  </>
+                }
+              >
+                <div data-testid="instruction-copy-panel">
+                  <p className="admin-hint admin-material-copy-note">
+                    正文、最短阅读时间和理解测验会一起复制。
+                  </p>
+                  <div className="admin-form-row">
+                    <Field label="目标地图组" htmlFor="instruction-copy-group">
+                      <select
+                        id="instruction-copy-group"
+                        className="admin-select"
+                        value={copyGroupId}
+                        onChange={(event) => setCopyGroupId(event.target.value)}
+                      >
+                        {publishedGroups.map((group) => (
+                          <option key={group.versionId} value={group.versionId}>
+                            {group.name} · 第 {group.version} 版
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="目标角色" htmlFor="instruction-copy-role">
+                      <select
+                        id="instruction-copy-role"
+                        className="admin-select"
+                        value={copyRole}
+                        onChange={(event) =>
+                          setCopyRole(Number(event.target.value) === 2 ? 2 : 1)
+                        }
+                      >
+                        <option value={1}>玩家 A（角色 1）</option>
+                        <option value={2}>玩家 B（角色 2）</option>
+                      </select>
+                    </Field>
+                  </div>
+                  {copyRole !== selected.role ? (
+                    <InlineNotice tone="warning">
+                      目标角色与来源不同，请核对与角色有关的题目答案。
+                    </InlineNotice>
+                  ) : null}
                 </div>
-                {copyRole !== selected.role ? (
-                  <InlineNotice tone="warning">
-                    目标角色与来源不同，请核对与角色有关的题目答案。
-                  </InlineNotice>
-                ) : null}
-                <div className="admin-inline-actions">
-                  <button
-                    type="button"
-                    className="admin-btn admin-btn-primary"
-                    onClick={() => void handleCopy()}
-                    disabled={copying || !copyGroupId}
-                    data-testid="instruction-copy-confirm"
-                  >
-                    {copying ? "复制中" : "复制"}
-                  </button>
-                  <button
-                    type="button"
-                    className="admin-btn admin-btn-secondary"
-                    onClick={() => setCopyOpen(false)}
-                  >
-                    取消
-                  </button>
-                </div>
-              </div>
+              </Modal>
             ) : null}
 
             {readOnly ? (
@@ -976,70 +989,89 @@ export function InstructionsPage() {
                   <Lock size={14} />
                   已发布版本只读。新建草稿并发布新版本后可继续修改。
                 </div>
-                <dl className="admin-detail-list">
-                  <div>
-                    <dt>名称</dt>
-                    <dd>{selected.name}</dd>
+                <section className="admin-form-section">
+                  <SectionHeader index="01" title="基本信息" />
+                  <div className="admin-form-grid">
+                    <Field className="admin-col-6" label="名称">
+                      <div className="admin-readonly-value">{selected.name}</div>
+                    </Field>
+                    <Field className="admin-col-6" label="地图组">
+                      <div className="admin-readonly-value">{selected.mapGroupPrefix}</div>
+                    </Field>
+                    <Field className="admin-col-3" label="角色">
+                      <div className="admin-readonly-value">
+                        玩家 {selected.role === 1 ? "A" : "B"}
+                      </div>
+                    </Field>
+                    <Field className="admin-col-3" label="最短阅读时间（秒）">
+                      <div className="admin-readonly-value">
+                        {selected.minReadingSeconds} 秒
+                      </div>
+                    </Field>
                   </div>
-                  <div>
-                    <dt>地图组前缀</dt>
-                    <dd>{selected.mapGroupPrefix}</dd>
-                  </div>
-                  <div>
-                    <dt>角色</dt>
-                    <dd>玩家 {selected.role === 1 ? "A" : "B"}</dd>
-                  </div>
-                  <div>
-                    <dt>最短阅读时间</dt>
-                    <dd>{selected.minReadingSeconds} 秒</dd>
-                  </div>
-                  <div>
-                    <dt>内容哈希</dt>
-                    <dd className="admin-mono admin-url-cell">{selected.contentHash ?? "—"}</dd>
-                  </div>
-                </dl>
-                <div className="admin-preview" style={{ border: "1px solid var(--admin-border)" }}>
-                  <MarkdownPreview markdown={draft.markdown} />
-                </div>
+                </section>
+                <section className="admin-form-section">
+                  <SectionHeader index="02" title="正文" />
+                  {draft.markdown.trim() ? (
+                    <div className="admin-material-preview admin-material-preview--readonly">
+                      <MarkdownPreview markdown={draft.markdown} />
+                    </div>
+                  ) : (
+                    <p className="admin-material-preview-empty">暂无正文</p>
+                  )}
+                </section>
                 <section className="admin-form-section">
                   <SectionHeader
+                    index="03"
                     title="理解测验"
                     meta={
                       <span>
                         {selected.comprehensionQuestions.length === 0
-                          ? "未设置理解测验"
+                          ? "未设置"
                           : `${selected.comprehensionQuestions.length} 道题`}
                       </span>
                     }
                   />
-                  {selected.comprehensionQuestions.map((question, index) => (
-                    <div key={question.id} className="admin-quiz-readonly">
-                      <p className="admin-label">
-                        第 {index + 1} 题：{question.prompt}
-                      </p>
-                      {question.imageAssetId ? (
-                        <img
-                          src={`/media/${question.imageAssetId}`}
-                          alt={`第 ${index + 1} 题配图`}
-                          style={{ maxWidth: "320px", borderRadius: "8px" }}
-                        />
-                      ) : null}
-                      <ul className="admin-validation-list">
-                        {question.options.map((option) => (
-                          <li key={option.value}>
-                            {option.label}
-                            {option.value === question.correctValue ? "（正确答案）" : ""}
-                          </li>
-                        ))}
-                      </ul>
-                      {question.hint ? (
-                        <p className="admin-hint">答错提示：{question.hint}</p>
-                      ) : null}
-                      {question.explanation ? (
-                        <p className="admin-hint">答对解释：{question.explanation}</p>
-                      ) : null}
+                  {selected.comprehensionQuestions.length === 0 ? (
+                    <div className="admin-material-empty">
+                      <p>未设置理解测验</p>
+                      <span>参与者阅读完成后直接进入对局。</span>
                     </div>
-                  ))}
+                  ) : (
+                    selected.comprehensionQuestions.map((question, index) => (
+                      <div key={question.id} className="admin-material-quiz-readonly">
+                        <p className="admin-material-quiz-prompt">
+                          第 {index + 1} 题：{question.prompt}
+                        </p>
+                        {question.imageAssetId ? (
+                          <img
+                            src={`/media/${question.imageAssetId}`}
+                            alt={`第 ${index + 1} 题配图`}
+                          />
+                        ) : null}
+                        <ul className="admin-material-option-list">
+                          {question.options.map((option) => (
+                            <li key={option.value}>
+                              <span>{option.label}</span>
+                              {option.value === question.correctValue ? (
+                                <StatusChip tone="success">正确答案</StatusChip>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                        {question.hint ? (
+                          <p className="admin-material-quiz-note">
+                            答错提示：{question.hint}
+                          </p>
+                        ) : null}
+                        {question.explanation ? (
+                          <p className="admin-material-quiz-note">
+                            答对解释：{question.explanation}
+                          </p>
+                        ) : null}
+                      </div>
+                    ))
+                  )}
                 </section>
               </>
             ) : (
@@ -1049,179 +1081,187 @@ export function InstructionsPage() {
                   void handleSave();
                 }}
               >
-                {isNew ? (
-                  <>
-                    <div className="admin-form-grid">
-                      <Field
-                        className="admin-col-6"
-                        label="地图组"
-                        htmlFor="instruction-map-group"
-                        error={
-                          publishedGroups.length === 0
-                            ? "还没有已发布的地图组，请先在地图组页发布版本。"
-                            : null
-                        }
-                      >
-                        <select
-                          id="instruction-map-group"
-                          className="admin-select"
-                          value={draft.mapGroupVersionId}
-                          onChange={(event) =>
-                            setDraft({ ...draft, mapGroupVersionId: event.target.value })
-                          }
-                          data-testid="instruction-map-group"
+                <section className="admin-form-section">
+                  <SectionHeader index="01" title="基本信息" />
+                  <div className="admin-form-grid">
+                    {isNew ? (
+                      <>
+                        <div
+                          className="admin-col-6 admin-material-field-wrap"
+                          data-testid="instruction-derived-name"
                         >
-                          {publishedGroups.length === 0 ? (
-                            <option value="">请先发布地图组</option>
-                          ) : null}
-                          {publishedGroups.map((group) => (
-                            <option key={group.versionId} value={group.versionId}>
-                              {group.name} · 第 {group.version} 版 · {group.rows}×{group.cols}
-                              （{MAP_GROUP_MODE_LABELS[group.mode]}）
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field className="admin-col-3" label="角色" htmlFor="instruction-role">
-                        <select
-                          id="instruction-role"
-                          className="admin-select"
-                          value={draft.role}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              role: Number(event.target.value) === 2 ? 2 : 1,
-                            })
+                          <Field label="名称">
+                            <div
+                              className={`admin-readonly-value${
+                                previewName ? "" : " admin-material-placeholder"
+                              }`}
+                            >
+                              {previewName ?? "选择地图组后生成"}
+                            </div>
+                          </Field>
+                        </div>
+                        <Field
+                          className="admin-col-6"
+                          label="地图组"
+                          htmlFor="instruction-map-group"
+                          error={
+                            publishedGroups.length === 0
+                              ? "还没有已发布的地图组，请先在地图组页发布版本。"
+                              : null
                           }
-                          data-testid="instruction-role"
                         >
-                          <option value={1}>玩家 A（角色 1）</option>
-                          <option value={2}>玩家 B（角色 2）</option>
-                        </select>
-                      </Field>
-                      <Field
-                        className="admin-col-3"
-                        label="最短阅读时间（秒）"
-                        htmlFor="instruction-min-seconds"
-                      >
-                        <input
-                          id="instruction-min-seconds"
-                          className="admin-input"
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={draft.minReadingSeconds}
-                          onChange={(event) =>
-                            setDraft({ ...draft, minReadingSeconds: event.target.value })
-                          }
-                          data-testid="instruction-min-seconds"
-                        />
-                      </Field>
-                    </div>
-                    <div className="admin-derived-name" data-testid="instruction-derived-name">
-                      <div className="admin-label">自动生成名称</div>
-                      <div className="admin-derived-name-row">
-                        {selectedGroupPrefix ? (
-                          <>
-                            <span
-                              className={`admin-chip${draft.role === 1 ? " admin-chip-info" : ""}`}
-                            >
-                              {derivedName(selectedGroupPrefix, 1)}
-                            </span>
-                            <span
-                              className={`admin-chip${draft.role === 2 ? " admin-chip-info" : ""}`}
-                            >
-                              {derivedName(selectedGroupPrefix, 2)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="admin-hint">选择地图组后显示派生名称。</span>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="admin-form-row">
-                    <Field label="名称">
-                      <div className="admin-profile-summary">
-                        <span className="admin-chip">{selected?.name}</span>
-                        <span className="admin-hint">
-                          玩家 {selected?.role === 1 ? "A" : "B"} · 前缀{" "}
-                          {selected?.mapGroupPrefix}
-                        </span>
-                      </div>
-                    </Field>
-                    <Field
-                      label="最短阅读时间（秒）"
-                      htmlFor="instruction-min-seconds"
-                      hint="参与者在计满该时长后才能继续。"
-                    >
-                      <input
-                        id="instruction-min-seconds"
-                        className="admin-input"
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={draft.minReadingSeconds}
-                        onChange={(event) =>
-                          setDraft({ ...draft, minReadingSeconds: event.target.value })
-                        }
-                        data-testid="instruction-min-seconds"
-                      />
-                    </Field>
+                          <select
+                            id="instruction-map-group"
+                            className="admin-select"
+                            value={draft.mapGroupVersionId}
+                            onChange={(event) =>
+                              setDraft({ ...draft, mapGroupVersionId: event.target.value })
+                            }
+                            data-testid="instruction-map-group"
+                          >
+                            {publishedGroups.length === 0 ? (
+                              <option value="">请先发布地图组</option>
+                            ) : null}
+                            {publishedGroups.map((group) => (
+                              <option key={group.versionId} value={group.versionId}>
+                                {group.name} · 第 {group.version} 版 · {group.rows}×{group.cols}
+                                （{MAP_GROUP_MODE_LABELS[group.mode]}）
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field
+                          className="admin-col-3"
+                          label="角色"
+                          htmlFor="instruction-role"
+                        >
+                          <select
+                            id="instruction-role"
+                            className="admin-select"
+                            value={draft.role}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                role: Number(event.target.value) === 2 ? 2 : 1,
+                              })
+                            }
+                            data-testid="instruction-role"
+                          >
+                            <option value={1}>玩家 A（角色 1）</option>
+                            <option value={2}>玩家 B（角色 2）</option>
+                          </select>
+                        </Field>
+                        <Field
+                          className="admin-col-3"
+                          label="最短阅读时间（秒）"
+                          htmlFor="instruction-min-seconds"
+                        >
+                          <input
+                            id="instruction-min-seconds"
+                            className="admin-input"
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={draft.minReadingSeconds}
+                            onChange={(event) =>
+                              setDraft({ ...draft, minReadingSeconds: event.target.value })
+                            }
+                            data-testid="instruction-min-seconds"
+                          />
+                        </Field>
+                      </>
+                    ) : (
+                      <>
+                        <Field className="admin-col-6" label="名称">
+                          <div className="admin-readonly-value">{selected?.name}</div>
+                        </Field>
+                        <Field className="admin-col-6" label="地图组">
+                          <div className="admin-readonly-value">
+                            {selected?.mapGroupPrefix}
+                          </div>
+                        </Field>
+                        <Field className="admin-col-3" label="角色">
+                          <div className="admin-readonly-value">
+                            玩家 {selected?.role === 2 ? "B" : "A"}
+                          </div>
+                        </Field>
+                        <Field
+                          className="admin-col-3"
+                          label="最短阅读时间（秒）"
+                          htmlFor="instruction-min-seconds"
+                        >
+                          <input
+                            id="instruction-min-seconds"
+                            className="admin-input"
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={draft.minReadingSeconds}
+                            onChange={(event) =>
+                              setDraft({ ...draft, minReadingSeconds: event.target.value })
+                            }
+                            data-testid="instruction-min-seconds"
+                          />
+                        </Field>
+                      </>
+                    )}
                   </div>
-                )}
+                </section>
 
-                <div className="admin-split-editor">
-                  <div>
-                    <div className="admin-editor-toolbar">
-                      <span className="admin-label" style={{ marginBottom: 0 }}>
-                        Markdown 正文
-                      </span>
-                      <button
-                        type="button"
-                        className="admin-btn admin-btn-secondary admin-btn-sm"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploading}
-                        data-testid="instruction-upload"
-                      >
-                        <Upload size={14} />
-                        {uploading ? "上传中" : "批量上传并插入"}
-                      </button>
+                <section className="admin-form-section">
+                  <SectionHeader index="02" title="正文" />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    hidden
+                    data-testid="instruction-upload-input"
+                    onChange={(event) => {
+                      const files = event.target.files;
+                      if (files && files.length > 0) void uploadImages(files);
+                    }}
+                  />
+                  <div className="admin-split-editor">
+                    <div>
+                      <div className="admin-editor-toolbar admin-material-pane-head">
+                        <span className="admin-material-pane-label">Markdown</span>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={uploading}
+                          data-testid="instruction-upload"
+                        >
+                          <Upload size={14} />
+                          {uploading ? "上传中" : "上传并插入"}
+                        </button>
+                      </div>
+                      <textarea
+                        ref={textareaRef}
+                        className="admin-textarea admin-material-textarea"
+                        value={draft.markdown}
+                        onChange={(event) =>
+                          setDraft({ ...draft, markdown: event.target.value })
+                        }
+                        aria-label="指导语 Markdown 正文"
+                        data-testid="instruction-markdown"
+                      />
                     </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      multiple
-                      hidden
-                      data-testid="instruction-upload-input"
-                      onChange={(event) => {
-                        const files = event.target.files;
-                        if (files && files.length > 0) void uploadImages(files);
-                      }}
-                    />
-                    <textarea
-                      ref={textareaRef}
-                      className="admin-textarea"
-                      value={draft.markdown}
-                      onChange={(event) =>
-                        setDraft({ ...draft, markdown: event.target.value })
-                      }
-                      aria-label="指导语 Markdown 正文"
-                      data-testid="instruction-markdown"
-                      style={{ minHeight: "440px" }}
-                    />
-                  </div>
-                  <div>
-                    <div className="admin-editor-toolbar">
-                      <span className="admin-label" style={{ marginBottom: 0 }}>
-                        预览
-                      </span>
+                    <div>
+                      <div className="admin-editor-toolbar admin-material-pane-head">
+                        <span className="admin-material-pane-label">预览</span>
+                      </div>
+                      {draft.markdown.trim() ? (
+                        <div className="admin-material-preview">
+                          <MarkdownPreview markdown={draft.markdown} />
+                        </div>
+                      ) : (
+                        <p className="admin-material-preview-empty">暂无正文</p>
+                      )}
                     </div>
-                    <MarkdownPreview markdown={draft.markdown} />
                   </div>
-                </div>
+                </section>
 
                 <section
                   className="admin-form-section"
@@ -1229,8 +1269,9 @@ export function InstructionsPage() {
                   ref={quizSectionRef}
                 >
                   <SectionHeader
+                    index="03"
                     title="理解测验"
-                    meta={<span>全部答对后才能进入实验；不添加题目表示不测验</span>}
+                    meta={<span>全部答对才能进入对局；无题目则不测验</span>}
                     actions={
                       <>
                         <button
@@ -1240,7 +1281,7 @@ export function InstructionsPage() {
                           disabled={quizPresetBusy}
                           data-testid="instruction-quiz-preset"
                         >
-                          <Plus size={14} />
+                          <ListChecks size={14} />
                           {quizPresetBusy ? "填入中" : "填入内置题目"}
                         </button>
                         <button
@@ -1256,11 +1297,17 @@ export function InstructionsPage() {
                     }
                   />
                   {draft.comprehensionQuestions.length === 0 ? (
-                    <p className="admin-hint">尚未添加理解测验题目。</p>
+                    <div className="admin-material-empty">
+                      <p>未设置理解测验</p>
+                      <span>参与者阅读完成后直接进入对局。</span>
+                    </div>
                   ) : null}
                   {draft.comprehensionQuestions.map((question, index) => (
-                    <div key={question.id} className="admin-card admin-quiz-editor-card">
-                      <div className="admin-version-item-head">
+                    <div
+                      key={question.id}
+                      className="admin-quiz-editor-card admin-material-quiz-card"
+                    >
+                      <div className="admin-material-quiz-head">
                         <strong>第 {index + 1} 题</strong>
                         <div className="admin-inline-actions">
                           <button
@@ -1294,16 +1341,15 @@ export function InstructionsPage() {
                       <Field label="题干" htmlFor={`quiz-prompt-${index}`}>
                         <textarea
                           id={`quiz-prompt-${index}`}
-                          className="admin-textarea"
+                          className="admin-textarea admin-material-quiz-prompt-input"
                           value={question.prompt}
                           onChange={(event) =>
                             patchQuizQuestion(index, { prompt: event.target.value })
                           }
-                          style={{ minHeight: "60px" }}
                         />
                       </Field>
                       <div className="admin-form-row">
-                        <Field label="配图（可选）" htmlFor={`quiz-image-${index}`}>
+                        <Field label="配图" htmlFor={`quiz-image-${index}`}>
                           <select
                             id={`quiz-image-${index}`}
                             className="admin-select"
@@ -1325,6 +1371,7 @@ export function InstructionsPage() {
                         <Field label="上传配图" htmlFor={`quiz-upload-${index}`}>
                           <input
                             id={`quiz-upload-${index}`}
+                            className="admin-material-file-input"
                             type="file"
                             accept="image/png,image/jpeg"
                             disabled={uploading}
@@ -1356,6 +1403,7 @@ export function InstructionsPage() {
                                 patchQuizOption(index, optionIndex, event.target.value)
                               }
                               placeholder={`选项 ${optionIndex + 1}`}
+                              aria-label={`第 ${index + 1} 题第 ${optionIndex + 1} 个选项`}
                             />
                             <button
                               type="button"
@@ -1382,25 +1430,26 @@ export function InstructionsPage() {
                         <Field label="答错提示（可选）" htmlFor={`quiz-hint-${index}`}>
                           <textarea
                             id={`quiz-hint-${index}`}
-                            className="admin-textarea"
+                            className="admin-textarea admin-material-quiz-note-input"
                             value={question.hint}
                             onChange={(event) =>
                               patchQuizQuestion(index, { hint: event.target.value })
                             }
-                            style={{ minHeight: "56px" }}
                           />
                         </Field>
-                        <Field label="答对解释（可选）" htmlFor={`quiz-explanation-${index}`}>
+                        <Field
+                          label="答对解释（可选）"
+                          htmlFor={`quiz-explanation-${index}`}
+                        >
                           <textarea
                             id={`quiz-explanation-${index}`}
-                            className="admin-textarea"
+                            className="admin-textarea admin-material-quiz-note-input"
                             value={question.explanation}
                             onChange={(event) =>
                               patchQuizQuestion(index, {
                                 explanation: event.target.value,
                               })
                             }
-                            style={{ minHeight: "56px" }}
                           />
                         </Field>
                       </div>
@@ -1410,58 +1459,59 @@ export function InstructionsPage() {
               </form>
             )}
 
-            {!readOnly || media.length > 0 ? (
+            {!readOnly ? (
               <section className="admin-form-section">
                 <SectionHeader
                   title="图片资产"
                   meta={
-                    !readOnly ? (
-                      <span>支持 PNG、JPEG、WebP 与 GIF，可一次选择多张</span>
-                    ) : undefined
+                    <span>{media.length} 张 · PNG、JPEG、WebP、GIF</span>
                   }
                 />
                 {mediaError ? <InlineNotice tone="error">{mediaError}</InlineNotice> : null}
                 <div className="admin-media-strip">
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      className="admin-media-upload"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                    >
-                      <ImagePlus size={22} />
-                      <span>{uploading ? "上传中" : "批量上传"}</span>
-                    </button>
-                  ) : null}
-                  {media.slice(0, 24).map((asset) => (
+                  <button
+                    type="button"
+                    className="admin-media-upload"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    <ImagePlus size={22} />
+                    <span>{uploading ? "上传中" : "批量上传"}</span>
+                  </button>
+                  {media.map((asset) => (
                     <div key={asset.id} className="admin-media-card">
-                      <img src={asset.url} alt={asset.filename} />
+                      <img
+                        src={asset.url}
+                        alt={asset.filename}
+                        width={asset.width}
+                        height={asset.height}
+                      />
                       <div className="admin-media-card-info">
-                        <div className="admin-media-card-name" title={asset.filename}>
-                          {asset.filename}
-                        </div>
-                        <div className="admin-hint">
-                          {asset.width}×{asset.height} · {formatBytes(asset.sizeBytes)}
-                        </div>
-                        <div className="admin-hint admin-mono" style={{ wordBreak: "break-all" }}>
-                          {asset.id}
-                        </div>
-                        <div
-                          className="admin-hint admin-mono admin-url-cell"
-                          title={asset.sha256}
-                        >
-                          {asset.sha256}
-                        </div>
-                        {!readOnly ? (
+                        <div className="admin-material-asset-line">
+                          <div className="admin-media-card-name" title={asset.filename}>
+                            {asset.filename}
+                          </div>
+                          <div className="admin-material-assets-meta">
+                            {asset.width}×{asset.height}
+                          </div>
                           <button
                             type="button"
-                            className="admin-btn admin-btn-secondary admin-btn-sm"
-                            onClick={() => insertAsset(asset)}
-                            data-testid={`instruction-asset-${asset.id}`}
+                            className="admin-media-hash-btn"
+                            title={asset.sha256}
+                            aria-label={`复制 ${asset.filename} 的 SHA-256`}
+                            onClick={() => void copyAssetHash(asset)}
                           >
-                            插入引用
+                            <Copy size={13} />
                           </button>
-                        ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={() => insertAsset(asset)}
+                          data-testid={`instruction-asset-${asset.id}`}
+                        >
+                          插入引用
+                        </button>
                       </div>
                     </div>
                   ))}
