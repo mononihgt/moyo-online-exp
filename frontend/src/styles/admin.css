@@ -1432,7 +1432,7 @@
   margin: auto;
   background: var(--admin-bg);
   border-radius: var(--radius-admin-lg);
-  padding: 24px;
+  padding: 0;
   box-shadow: var(--shadow-admin-pop);
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
@@ -1442,6 +1442,10 @@
 
 .admin-modal::backdrop {
   background: rgba(22, 25, 29, 0.48);
+}
+
+.admin-modal-content {
+  padding: 24px;
 }
 
 .admin-modal--danger {

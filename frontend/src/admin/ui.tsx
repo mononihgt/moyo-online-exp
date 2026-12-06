@@ -226,26 +226,21 @@ export function Modal({
         onCloseRef.current();
       }}
       onMouseDown={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        const { clientX, clientY } = event;
-        if (
-          clientX < rect.left ||
-          clientX > rect.right ||
-          clientY < rect.top ||
-          clientY > rect.bottom
-        ) {
+        if (event.target === event.currentTarget) {
           onCloseRef.current();
         }
       }}
     >
-      <div className="admin-modal-head">
-        <h2 className="admin-modal-title">{title}</h2>
-        <button type="button" className="admin-icon-btn" aria-label="关闭" onClick={onClose}>
-          <X size={18} />
-        </button>
+      <div className="admin-modal-content">
+        <div className="admin-modal-head">
+          <h2 className="admin-modal-title">{title}</h2>
+          <button type="button" className="admin-icon-btn" aria-label="关闭" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        {children}
+        {footer ? <div className="admin-modal-actions">{footer}</div> : null}
       </div>
-      {children}
-      {footer ? <div className="admin-modal-actions">{footer}</div> : null}
     </dialog>,
     document.body,
   );
