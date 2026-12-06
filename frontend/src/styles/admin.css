@@ -1697,6 +1697,13 @@
   font-family: var(--font-participant);
 }
 
+.admin-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-admin-sm);
+}
+
 .admin-preview-empty {
   color: var(--admin-muted);
   font-family: inherit;

@@ -1526,7 +1526,7 @@ export function MapGroupsPage() {
                 </Field>
                 <Field
                   className="admin-col-3"
-                  label="每回合可选集合区上限（格）"
+                  label="每回合选格上限（格）"
                   htmlFor="map-group-max-selection-cells"
                   hint="留空不限；需同步指导语与测验。"
                 >
