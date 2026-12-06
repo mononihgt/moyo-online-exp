@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from app.models import TroopProfile, TroopProfileVersion
 from app.presets import default_troop_profile_payload
 from app.schemas import MapGroupCreate, MapGroupPatch
-from app.services.instructions import instruction_name
+from app.services.instructions import instruction_name, markdown_image_sources
 from app.services.map_groups import (
     MapGroupValidationError,
     build_map_name,
@@ -273,6 +273,21 @@ def test_instruction_name_uses_prefix_and_role():
 def test_instruction_name_rejects_unknown_role():
     with pytest.raises(ValueError):
         instruction_name("前缀", 3)
+
+
+def test_markdown_image_sources_collects_asset_table_and_link_images():
+    asset_id = "11111111-1111-4111-8111-111111111111"
+    markdown = (
+        f"![甲](asset://{asset_id})\n\n"
+        "| 列 |\n|---|\n| ![乙](/media/foo.png) |\n\n"
+        f"[![丙](https://example.com/c.png)](https://example.com)\n\n"
+        f"![甲再次](asset://{asset_id})"
+    )
+    assert markdown_image_sources(markdown) == [
+        f"/media/{asset_id}",
+        "/media/foo.png",
+        "https://example.com/c.png",
+    ]
 
 
 def _question(question_id: str, question_type: str, **extra) -> dict:

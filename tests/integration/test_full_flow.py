@@ -454,6 +454,10 @@ def test_full_two_participant_flow_and_exports(server):
     assert locked_attempt.status_code == 409
     assert locked_attempt.json()["detail"] == "房间开始后不可修改配置"
 
+    ws_a.send("instruction_ready", roomId=room_id)
+    ws_b.send("instruction_ready", roomId=room_id)
+    ws_a.recv_until("instruction_state")
+    ws_b.recv_until("instruction_state")
     ws_a.send("instruction_complete", roomId=room_id)
     ws_b.send("instruction_complete", roomId=room_id)
     _wait_instruction_completed(ws_a)

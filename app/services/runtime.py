@@ -79,7 +79,7 @@ from .comprehension import (
     participant_ready,
 )
 from .events import add_event
-from .instructions import render_markdown
+from .instructions import markdown_image_sources, render_markdown
 from .locking import room_lock
 from .participants import new_analysis_code
 from .questionnaire_flow import questionnaire_link_for_participant
@@ -105,7 +105,12 @@ def _default_state() -> dict:
         "phase": None,
         "start_requests": [],
         "enter_requests": [],
-        "instruction": {"accumulated": {}, "connected_since": {}, "saved_at": None},
+        "instruction": {
+            "accumulated": {},
+            "connected_since": {},
+            "materials_ready": {},
+            "saved_at": None,
+        },
         "disconnected": {},
         "trial_index": 0,
         "round": 1,
@@ -307,10 +312,14 @@ class RuntimeManager:
                         for row in rows
                         if row.instruction_completed_at is None
                     ]
+                    materials_ready = state["instruction"].get("materials_ready") or {}
+                    resumable_ids = [
+                        pid for pid in incomplete_ids if materials_ready.get(pid)
+                    ]
                     if all(
                         pid in self.connections.get(room_id, {}) for pid in incomplete_ids
                     ):
-                        self._resume_instruction_clocks(state, incomplete_ids, now)
+                        self._resume_instruction_clocks(state, resumable_ids, now)
                     await self._persist_instruction_seconds(db, room, role_rows, state)
                 elif room.status == ROOM_PLAYING:
                     state["disconnected"].pop(participant.id, None)
@@ -400,6 +409,7 @@ class RuntimeManager:
             "enter_room",
             "start_matching",
             "exit_room",
+            "instruction_ready",
             "instruction_complete",
             "comprehension_submit",
             "enter_game",
@@ -446,6 +456,8 @@ class RuntimeManager:
                     await self._handle_start_matching(db, room, participant)
                 elif message_type == "exit_room":
                     await self._handle_exit(db, room, participant)
+                elif message_type == "instruction_ready":
+                    await self._handle_instruction_ready(db, room, participant)
                 elif message_type == "instruction_complete":
                     await self._handle_instruction_complete(db, room, participant)
                 elif message_type == "comprehension_submit":
@@ -551,19 +563,19 @@ class RuntimeManager:
         state["instruction"] = {
             "accumulated": {},
             "connected_since": {},
+            "materials_ready": {},
             "saved_at": isoformat_utc(utcnow()),
         }
         state["disconnected"] = {}
         rows = await self._room_participant_rows(db, room.id)
         # 无操作计时只从进入指导语开始，不继承等待阶段的时间。
+        # 阅读计时在参与者报告材料加载完成后启动。
         for row in rows:
             self._touch_activity(room.id, row.participant_id)
         now = utcnow()
         for row in rows:
             row.instruction_started_at = row.instruction_started_at or now
             state["instruction"]["accumulated"][row.participant_id] = row.instruction_connected_seconds
-            if row.participant_id in self.connections.get(room.id, {}):
-                state["instruction"]["connected_since"][row.participant_id] = isoformat_utc(now)
             add_event(db, room, "instruction_started", row.participant_id)
         _save_state(room, state)
         await db.commit()
@@ -579,6 +591,36 @@ class RuntimeManager:
                 },
             )
         await self._broadcast_partner_state(db, room)
+
+    async def _handle_instruction_ready(self, db: AsyncSession, room: Room, participant) -> None:
+        if room.status != ROOM_INSTRUCTIONS:
+            return
+        rows = await self._room_participant_rows(db, room.id)
+        row = next((item for item in rows if item.participant_id == participant.id), None)
+        if row is None:
+            return
+        state = _state(room)
+        materials_ready = state["instruction"].setdefault("materials_ready", {})
+        if not materials_ready.get(participant.id):
+            materials_ready[participant.id] = True
+            if (
+                row.instruction_completed_at is None
+                and not state["disconnected"]
+                and participant.id in self.connections.get(room.id, {})
+            ):
+                state["instruction"]["connected_since"][participant.id] = isoformat_utc(utcnow())
+            add_event(db, room, "instruction_materials_ready", participant.id)
+            _save_state(room, state)
+            await db.commit()
+        await self._send_json(
+            room.id,
+            participant.id,
+            {
+                "type": "instruction_state",
+                "roomId": room.id,
+                "instruction": await self._instruction_payload(db, room, state, row, rows),
+            },
+        )
 
     async def _handle_instruction_complete(self, db: AsyncSession, room: Room, participant) -> None:
         if room.status != ROOM_INSTRUCTIONS:
@@ -1797,6 +1839,20 @@ class RuntimeManager:
         comprehension = attempt_state(questions, attempts)
         partner_ready = bool(partner_row and self._participant_ready(room, partner_row))
         both_ready = all(self._participant_ready(room, item) for item in rows)
+        preload_images = markdown_image_sources(snapshot["contentMarkdown"])
+        for question in questions:
+            asset_id = question.get("imageAssetId")
+            if not asset_id:
+                continue
+            url = f"/media/{asset_id}"
+            if url not in preload_images:
+                preload_images.append(url)
+        board_asset_ids: list[str] = []
+        for visual in _role_visuals(self._map_group(room), row.role):
+            asset_id = visual["backgroundAssetId"]
+            if asset_id and asset_id not in board_asset_ids:
+                board_asset_ids.append(asset_id)
+        materials_ready = state["instruction"].get("materials_ready") or {}
         return {
             "role": row.role,
             "contentMarkdown": snapshot["contentMarkdown"],
@@ -1804,6 +1860,11 @@ class RuntimeManager:
             "minReadingSeconds": snapshot["minReadingSeconds"],
             "connectedSeconds": int(elapsed),
             "completed": row.instruction_completed_at is not None,
+            "materialsReady": bool(materials_ready.get(row.participant_id)),
+            "preload": {
+                "images": preload_images,
+                "boardAssetIds": board_asset_ids,
+            },
             "ready": self._participant_ready(room, row),
             "comprehension": comprehension,
             "partnerCompleted": bool(partner_row and partner_row.instruction_completed_at is not None),

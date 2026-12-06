@@ -82,6 +82,7 @@ export type ClientMessage =
   | { type: "enter_room"; roomId: string }
   | { type: "start_matching"; roomId: string }
   | { type: "exit_room"; roomId: string }
+  | { type: "instruction_ready"; roomId: string }
   | { type: "instruction_complete"; roomId: string }
   | {
       type: "comprehension_submit";

@@ -146,6 +146,10 @@ def _start_instructions(ws_a, ws_b, room_id):
     ws_b.send("start_matching", roomId=room_id)
     state_a = ws_a.recv_until("instruction_state")
     state_b = ws_b.recv_until("instruction_state")
+    ws_a.send("instruction_ready", roomId=room_id)
+    ws_b.send("instruction_ready", roomId=room_id)
+    ws_a.recv_until("instruction_state")
+    ws_b.recv_until("instruction_state")
     return state_a["instruction"]["role"], state_b["instruction"]["role"]
 
 

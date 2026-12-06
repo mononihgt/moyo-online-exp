@@ -604,6 +604,11 @@ export interface PartnerState {
   disconnectedUntil: string | null;
 }
 
+export interface InstructionPreload {
+  images: string[];
+  boardAssetIds: string[];
+}
+
 export interface InstructionState {
   role: Role;
   contentMarkdown: string;
@@ -611,6 +616,8 @@ export interface InstructionState {
   minReadingSeconds: number;
   connectedSeconds: number;
   completed: boolean;
+  materialsReady: boolean;
+  preload: InstructionPreload;
   ready: boolean;
   comprehension: ComprehensionState;
   partnerCompleted: boolean;

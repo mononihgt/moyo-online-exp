@@ -86,6 +86,23 @@ def render_markdown(markdown: str) -> str:
     return cleaned
 
 
+def markdown_image_sources(markdown: str) -> list[str]:
+    sources: list[str] = []
+    for token in _MARKDOWN.parse(markdown):
+        if token.type != "inline":
+            continue
+        for child in token.children or []:
+            if child.type != "image":
+                continue
+            src = child.attrGet("src")
+            if not src:
+                continue
+            url = _ASSET_REF.sub(lambda match: f"/media/{match.group(1)}", src)
+            if url not in sources:
+                sources.append(url)
+    return sources
+
+
 def instruction_content_hash(payload: dict) -> str:
     canonical = {
         "name": payload["name"],

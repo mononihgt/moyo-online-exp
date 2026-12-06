@@ -1,13 +1,23 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
   type ReactNode,
 } from "react";
 
 import { BoardCanvas } from "../shared/board/BoardCanvas";
-import { cellIndexFromPoint } from "../shared/board/renderBoard";
+import {
+  boardImagesFailed,
+  boardImagesLoaded,
+  cellIndexFromPoint,
+  getBoardImageVersion,
+  retryFailedBoardImages,
+  retryStalledBoardImages,
+  subscribeBoardImages,
+} from "../shared/board/renderBoard";
 import type { BoardState, ConditionVisual, PieceInkMode } from "../shared/types";
 
 export interface GameBoardLayout {
@@ -49,6 +59,20 @@ export function GameBoard({
   const lastLayoutRef = useRef<GameBoardLayout | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [hovered, setHovered] = useState<number | null>(null);
+  const imageVersion = useSyncExternalStore(
+    subscribeBoardImages,
+    getBoardImageVersion,
+    () => 0,
+  );
+  const mapLoaded = useMemo(
+    () => boardImagesLoaded(visuals),
+    [visuals, imageVersion],
+  );
+  const mapFailed = useMemo(
+    () => boardImagesFailed(visuals),
+    [visuals, imageVersion],
+  );
+  const interactionDisabled = disabled || !mapLoaded;
 
   const { rows, cols } = board;
 
@@ -97,8 +121,17 @@ export function GameBoard({
   }, [cols, rows]);
 
   useEffect(() => {
-    if (disabled) setHovered(null);
-  }, [disabled]);
+    if (interactionDisabled) setHovered(null);
+  }, [interactionDisabled]);
+
+  useEffect(() => {
+    if (mapLoaded) return;
+    const timer = window.setInterval(() => {
+      retryFailedBoardImages();
+      retryStalledBoardImages();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [mapLoaded]);
 
   useEffect(() => {
     setHovered(null);
@@ -121,19 +154,19 @@ export function GameBoard({
         className="exp-board-stage"
         style={{ width: `${size.width}px`, height: `${size.height}px` }}
         onClick={(event) => {
-          if (disabled) return;
+          if (interactionDisabled) return;
           const index = cellFromEvent(event);
           if (index !== null) onToggle(index);
         }}
         onMouseMove={(event) => {
-          if (disabled) return;
+          if (interactionDisabled) return;
           const index = cellFromEvent(event);
           setHovered((current) => (current === index ? current : index));
         }}
         onMouseLeave={() => setHovered(null)}
         onContextMenu={(event) => {
           event.preventDefault();
-          if (!disabled) onClear();
+          if (!interactionDisabled) onClear();
         }}
         onDragStart={(event) => event.preventDefault()}
         data-testid="game-canvas-wrap"
@@ -148,10 +181,14 @@ export function GameBoard({
           board={board}
           selected={selected}
           hovered={hovered}
-          disabled={disabled}
+          disabled={interactionDisabled}
           drawPieces
           drawInteraction
-          className={disabled ? "exp-canvas exp-canvas-disabled" : "exp-canvas"}
+          className={
+            interactionDisabled
+              ? "exp-canvas exp-canvas-disabled"
+              : "exp-canvas"
+          }
           testId="game-canvas"
           ariaLabel={`棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 个格子`}。左键切换选择，右键清除选择，空格键提交。`}
         />
@@ -178,6 +215,15 @@ export function GameBoard({
                 />
               );
             })}
+          </div>
+        ) : null}
+        {!mapLoaded ? (
+          <div
+            className="exp-board-loading"
+            role="status"
+            data-testid="board-loading"
+          >
+            {mapFailed ? "地图加载失败，正在重试…" : "正在加载地图…"}
           </div>
         ) : null}
       </div>

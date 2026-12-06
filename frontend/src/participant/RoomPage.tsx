@@ -18,6 +18,7 @@ import type {
 import { ArchiveView, NoRoomView, QuestionnaireView } from "./EndViews";
 import type { QuestionnaireViewInfo } from "./EndViews";
 import { SELF_EXIT_NOTICE } from "./flowCopy";
+import { InstructionPreloadGate } from "./InstructionPreloadGate";
 import { InstructionsView } from "./InstructionsView";
 import { RestView, restDataFromMessage } from "./RestView";
 import type { RestViewData } from "./RestView";
@@ -630,6 +631,11 @@ export default function RoomPage() {
     }
   };
 
+  const handleMaterialsReady = () => {
+    if (exitPending) return false;
+    return sentSubmit({ type: "instruction_ready", roomId });
+  };
+
   const handleInstructionComplete = () => {
     if (exitPending) return;
     if (sentSubmit({ type: "instruction_complete", roomId })) {
@@ -932,23 +938,33 @@ export default function RoomPage() {
       ) : phaseKind === "instructions" &&
         instruction !== null &&
         roomState !== null ? (
-        <InstructionsView
-          instruction={{
-            ...instruction,
-            enterRequested:
-              instruction.enterRequested || enterRequestedLocal,
-          }}
-          partner={partner}
+        <InstructionPreloadGate
+          preload={instruction.preload}
+          materialsReady={instruction.materialsReady}
           connectionActive={socketStatus === "open"}
-          actionPending={instructionCompleteSent && !instruction.completed}
-          submitPending={comprehensionPending}
-          exitPending={exitPending}
           canExit={canExit}
-          onComplete={handleInstructionComplete}
-          onSubmitComprehension={handleComprehensionSubmit}
-          onEnterGame={handleEnterGame}
+          exitPending={exitPending}
+          onReady={handleMaterialsReady}
           onExit={handleExitRoom}
-        />
+        >
+          <InstructionsView
+            instruction={{
+              ...instruction,
+              enterRequested:
+                instruction.enterRequested || enterRequestedLocal,
+            }}
+            partner={partner}
+            connectionActive={socketStatus === "open"}
+            actionPending={instructionCompleteSent && !instruction.completed}
+            submitPending={comprehensionPending}
+            exitPending={exitPending}
+            canExit={canExit}
+            onComplete={handleInstructionComplete}
+            onSubmitComprehension={handleComprehensionSubmit}
+            onEnterGame={handleEnterGame}
+            onExit={handleExitRoom}
+          />
+        </InstructionPreloadGate>
       ) : phaseKind === "connecting" || phaseKind === "loading" ? (
         <div className="exp-centered">
           <div className="exp-end-card">

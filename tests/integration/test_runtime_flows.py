@@ -264,6 +264,20 @@ def _start_instructions(ws_a: WsClient, ws_b: WsClient):
         lambda message: message.get("type") == "instruction_state",
         "instruction_state",
     )
+    ws_a.send("instruction_ready")
+    ws_b.send("instruction_ready")
+    _recv_while(
+        ws_a,
+        lambda message: message.get("type") == "instruction_state"
+        and message["instruction"].get("materialsReady") is True,
+        "材料加载完成的 instruction_state",
+    )
+    _recv_while(
+        ws_b,
+        lambda message: message.get("type") == "instruction_state"
+        and message["instruction"].get("materialsReady") is True,
+        "材料加载完成的 instruction_state",
+    )
     return state_a["instruction"], state_b["instruction"]
 
 
@@ -1242,6 +1256,92 @@ def test_turn_pause_survives_beyond_original_deadline(server):
     game.ws_b.recv_until("turn")
 
 
+@pytest.mark.integration
+def test_instruction_materials_must_load_before_reading_clock(server):
+    context = Context(server)
+    participant_a, participant_b = context.participants()
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(buffer, format="PNG")
+    png = buffer.getvalue()
+    instruction_asset = upload_media(
+        context.admin, png, filename="说明.png", kind="instruction-image"
+    )
+    map_asset = upload_media(context.admin, png, filename="地图.png", kind="map")
+    profile = create_troop_profile(context.admin, STAY_ROWS)
+    cells = [map_asset["id"], None, None, None]
+    map_group = create_map_group(
+        context.admin,
+        profile["id"],
+        rows=2,
+        cols=2,
+        assets=cells,
+        spawns=SPAWNS_2X2,
+    )
+    markdown = f"# 指导语\n\n![示意图](asset://{instruction_asset['id']})"
+    instruction_1 = create_instruction(
+        context.admin, map_group["id"], 1, markdown, min_seconds=2
+    )
+    instruction_2 = create_instruction(
+        context.admin, map_group["id"], 2, markdown, min_seconds=2
+    )
+    room = create_room(
+        context.admin,
+        map_group["id"],
+        instruction_1["id"],
+        instruction_2["id"],
+        context.questionnaire["id"],
+        starts_in_seconds=2,
+        wait_window_seconds=30,
+        reconnect_window_seconds=5,
+        label=f"预加载房间-{uuid.uuid4().hex[:6]}",
+    )
+    participant_a.json("POST", f"/api/rooms/{room['id']}/book")
+    participant_b.json("POST", f"/api/rooms/{room['id']}/book")
+    ws_a, ws_b, _waiting_a, _waiting_b = _open_room(
+        server, participant_a, participant_b
+    )
+    ws_a.send("start_matching")
+    ws_b.send("start_matching")
+    info_a = _recv_while(
+        ws_a,
+        lambda message: message.get("type") == "instruction_state",
+        "instruction_state",
+    )["instruction"]
+    assert info_a["materialsReady"] is False
+    assert info_a["connectedSeconds"] == 0
+    assert f"/media/{instruction_asset['id']}" in info_a["preload"]["images"]
+    assert map_asset["id"] in info_a["preload"]["boardAssetIds"]
+
+    time.sleep(1.2)
+    ws_a.send("instruction_complete")
+    error = _recv_while(
+        ws_a,
+        lambda message: message.get("type") == "error",
+        "指导语错误",
+    )
+    assert error["code"] == "reading_incomplete"
+
+    ws_a.send("instruction_ready")
+    ready = _recv_while(
+        ws_a,
+        lambda message: message.get("type") == "instruction_state"
+        and message["instruction"]["materialsReady"] is True,
+        "材料加载完成",
+    )
+    assert ready["instruction"]["connectedSeconds"] <= 1
+    time.sleep(2.2)
+    ws_a.send("instruction_complete")
+    completed = _wait_instruction_completed(ws_a)
+    assert completed["instruction"]["completed"] is True
+
+    ws_a.close()
+    ws_b.close()
+    participant_a.close()
+    participant_b.close()
+    context.admin.close()
+
+
+@pytest.mark.integration
 def test_instruction_pause_on_disconnect_and_resume(server):
     context = Context(server)
     participant_a, participant_b = context.participants()

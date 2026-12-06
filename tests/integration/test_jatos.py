@@ -189,6 +189,10 @@ def _advance_to_questionnaire(
     role_a = instruction_a["instruction"]["role"]
     role_b = instruction_b["instruction"]["role"]
     assert {role_a, role_b} == {1, 2}
+    ws_a.send("instruction_ready", roomId=room["id"])
+    ws_b.send("instruction_ready", roomId=room["id"])
+    ws_a.recv_until("instruction_state")
+    ws_b.recv_until("instruction_state")
     ws_a.send("instruction_complete", roomId=room["id"])
     ws_b.send("instruction_complete", roomId=room["id"])
     _wait_instruction_completed(ws_a)

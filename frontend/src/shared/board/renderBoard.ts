@@ -5,7 +5,10 @@ export interface BoardImageEntry {
   loaded: boolean;
   failed: boolean;
   dark: boolean;
+  startedAt: number;
 }
+
+const BOARD_IMAGE_STALL_MS = 20000;
 
 export const BOARD_GRID_COLOR = "#B8B8B8";
 export const BOARD_SELECTION_COLOR = "#000000";
@@ -76,7 +79,13 @@ export function getBoardImage(assetId: string): BoardImageEntry {
   const cached = imageCache.get(assetId);
   if (cached !== undefined) return cached;
   const image = new Image();
-  const entry: BoardImageEntry = { image, loaded: false, failed: false, dark: true };
+  const entry: BoardImageEntry = {
+    image,
+    loaded: false,
+    failed: false,
+    dark: true,
+    startedAt: performance.now(),
+  };
   imageCache.set(assetId, entry);
   image.onload = () => {
     entry.loaded = true;
@@ -100,10 +109,72 @@ export function boardImagesReady(visuals: ConditionVisual[]): boolean {
   return true;
 }
 
+export function boardImagesLoaded(visuals: ConditionVisual[]): boolean {
+  for (const visual of visuals) {
+    if (visual.backgroundAssetId === null) continue;
+    if (!getBoardImage(visual.backgroundAssetId).loaded) return false;
+  }
+  return true;
+}
+
+export function boardImagesFailed(visuals: ConditionVisual[]): boolean {
+  for (const visual of visuals) {
+    if (visual.backgroundAssetId === null) continue;
+    if (getBoardImage(visual.backgroundAssetId).failed) return true;
+  }
+  return false;
+}
+
+export function waitForBoardImage(assetId: string, timeoutMs: number): Promise<boolean> {
+  const entry = getBoardImage(assetId);
+  if (entry.loaded) return Promise.resolve(true);
+  if (entry.failed) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsubscribe = () => {};
+    let timer = 0;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      unsubscribe();
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+    unsubscribe = subscribeBoardImages(() => {
+      if (entry.loaded) finish(true);
+      else if (entry.failed) finish(false);
+    });
+    timer = window.setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
+export function resetBoardImage(assetId: string): void {
+  const entry = imageCache.get(assetId);
+  if (entry === undefined) return;
+  entry.image.onload = null;
+  entry.image.onerror = null;
+  imageCache.delete(assetId);
+  notifyBoardImages();
+}
+
 export function retryFailedBoardImages(): void {
   let changed = false;
   for (const [assetId, entry] of imageCache) {
     if (!entry.failed) continue;
+    entry.image.onload = null;
+    entry.image.onerror = null;
+    imageCache.delete(assetId);
+    changed = true;
+  }
+  if (changed) notifyBoardImages();
+}
+
+export function retryStalledBoardImages(): void {
+  const now = performance.now();
+  let changed = false;
+  for (const [assetId, entry] of imageCache) {
+    if (entry.loaded || entry.failed) continue;
+    if (now - entry.startedAt < BOARD_IMAGE_STALL_MS) continue;
     entry.image.onload = null;
     entry.image.onerror = null;
     imageCache.delete(assetId);
