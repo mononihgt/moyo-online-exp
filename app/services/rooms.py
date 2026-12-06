@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..constants import (
@@ -299,6 +300,51 @@ async def blocking_booking_for_participant(db: AsyncSession, participant_id: str
     return query.scalars().first()
 
 
+def completed_elsewhere_clause():
+    other_participant = aliased(RoomParticipant)
+    other_payment = aliased(Payment)
+    return or_(
+        select(other_participant.id)
+        .where(
+            other_participant.participant_id == RoomParticipant.participant_id,
+            other_participant.room_id != Room.id,
+            other_participant.questionnaire_status == QUESTIONNAIRE_COMPLETED,
+        )
+        .exists(),
+        select(other_payment.id)
+        .where(
+            other_payment.participant_id == RoomParticipant.participant_id,
+            other_payment.room_id != Room.id,
+        )
+        .exists(),
+    )
+
+
+async def participant_completed_elsewhere(
+    db: AsyncSession, participant_id: str, room_id: str
+) -> bool:
+    completed = await db.execute(
+        select(RoomParticipant.id)
+        .where(
+            RoomParticipant.participant_id == participant_id,
+            RoomParticipant.room_id != room_id,
+            RoomParticipant.questionnaire_status == QUESTIONNAIRE_COMPLETED,
+        )
+        .limit(1)
+    )
+    if completed.first() is not None:
+        return True
+    payment = await db.execute(
+        select(Payment.id)
+        .where(
+            Payment.participant_id == participant_id,
+            Payment.room_id != room_id,
+        )
+        .limit(1)
+    )
+    return payment.first() is not None
+
+
 async def early_exit_questionnaire_eligible(
     db: AsyncSession,
     room: Room,
@@ -318,7 +364,9 @@ async def early_exit_questionnaire_eligible(
         room_participant = query.scalars().first()
     if room_participant is None:
         return False
-    return room_participant.instruction_started_at is not None
+    if room_participant.instruction_started_at is None:
+        return False
+    return not await participant_completed_elsewhere(db, participant_id, room.id)
 
 
 @dataclass(frozen=True)
@@ -367,6 +415,7 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
             RoomParticipant.instruction_started_at.is_not(None),
             RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
             Payment.id.is_(None),
+            ~completed_elsewhere_clause(),
         )
         .limit(1)
     )

@@ -90,6 +90,7 @@ from .rooms import (
     get_room_payment,
     lock_config,
     mark_attended,
+    participant_completed_elsewhere,
     participant_reward_kind,
     transition_to_waiting,
 )
@@ -2241,6 +2242,11 @@ class RuntimeManager:
             room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS and instruction_started
         )
         showup_pay_cents = get_room_payment(room)["showupPayCents"] if early_exit else 0
+        completed_elsewhere = (
+            await participant_completed_elsewhere(db, participant_id, room.id)
+            if early_exit
+            else False
+        )
         return {
             "reason": room.archive_reason,
             "selfExited": self_exited,
@@ -2256,6 +2262,7 @@ class RuntimeManager:
                 early_exit
                 and payment is None
                 and (role_row is None or role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED)
+                and not completed_elsewhere
             ),
             "showupPayCents": showup_pay_cents,
             "hasManualPayment": (

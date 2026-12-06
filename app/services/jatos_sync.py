@@ -30,6 +30,7 @@ from .jatos import (
 )
 from .locking import room_lock
 from .questionnaire_flow import complete_questionnaire
+from .rooms import participant_completed_elsewhere
 from .runtime import runtime_manager
 
 logger = logging.getLogger(__name__)
@@ -271,6 +272,13 @@ async def _import_candidate(
                 raise SyncSkip("Room 问卷版本已变化")
             if room_participant.analysis_code != target.analysis_code:
                 raise SyncSkip("Room 参与者分析编号已变化")
+            if (
+                room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
+                and await participant_completed_elsewhere(
+                    db, room_participant.participant_id, room.id
+                )
+            ):
+                raise SyncSkip("参与者已在其他 Room 完成问卷或产生付款")
             await _check_pair_ownership(db, candidate, target)
             result = await complete_questionnaire(
                 db,

@@ -38,9 +38,11 @@ from ..services.rooms import (
     blocking_booking_for_participant,
     book_room,
     cancel_booking,
+    completed_elsewhere_clause,
     early_exit_questionnaire_eligible,
     get_room_payment,
     one_time_experiment_lock,
+    participant_completed_elsewhere,
     participant_reward_kind,
 )
 from ..timeutil import isoformat_utc, utcnow
@@ -254,6 +256,7 @@ async def my_room(participant: ParticipantDep, db: DbSession):
             Room.status == ROOM_ARCHIVED,
             Room.archive_reason.in_(ARCHIVE_EARLY_EXIT_REASONS),
             Payment.id.is_(None),
+            ~completed_elsewhere_clause(),
         )
         .order_by(Room.starts_at.desc())
     )
@@ -361,6 +364,7 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
             early_exit
             and payment is None
             and role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED
+            and not await participant_completed_elsewhere(db, participant.id, room.id)
         )
         items.append(
             {

@@ -21,6 +21,7 @@ from conftest import (
     create_questionnaire,
     create_room,
     create_troop_profile,
+    execute_sql,
     questionnaire_answers,
     valid_identity_answers,
     wait_until,
@@ -1605,4 +1606,108 @@ def test_admin_aborted_early_exit_requires_questionnaire_and_pays_showup(server)
     ws_b.close()
     participant_a.close()
     participant_b.close()
+    setup.close()
+
+
+@pytest.mark.integration
+def test_completed_elsewhere_participant_skips_early_exit_questionnaire(server):
+    setup = Setup(server)
+    participant_a, participant_b, participant_c = _login(
+        server,
+        setup.admin,
+        [
+            ("跨房甲", "13700001101"),
+            ("跨房乙", "13700001102"),
+            ("跨房丙", "13700001103"),
+        ],
+    )
+    early_room = setup.room(
+        starts_in_seconds=3, wait_window_seconds=600, label="跨房提前结束房间"
+    )
+    participant_a.json("POST", f"/api/rooms/{early_room['id']}/book")
+    participant_b.json("POST", f"/api/rooms/{early_room['id']}/book")
+    _wait_my_room_status(participant_a, "waiting")
+    ws_a = WsClient(server, participant_a.cookie_value("moyo_participant"))
+    ws_b = WsClient(server, participant_b.cookie_value("moyo_participant"))
+    _enter_both(ws_a, ws_b, setup.admin, early_room["id"])
+    _start_instructions(ws_a, ws_b, early_room["id"])
+    setup.admin.json(
+        "POST",
+        f"/admin/api/rooms/{early_room['id']}/archive",
+        json={"reason": "admin_aborted"},
+    )
+    ws_a.recv_until("room_archived")
+    ws_b.recv_until("room_archived")
+    me_a = participant_a.json("GET", "/api/me")["me"]
+    assert me_a["hasShowupQuestionnaire"] is True
+    assert me_a["canBook"] is False
+
+    done_room = setup.room(
+        starts_in_seconds=3, wait_window_seconds=600, label="跨房完成房间"
+    )
+    participant_c.json("POST", f"/api/rooms/{done_room['id']}/book")
+    # 复现主试在提前结束后重新安排的预约。
+    execute_sql(
+        "INSERT INTO bookings (id, room_id, participant_id, status, created_at) "
+        "VALUES (%s, %s, %s, 'booked', UTC_TIMESTAMP())",
+        (str(uuid.uuid4()), done_room["id"], me_a["id"]),
+    )
+    _wait_my_room_status(participant_c, "waiting")
+    ws_a_done = WsClient(server, participant_a.cookie_value("moyo_participant"))
+    ws_c = WsClient(server, participant_c.cookie_value("moyo_participant"))
+    _enter_both(ws_a_done, ws_c, setup.admin, done_room["id"])
+    role_a, role_c = _start_instructions(ws_a_done, ws_c, done_room["id"])
+    _complete_instructions(ws_a_done, ws_c, done_room["id"])
+    _reach_questionnaire(ws_a_done, ws_c, done_room["id"], role_a, role_c)
+    completed = participant_a.json(
+        "POST",
+        "/api/questionnaire/complete",
+        json=_complete_payload(done_room["id"], IDENTITY_A, q1="female", q2="完成实验"),
+    )
+    assert completed["canonical"] is True
+
+    me_a_after = participant_a.json("GET", "/api/me")["me"]
+    assert me_a_after["status"] == "completed"
+    assert me_a_after["hasShowupQuestionnaire"] is False
+    assert me_a_after["hasPendingQuestionnaire"] is False
+    assert me_a_after["hasPayment"] is True
+    assert me_a_after["canBook"] is False
+    pending_a = participant_a.json("GET", "/api/my-room")["pendingQuestionnaires"]
+    assert all(item["roomId"] != early_room["id"] for item in pending_a)
+    experiments_a = participant_a.json("GET", "/api/my-experiments")["experiments"]
+    early_experiment_a = next(
+        item for item in experiments_a if item["roomId"] == early_room["id"]
+    )
+    assert early_experiment_a["questionnaireRequired"] is False
+    context_a = participant_a.request(
+        "GET", "/api/questionnaire/context", params={"roomId": early_room["id"]}
+    )
+    assert context_a.status_code == 409
+    assert context_a.json()["detail"] == "当前实验已结束"
+
+    pending_b = participant_b.json("GET", "/api/my-room")["pendingQuestionnaires"]
+    assert [item["roomId"] for item in pending_b] == [early_room["id"]]
+    assert participant_b.json("GET", "/api/me")["me"]["hasShowupQuestionnaire"] is True
+    me_b = participant_b.json("GET", "/api/me")["me"]
+    links = setup.admin.json(
+        "POST",
+        f"/admin/api/rooms/{early_room['id']}/actions",
+        json={"action": "resend_questionnaire"},
+    )["links"]
+    assert [link["participantId"] for link in links] == [me_b["id"]]
+
+    dashboard = setup.admin.json("GET", "/admin/api/dashboard")
+    early_room_ids = {
+        item["id"] for item in dashboard["pendingShowupQuestionnaireRooms"]
+    }
+    assert early_room["id"] in early_room_ids
+    assert dashboard["pendingShowupQuestionnaireCount"] == 1
+
+    ws_a.close()
+    ws_b.close()
+    ws_a_done.close()
+    ws_c.close()
+    participant_a.close()
+    participant_b.close()
+    participant_c.close()
     setup.close()
