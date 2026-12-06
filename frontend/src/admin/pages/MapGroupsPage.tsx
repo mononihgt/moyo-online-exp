@@ -6,6 +6,7 @@ import {
   Map as MapIcon,
   Plus,
   Save,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -346,6 +347,7 @@ export function MapGroupsPage() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadTarget, setUploadTarget] = useState<{
     slot: MapSlot;
@@ -458,6 +460,10 @@ export function MapGroupsPage() {
         const target = mapResponse.mapGroups.find((version) => version.id === preferredId);
         if (target) applyVersion(target);
       }
+      return {
+        mapGroups: mapResponse.mapGroups,
+        profiles: profileResponse.profiles,
+      };
     },
     [applyVersion],
   );
@@ -1133,6 +1139,51 @@ export function MapGroupsPage() {
     notify("已基于当前版本载入新草稿，保存后生成下一版本");
   }
 
+  async function handleDelete() {
+    if (selectedVersion === null || deleting) return;
+    const ok = await confirm({
+      title: "删除草稿",
+      message: `确认删除「${selectedVersion.name} · 第 ${selectedVersion.version} 版」？删除后无法恢复。`,
+      confirmLabel: "删除草稿",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await adminApi.delete(`/map-groups/${selectedVersion.id}`);
+      const result = await reload();
+      const preferred =
+        result.mapGroups.find(
+          (version) =>
+            version.status === "published" &&
+            version.name === selectedVersion.name,
+        ) ??
+        result.mapGroups.find((version) => version.status === "published") ??
+        result.mapGroups[0] ??
+        null;
+      if (preferred) {
+        applyVersion(preferred);
+      } else {
+        editSessionRef.current += 1;
+        setSelection(null);
+        clearSelection();
+        const entry = preferredProfileEntry(result.profiles);
+        setForm(newFormState(entry?.version.id ?? "", entry?.version.formalTrials ?? 0));
+        setPreviewRow(entry && entry.version.rows.length > 1 ? 1 : 0);
+        setValidationErrors([]);
+        setSaveError(null);
+        setImageError(null);
+      }
+      notify("草稿已删除");
+    } catch (err) {
+      setSaveError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const versionGroups = useMemo(() => {
     const groups = new Map<string, MapGroupVersion[]>();
     const ordered = [...versions].sort(
@@ -1270,6 +1321,18 @@ export function MapGroupsPage() {
                   </button>
                 ) : (
                   <>
+                    {selectedVersion !== null ? (
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-danger"
+                        onClick={() => void handleDelete()}
+                        disabled={deleting || saving || publishing}
+                        data-testid="map-group-delete"
+                      >
+                        <Trash2 size={15} />
+                        {deleting ? "删除中" : "删除草稿"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"

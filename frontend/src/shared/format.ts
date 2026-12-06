@@ -66,3 +66,12 @@ export function formatDuration(seconds: number): string {
   const remainder = Math.round(seconds % 60);
   return remainder === 0 ? `${minutes} 分钟` : `${minutes} 分 ${remainder} 秒`;
 }
+
+const naturalCollator = new Intl.Collator("zh-CN", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+export function naturalCompare(left: string, right: string): number {
+  return naturalCollator.compare(left, right);
+}

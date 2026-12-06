@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, FileText, Lock, Plus, Save } from "lucide-react";
+import { CheckCircle2, FileText, Lock, Plus, Save, Trash2 } from "lucide-react";
 import { formatDateTime } from "../../shared/format";
 import { adminApi, errorMessage } from "../api";
 import type { ConsentVersionAdmin, ConsentVersionListResponse } from "../types";
@@ -27,6 +27,7 @@ export function ConsentPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const selected = selection !== "new" && selection !== null
     ? versions.find((version) => version.id === selection) ?? null
@@ -167,6 +168,39 @@ export function ConsentPage() {
     }
   }
 
+  async function handleDelete() {
+    if (selected === null || deleting) return;
+    const ok = await confirm({
+      title: "删除草稿",
+      message: `确认删除「第 ${selected.version} 版」草稿？删除后无法恢复。`,
+      confirmLabel: "删除草稿",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await adminApi.delete(`/consent-versions/${selected.id}`);
+      const response = await adminApi.get<ConsentVersionListResponse>("/consent-versions");
+      setVersions(response.versions);
+      const preferred =
+        response.versions.find(
+          (version) =>
+            version.status === "published" && version.version === selected.version,
+        ) ??
+        response.versions.find((version) => version.status === "published") ??
+        response.versions[0] ??
+        null;
+      applySelection(preferred);
+      notify("草稿已删除");
+    } catch (err) {
+      setError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function startNew() {
     setSelection("new");
     setMarkdown("");
@@ -267,6 +301,18 @@ export function ConsentPage() {
               actions={
                 readOnly ? undefined : (
                   <>
+                    {selected !== null ? (
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-danger"
+                        onClick={() => void handleDelete()}
+                        disabled={deleting || saving || publishing}
+                        data-testid="consent-delete"
+                      >
+                        <Trash2 size={15} />
+                        {deleting ? "删除中" : "删除草稿"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"

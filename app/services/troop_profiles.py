@@ -223,6 +223,26 @@ async def copy_troop_profile(db: AsyncSession, version: TroopProfileVersion, nam
     return copied
 
 
+async def delete_troop_profile(db: AsyncSession, version: TroopProfileVersion) -> None:
+    if version.troop_profile.built_in:
+        raise HTTPException(status.HTTP_409_CONFLICT, "内置方案只读，不能删除")
+    if version.status != VERSION_DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只有草稿版本可以删除")
+    profile = version.troop_profile
+    await db.delete(version)
+    await db.flush()
+    remaining = (
+        await db.execute(
+            select(TroopProfileVersion.id).where(
+                TroopProfileVersion.troop_profile_id == profile.id
+            )
+        )
+    ).scalars().first()
+    if remaining is None:
+        await db.delete(profile)
+        await db.flush()
+
+
 async def seed_built_in_troop_profile(db: AsyncSession) -> None:
     payload = default_troop_profile_payload()
     formal_trials = validate_troop_profile_rows(payload["rows"])

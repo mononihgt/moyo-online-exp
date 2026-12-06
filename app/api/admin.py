@@ -378,6 +378,20 @@ async def publish_consent_version(version_id: str, admin: AdminDep, db: DbSessio
     return {"published": True, "version": row.version}
 
 
+@router.delete("/consent-versions/{version_id}", dependencies=[Depends(require_csrf)])
+async def delete_consent_version(version_id: str, admin: AdminDep, db: DbSession):
+    row = await db.get(ConsentVersion, version_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "同意书版本不存在")
+    if row.status != VERSION_DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只有草稿版本可以删除")
+    details = {"version": row.version}
+    await db.delete(row)
+    audit(db, admin, "consent_version_deleted", "consent_version", version_id, details)
+    await db.commit()
+    return {"deleted": True}
+
+
 @router.get("/media")
 async def list_media(admin: AdminDep, db: DbSession, limit: int = Query(default=100, ge=1, le=500)):
     rows = await db.execute(select(MediaAsset).order_by(MediaAsset.uploaded_at.desc()).limit(limit))

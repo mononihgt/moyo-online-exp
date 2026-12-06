@@ -604,6 +604,7 @@ export function QuestionnairesPage() {
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [presetBusy, setPresetBusy] = useState<string | null>(null);
 
@@ -1028,6 +1029,39 @@ export function QuestionnairesPage() {
     }
   }
 
+  async function handleDelete() {
+    if (selected === null || deleting) return;
+    const ok = await confirm({
+      title: "删除草稿",
+      message: `确认删除「${selected.name} · 第 ${selected.version} 版」？删除后无法恢复。`,
+      confirmLabel: "删除草稿",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await adminApi.delete(`/questionnaires/${selected.id}`);
+      const response = await adminApi.get<QuestionnaireListResponse>("/questionnaires");
+      setVersions(response.questionnaires);
+      const preferred =
+        response.questionnaires.find(
+          (version) =>
+            version.status === "published" && version.name === selected.name,
+        ) ??
+        response.questionnaires.find((version) => version.status === "published") ??
+        response.questionnaires[0] ??
+        null;
+      applyVersion(preferred);
+      notify("草稿已删除");
+    } catch (err) {
+      setSaveError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const pageCount = draft.pages.length;
   const questionCount = draft.pages.reduce((total, page) => total + page.questions.length, 0);
   const draftJSON = buildQuestionnairePayload(draft);
@@ -1141,6 +1175,18 @@ export function QuestionnairesPage() {
               actions={
                 readOnly ? undefined : (
                   <>
+                    {selected !== null ? (
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-danger"
+                        onClick={() => void handleDelete()}
+                        disabled={deleting || saving || publishing}
+                        data-testid="questionnaire-delete"
+                      >
+                        <Trash2 size={15} />
+                        {deleting ? "删除中" : "删除草稿"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"

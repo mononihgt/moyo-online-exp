@@ -230,6 +230,13 @@ async def publish_instruction(db: AsyncSession, instruction: InstructionVersion)
     return instruction
 
 
+async def delete_instruction(db: AsyncSession, instruction: InstructionVersion) -> None:
+    if instruction.status != VERSION_DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只有草稿版本可以删除")
+    await db.delete(instruction)
+    await db.flush()
+
+
 async def copy_instruction(
     db: AsyncSession, source: InstructionVersion, data: dict
 ) -> InstructionVersion:

@@ -592,6 +592,13 @@ async def update_questionnaire(
     return questionnaire
 
 
+async def delete_questionnaire(db: AsyncSession, questionnaire: QuestionnaireVersion) -> None:
+    if questionnaire.status != VERSION_DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只有草稿版本可以删除")
+    await db.delete(questionnaire)
+    await db.flush()
+
+
 async def publish_questionnaire(db: AsyncSession, questionnaire: QuestionnaireVersion) -> QuestionnaireVersion:
     validate_questionnaire_schema(questionnaire.schema_json, require_protected=True)
     await validate_questionnaire_assets(db, questionnaire.schema_json)

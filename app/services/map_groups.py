@@ -725,6 +725,13 @@ async def publish_map_group(db: AsyncSession, version: MapGroupVersion) -> MapGr
     return version
 
 
+async def delete_map_group(db: AsyncSession, version: MapGroupVersion) -> None:
+    if version.status != VERSION_DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只有草稿版本可以删除")
+    await db.delete(version)
+    await db.flush()
+
+
 async def get_map_group_version(db: AsyncSession, version_id: str) -> MapGroupVersion:
     version = await db.get(MapGroupVersion, version_id)
     if version is None:

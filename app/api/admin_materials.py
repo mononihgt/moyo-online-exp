@@ -23,6 +23,7 @@ from ..services.comprehension_presets import (
 from ..services.instructions import (
     copy_instruction,
     create_instruction,
+    delete_instruction,
     publish_instruction,
     serialize_instruction,
     update_instruction,
@@ -30,6 +31,7 @@ from ..services.instructions import (
 from ..services.map_groups import (
     MapGroupValidationError,
     create_map_group,
+    delete_map_group,
     get_map_group_version,
     list_map_groups,
     publish_map_group,
@@ -39,6 +41,7 @@ from ..services.map_groups import (
 from ..services.questionnaires import (
     QuestionnaireValidationError,
     create_questionnaire,
+    delete_questionnaire,
     publish_questionnaire,
     serialize_questionnaire,
     update_questionnaire,
@@ -48,6 +51,7 @@ from ..services.troop_profiles import (
     TroopProfileValidationError,
     copy_troop_profile,
     create_troop_profile,
+    delete_troop_profile,
     get_troop_profile_version,
     list_troop_profiles,
     publish_troop_profile,
@@ -131,6 +135,16 @@ async def post_copy_troop_profile(
     return {"troopProfile": serialize_troop_profile_version(copied)}
 
 
+@router.delete("/troop-profiles/{version_id}", dependencies=[Depends(require_csrf)])
+async def delete_troop_profile_version(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_troop_profile_version(db, version_id)
+    details = {"name": version.troop_profile.name, "version": version.version}
+    await delete_troop_profile(db, version)
+    audit(db, admin, "troop_profile_deleted", "troop_profile_version", version_id, details)
+    await db.commit()
+    return {"deleted": True}
+
+
 @router.get("/map-groups")
 async def get_map_groups(admin: AdminDep, db: DbSession):
     return {"mapGroups": await list_map_groups(db)}
@@ -177,6 +191,16 @@ async def post_publish_map_group(version_id: str, admin: AdminDep, db: DbSession
     audit(db, admin, "map_group_published", "map_group_version", version.id)
     await db.commit()
     return {"mapGroup": serialize_map_group_version(version)}
+
+
+@router.delete("/map-groups/{version_id}", dependencies=[Depends(require_csrf)])
+async def delete_map_group_version(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_map_group_version(db, version_id)
+    details = {"name": version.name, "version": version.version}
+    await delete_map_group(db, version)
+    audit(db, admin, "map_group_deleted", "map_group_version", version_id, details)
+    await db.commit()
+    return {"deleted": True}
 
 
 @router.get("/instructions")
@@ -259,6 +283,16 @@ async def post_copy_instruction(
     return {"instruction": serialize_instruction(instruction)}
 
 
+@router.delete("/instructions/{instruction_id}", dependencies=[Depends(require_csrf)])
+async def delete_instruction_version(instruction_id: str, admin: AdminDep, db: DbSession):
+    instruction = await _get_instruction(db, instruction_id)
+    details = {"name": instruction.name, "version": instruction.version}
+    await delete_instruction(db, instruction)
+    audit(db, admin, "instruction_deleted", "instruction_version", instruction_id, details)
+    await db.commit()
+    return {"deleted": True}
+
+
 @router.get("/comprehension-presets")
 async def get_comprehension_presets(admin: AdminDep):
     return {"presets": list_comprehension_presets()}
@@ -336,6 +370,16 @@ async def post_publish_questionnaire(questionnaire_id: str, admin: AdminDep, db:
     audit(db, admin, "questionnaire_published", "questionnaire_version", questionnaire.id)
     await db.commit()
     return {"questionnaire": serialize_questionnaire(questionnaire)}
+
+
+@router.delete("/questionnaires/{questionnaire_id}", dependencies=[Depends(require_csrf)])
+async def delete_questionnaire_version(questionnaire_id: str, admin: AdminDep, db: DbSession):
+    questionnaire = await _get_questionnaire(db, questionnaire_id)
+    details = {"name": questionnaire.name, "version": questionnaire.version}
+    await delete_questionnaire(db, questionnaire)
+    audit(db, admin, "questionnaire_deleted", "questionnaire_version", questionnaire_id, details)
+    await db.commit()
+    return {"deleted": True}
 
 
 @router.get("/questionnaire-presets")

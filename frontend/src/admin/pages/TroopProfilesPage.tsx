@@ -110,6 +110,7 @@ export function TroopProfilesPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [copySource, setCopySource] = useState<TroopProfileVersion | null>(null);
   const [copyName, setCopyName] = useState("");
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -305,6 +306,45 @@ export function TroopProfilesPage() {
     }
   }
 
+  async function handleDelete() {
+    if (selectedVersion === null || deleting) return;
+    const ok = await confirm({
+      title: "删除草稿",
+      message: `确认删除「${selectedVersion.name} · 第 ${selectedVersion.version} 版」？删除后无法恢复。`,
+      confirmLabel: "删除草稿",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await adminApi.delete(`/troop-profiles/${selectedVersion.id}`);
+      const remaining = await reload();
+      const preferred =
+        remaining.find(
+          (version) =>
+            version.status === "published" &&
+            version.name === selectedVersion.name,
+        ) ??
+        remaining.find((version) => version.status === "published") ??
+        remaining[0] ??
+        null;
+      if (preferred) {
+        applyVersion(preferred);
+      } else {
+        setSelection(null);
+        setName("");
+        setRows(defaultRowDrafts());
+      }
+      notify("草稿已删除");
+    } catch (err) {
+      setSaveError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function openCopy(version: TroopProfileVersion) {
     setCopySource(version);
     setCopyName(`${version.name}-copy`);
@@ -460,6 +500,18 @@ export function TroopProfilesPage() {
                   )
                 ) : (
                   <>
+                    {selectedVersion !== null && !builtIn ? (
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-danger"
+                        onClick={() => void handleDelete()}
+                        disabled={deleting || saving || publishing}
+                        data-testid="troop-profile-delete"
+                      >
+                        <Trash2 size={15} />
+                        {deleting ? "删除中" : "删除草稿"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"

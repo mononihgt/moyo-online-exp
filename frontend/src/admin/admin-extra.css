@@ -1104,18 +1104,6 @@
   margin-top: 8px;
 }
 
-.admin-version-group-title {
-  margin: 16px 0 8px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--admin-muted);
-  letter-spacing: 0.04em;
-}
-
-.admin-version-group-title:first-of-type {
-  margin-top: 0;
-}
-
 .admin-media-upload {
   display: flex;
   flex-direction: column;

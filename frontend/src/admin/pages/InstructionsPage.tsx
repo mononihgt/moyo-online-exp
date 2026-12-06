@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -18,7 +18,7 @@ import type {
   MapGroupVersion,
   MediaAsset,
 } from "../../shared/types";
-import { formatDateTime } from "../../shared/format";
+import { formatDateTime, naturalCompare } from "../../shared/format";
 import { adminApi, errorMessage, imageUploadForm } from "../api";
 import type {
   InstructionListResponse,
@@ -178,6 +178,14 @@ function derivedName(prefix: string, role: Role): string {
   return `${prefix}-${role === 1 ? "A" : "B"}`;
 }
 
+function mergeMedia(current: MediaAsset[], added: MediaAsset[]): MediaAsset[] {
+  const byId = new Map<string, MediaAsset>();
+  for (const asset of [...added, ...current]) byId.set(asset.id, asset);
+  return Array.from(byId.values()).sort((left, right) =>
+    naturalCompare(left.filename, right.filename),
+  );
+}
+
 export function InstructionsPage() {
   const { notify, confirm } = useUi();
   const [versions, setVersions] = useState<InstructionVersion[]>([]);
@@ -189,6 +197,7 @@ export function InstructionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -244,7 +253,11 @@ export function InstructionsPage() {
   const loadMedia = useCallback(async () => {
     try {
       const response = await adminApi.get<MediaListResponse>("/media?limit=100");
-      setMedia(response.media.filter((asset) => asset.contentType.startsWith("image/")));
+      const images = response.media.filter((asset) =>
+        asset.contentType.startsWith("image/"),
+      );
+      images.sort((left, right) => naturalCompare(left.filename, right.filename));
+      setMedia(images);
       setMediaError(null);
     } catch (err) {
       setMediaError(errorMessage(err));
@@ -348,12 +361,14 @@ export function InstructionsPage() {
     }
   }
 
-  function insertAsset(asset: MediaAsset) {
-    const snippet = `![${asset.filename}](asset://${asset.id})`;
+  function insertAssets(assets: MediaAsset[], notice: string) {
+    const snippet = assets
+      .map((asset) => `![${asset.filename}](asset://${asset.id})`)
+      .join("\n\n");
     const textarea = textareaRef.current;
     if (!textarea) {
       setDraft((current) => ({ ...current, markdown: `${current.markdown}\n${snippet}` }));
-      notify("已追加图片引用");
+      notify(notice);
       return;
     }
     const start = textarea.selectionStart ?? draft.markdown.length;
@@ -366,21 +381,41 @@ export function InstructionsPage() {
       textarea.focus();
       textarea.setSelectionRange(cursor, cursor);
     });
-    notify(`已插入 ${asset.filename} 的图片引用`);
+    notify(notice);
   }
 
-  async function uploadImage(file: File) {
+  function insertAsset(asset: MediaAsset) {
+    insertAssets([asset], `已插入 ${asset.filename} 的图片引用`);
+  }
+
+  async function uploadImages(files: FileList | File[]) {
+    const selectedFiles = Array.from(files).sort((left, right) =>
+      naturalCompare(left.name, right.name),
+    );
+    if (selectedFiles.length === 0) return;
     setUploading(true);
     setMediaError(null);
+    const uploaded: MediaAsset[] = [];
+    const failures: string[] = [];
     try {
-      const response = await adminApi.upload<MediaUploadResponse>(
-        "/media",
-        imageUploadForm(file, "instruction-image"),
-      );
-      setMedia((current) => [response.asset, ...current]);
-      insertAsset(response.asset);
-    } catch (err) {
-      setMediaError(errorMessage(err));
+      for (const file of selectedFiles) {
+        try {
+          const response = await adminApi.upload<MediaUploadResponse>(
+            "/media",
+            imageUploadForm(file, "instruction-image"),
+          );
+          uploaded.push(response.asset);
+        } catch (err) {
+          failures.push(`${file.name}：${errorMessage(err)}`);
+        }
+      }
+      if (uploaded.length > 0) {
+        setMedia((current) => mergeMedia(current, uploaded));
+        insertAssets(uploaded, `已按文件名顺序插入 ${uploaded.length} 张图片引用`);
+      }
+      if (failures.length > 0) {
+        setMediaError(`上传失败：${failures.join("；")}`);
+      }
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -395,7 +430,7 @@ export function InstructionsPage() {
         "/media",
         imageUploadForm(file, "instruction-image"),
       );
-      setMedia((current) => [response.asset, ...current]);
+      setMedia((current) => mergeMedia(current, [response.asset]));
       patchQuizQuestion(questionIndex, { imageAssetId: response.asset.id });
       notify(`已为理解测验第 ${questionIndex + 1} 题设置配图`);
     } catch (err) {
@@ -638,51 +673,63 @@ export function InstructionsPage() {
     }
   }
 
-  const roleOne = versions.filter((version) => version.role === 1);
-  const roleTwo = versions.filter((version) => version.role === 2);
+  const versionGroups = useMemo(() => {
+    const ordered = [...versions].sort((left, right) => {
+      const prefixOrder = naturalCompare(
+        left.mapGroupPrefix,
+        right.mapGroupPrefix,
+      );
+      if (prefixOrder !== 0) return prefixOrder;
+      if (right.version !== left.version) return right.version - left.version;
+      return left.role - right.role;
+    });
+    const groups = new Map<string, InstructionVersion[]>();
+    for (const version of ordered) {
+      const items = groups.get(version.mapGroupPrefix) ?? [];
+      items.push(version);
+      groups.set(version.mapGroupPrefix, items);
+    }
+    return Array.from(groups.entries()).map(([prefix, items]) => ({
+      prefix,
+      items,
+    }));
+  }, [versions]);
 
-  function renderVersionGroup(role: Role, items: InstructionVersion[]) {
-    if (items.length === 0) return null;
-    return (
-      <>
-        <h3 className="admin-version-group-title">玩家 {role}</h3>
-        <div className="admin-version-list">
-          {items.map((version) => (
-            <button
-              type="button"
-              key={version.id}
-              className={`admin-version-item${selection === version.id ? " active" : ""}`}
-              onClick={() => applyVersion(version)}
-              data-testid={`instruction-version-${version.id}`}
-            >
-              <div className="admin-version-item-head">
-                <span>
-                  {version.name} · 第 {version.version} 版
-                </span>
-                <VersionStatusChip status={version.status} />
-              </div>
-              <div className="admin-version-item-meta">
-                前缀 {version.mapGroupPrefix}
-              </div>
-              <div className="admin-version-item-meta">
-                最短阅读 {version.minReadingSeconds} 秒
-              </div>
-              {version.contentHash ? (
-                <div
-                  className="admin-version-item-meta admin-mono"
-                  title={version.contentHash}
-                >
-                  哈希 {version.contentHash.slice(0, 19)}…
-                </div>
-              ) : null}
-              <div className="admin-version-item-meta">
-                发布：{formatDateTime(version.publishedAt)}
-              </div>
-            </button>
-          ))}
-        </div>
-      </>
-    );
+  async function handleDelete() {
+    if (selected === null || deleting) return;
+    const ok = await confirm({
+      title: "删除草稿",
+      message: `确认删除「${selected.name} · 第 ${selected.version} 版」？删除后无法恢复。`,
+      confirmLabel: "删除草稿",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await adminApi.delete(`/instructions/${selected.id}`);
+      const response = await adminApi.get<InstructionListResponse>("/instructions");
+      setVersions(response.instructions);
+      const preferred =
+        response.instructions.find(
+          (version) =>
+            version.status === "published" &&
+            version.mapGroupPrefix === selected.mapGroupPrefix,
+        ) ??
+        response.instructions.find((version) => version.status === "published") ??
+        response.instructions[0] ??
+        null;
+      applyVersion(preferred);
+      if (preferred === null) {
+        setDraft(emptyDraft(publishedGroups[0]?.versionId ?? ""));
+      }
+      notify("草稿已删除");
+    } catch (err) {
+      setError(errorMessage(err));
+      notify(errorMessage(err), "error");
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -722,8 +769,46 @@ export function InstructionsPage() {
         <div className="admin-layout-columns">
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
-            {renderVersionGroup(1, roleOne)}
-            {renderVersionGroup(2, roleTwo)}
+            {versionGroups.map((group) => (
+              <div key={group.prefix} className="admin-profile-group">
+                <div className="admin-profile-group-head" title={group.prefix}>
+                  <span>{group.prefix}</span>
+                </div>
+                <div className="admin-version-list">
+                  {group.items.map((version) => (
+                    <button
+                      type="button"
+                      key={version.id}
+                      className={`admin-version-item${selection === version.id ? " active" : ""}`}
+                      onClick={() => applyVersion(version)}
+                      data-testid={`instruction-version-${version.id}`}
+                    >
+                      <div className="admin-version-item-head">
+                        <span>
+                          第 {version.version} 版 · 玩家{" "}
+                          {version.role === 1 ? "A" : "B"}
+                        </span>
+                        <VersionStatusChip status={version.status} />
+                      </div>
+                      <div className="admin-version-item-meta">
+                        最短阅读 {version.minReadingSeconds} 秒
+                      </div>
+                      {version.contentHash ? (
+                        <div
+                          className="admin-version-item-meta admin-mono"
+                          title={version.contentHash}
+                        >
+                          哈希 {version.contentHash.slice(0, 19)}…
+                        </div>
+                      ) : null}
+                      <div className="admin-version-item-meta">
+                        发布：{formatDateTime(version.publishedAt)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             {versions.length === 0 ? <p className="admin-hint">暂无历史版本。</p> : null}
             {isNew ? (
               <div className="admin-version-item active admin-version-item--static admin-version-item--new">
@@ -786,6 +871,18 @@ export function InstructionsPage() {
                   ) : null}
                   {readOnly ? null : (
                     <>
+                      {selected !== null ? (
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-danger"
+                          onClick={() => void handleDelete()}
+                          disabled={deleting || saving || publishing}
+                          data-testid="instruction-delete"
+                        >
+                          <Trash2 size={15} />
+                          {deleting ? "删除中" : "删除草稿"}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="admin-btn admin-btn-secondary"
@@ -1089,17 +1186,19 @@ export function InstructionsPage() {
                         data-testid="instruction-upload"
                       >
                         <Upload size={14} />
-                        {uploading ? "上传中" : "上传图片并插入"}
+                        {uploading ? "上传中" : "批量上传并插入"}
                       </button>
                     </div>
                     <input
                       ref={fileInputRef}
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
+                      multiple
                       hidden
+                      data-testid="instruction-upload-input"
                       onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) void uploadImage(file);
+                        const files = event.target.files;
+                        if (files && files.length > 0) void uploadImages(files);
                       }}
                     />
                     <textarea
@@ -1315,7 +1414,11 @@ export function InstructionsPage() {
               <section className="admin-form-section">
                 <SectionHeader
                   title="图片资产"
-                  meta={!readOnly ? <span>支持 PNG、JPEG、WebP 与 GIF</span> : undefined}
+                  meta={
+                    !readOnly ? (
+                      <span>支持 PNG、JPEG、WebP 与 GIF，可一次选择多张</span>
+                    ) : undefined
+                  }
                 />
                 {mediaError ? <InlineNotice tone="error">{mediaError}</InlineNotice> : null}
                 <div className="admin-media-strip">
@@ -1327,7 +1430,7 @@ export function InstructionsPage() {
                       disabled={uploading}
                     >
                       <ImagePlus size={22} />
-                      <span>{uploading ? "上传中" : "上传图片"}</span>
+                      <span>{uploading ? "上传中" : "批量上传"}</span>
                     </button>
                   ) : null}
                   {media.slice(0, 24).map((asset) => (
