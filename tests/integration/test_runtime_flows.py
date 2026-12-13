@@ -1745,6 +1745,19 @@ def test_restart_recovers_questionnaire_without_abort(server):
     game.ws_a.close()
     game.ws_b.close()
 
+    token = parse_qs(urlparse(journey.state_a["questionnaire"]["url"]).query)["rt"][0]
+    heartbeat = httpx.post(
+        f"{server.base_url}/api/jatos/questionnaire/heartbeat", json={"token": token}
+    )
+    assert heartbeat.status_code == 200
+    monitor = _monitor(context.admin, setup.room["id"])
+    detail = context.admin.json("GET", f"/admin/api/rooms/{setup.room['id']}")
+    for response in (monitor, detail):
+        assert {p["role"]: p["online"] for p in response["participants"]} == {
+            game.role_a: True,
+            game.role_b: False,
+        }
+
     server.restart()
     admin = ApiClient(server.base_url).login_admin()
     ws_a, snapshot_a = _connect(server, participant_a)

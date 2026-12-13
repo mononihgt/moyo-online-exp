@@ -18,6 +18,7 @@ import {
   completeQuestionnaire,
   fetchQuestionnaireContext,
   saveQuestionnaireDraft,
+  sendQuestionnaireHeartbeat,
 } from "./platform";
 import {
   answerableQuestions,
@@ -155,6 +156,26 @@ export default function QuestionnaireApp() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (screen !== "form" || !loaded) return;
+    const report = () => {
+      void sendQuestionnaireHeartbeat(loaded.base, loaded.token).catch(() => {
+        console.warn("问卷在线状态更新失败");
+      });
+    };
+    report();
+    const timer = window.setInterval(report, 10000);
+    window.addEventListener("online", report);
+    window.addEventListener("pageshow", report);
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", report);
+      window.removeEventListener("pageshow", report);
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [loaded, screen]);
 
   useEffect(() => {
     if (screen !== "form" || !loaded || !dirtyRef.current) return;

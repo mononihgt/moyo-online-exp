@@ -176,6 +176,11 @@
   align-items: start;
 }
 
+.room-console-grid .admin-table-wrap {
+  max-height: min(32vh, 320px);
+  overflow: auto;
+}
+
 .room-link-list {
   display: flex;
   flex-direction: column;

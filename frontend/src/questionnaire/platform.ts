@@ -34,6 +34,13 @@ export function fetchQuestionnaireContext(base: string, token: string): Promise<
   );
 }
 
+export function sendQuestionnaireHeartbeat(base: string, token: string): Promise<{ ok: boolean }> {
+  return requestJson(base, "/api/jatos/questionnaire/heartbeat", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
 export function saveQuestionnaireDraft(
   base: string,
   token: string,

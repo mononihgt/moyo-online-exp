@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Body, HTTPException, Request, status
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
@@ -7,7 +7,7 @@ from ..schemas import QuestionnaireCompleteRequest, QuestionnaireDraftRequest
 from ..security import client_ip, rate_limiter
 from ..services.jatos import read_questionnaire_token
 from ..services.media import media_absolute_path
-from ..services.questionnaire_flow import complete_with_token, questionnaire_context, save_draft
+from ..services.questionnaire_flow import complete_with_token, load_context, questionnaire_context, save_draft
 from ..services.questionnaires import questionnaire_media_ids
 from ..services.runtime import runtime_manager
 from .deps import DbSession
@@ -30,6 +30,19 @@ async def get_questionnaire(token: str, request: Request, db: DbSession):
     context = await questionnaire_context(db, token)
     context["platformBaseUrl"] = get_settings().public_base_url.rstrip("/")
     return context
+
+
+@router.post("/questionnaire/heartbeat", include_in_schema=False)
+async def questionnaire_heartbeat(request: Request, db: DbSession, token: str = Body(embed=True)):
+    settings = get_settings()
+    rate_limiter.check(
+        f"questionnaire-heartbeat:{client_ip(request, settings)}",
+        settings.questionnaire_rate_limit_attempts,
+        settings.questionnaire_rate_limit_seconds,
+    )
+    room, participant, _ = await load_context(db, token)
+    runtime_manager.questionnaire_heartbeat(room.id, participant.participant_id)
+    return {"ok": True}
 
 
 @router.post("/questionnaire/draft")
@@ -72,8 +85,6 @@ async def post_complete(payload: QuestionnaireCompleteRequest, request: Request,
             "jatos_component_result_id": payload.jatos_component_result_id,
         },
     )
-    from ..services.questionnaire_flow import load_context
-
     room, _room_participant, _questionnaire = await load_context(db, payload.token)
     await runtime_manager.notify_room(room.id)
     return result

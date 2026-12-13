@@ -220,10 +220,26 @@ def _role_visuals(map_group: dict, role: int) -> list[dict]:
 class RuntimeManager:
     def __init__(self) -> None:
         self.connections: dict[str, dict[str, WebSocket]] = {}
+        self._questionnaire_presence: dict[tuple[str, str], asyncio.TimerHandle] = {}
         self.last_activity: dict[str, dict[str, float]] = {}
         self.activity_warned: dict[str, set[str]] = {}
         self.visibility: dict[str, dict[str, bool]] = {}
         self._ticker: asyncio.Task | None = None
+
+    def questionnaire_heartbeat(self, room_id: str, participant_id: str) -> None:
+        key = (room_id, participant_id)
+        previous = self._questionnaire_presence.get(key)
+        if previous:
+            previous.cancel()
+        self._questionnaire_presence[key] = asyncio.get_running_loop().call_later(
+            35, self._questionnaire_presence.pop, key, None
+        )
+
+    def participant_online(self, row: RoomParticipant) -> bool:
+        return row.participant_id in self.connections.get(row.room_id, {}) or (
+            row.questionnaire_status != QUESTIONNAIRE_COMPLETED
+            and (row.room_id, row.participant_id) in self._questionnaire_presence
+        )
 
     def _touch_activity(self, room_id: str, participant_id: str) -> None:
         self.last_activity.setdefault(room_id, {})[participant_id] = time.monotonic()

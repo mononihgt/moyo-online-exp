@@ -217,7 +217,7 @@ async def _room_detail(db, room: Room) -> dict:
                 "comprehensionAttempts": attempt_counts.get(row.id, 0),
                 "questionnaireStatus": row.questionnaire_status,
                 "completedAt": isoformat_utc(row.completed_at),
-                "online": participant.id in runtime_manager.connections.get(room.id, {}),
+                "online": runtime_manager.participant_online(row),
             }
         )
     bookings = [
@@ -555,7 +555,7 @@ async def monitor_room(room_id: str, admin: AdminDep, db: DbSession):
         {
             "role": row.role,
             "name": participant.name,
-            "online": participant.id in runtime_manager.connections.get(room.id, {}),
+            "online": runtime_manager.participant_online(row),
             "instructionCompleted": row.instruction_completed_at is not None,
             "comprehensionPassed": row.comprehension_passed_at is not None,
             "comprehensionAttempts": attempt_counts.get(row.id, 0),
