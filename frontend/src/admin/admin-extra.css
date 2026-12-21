@@ -818,14 +818,6 @@
   font-size: 0.75rem;
 }
 
-.admin-map-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 .admin-map-toolbar-divider {
   width: 1px;
   height: 20px;
@@ -845,25 +837,6 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
-}
-
-.admin-map-stage {
-  display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.admin-map-board {
-  position: relative;
-  flex: 0 0 auto;
-  border: 1px solid var(--admin-border-strong);
-  background: var(--admin-bg);
-}
-
-.admin-map-board canvas {
-  display: block;
 }
 
 .admin-map-cell-grid {
@@ -945,23 +918,6 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 1.2;
-}
-
-.admin-map-badge-rail {
-  flex: 0 0 auto;
-  width: 220px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.admin-map-badge-caption {
-  margin: 0;
-}
-
-.admin-map-badge-rail [data-testid="trial-info-badge"] {
-  margin-top: 4px;
 }
 
 /* 受保护字段提示 */
@@ -1080,10 +1036,6 @@
 
   .admin-split-editor {
     grid-template-columns: 1fr;
-  }
-
-  .admin-map-stage {
-    flex-wrap: wrap;
   }
 }
 

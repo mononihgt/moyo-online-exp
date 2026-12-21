@@ -15,12 +15,14 @@ import type {
   BoardPresentation,
   GameRuleProfile,
   LogisticsMode,
+  MapDivider,
   MapDividerDirection,
   MapDividerType,
   MapGroupMode,
   MapGroupVersion,
   MapInfo,
   MapSlot,
+  MapSurface,
   MapSurfaceType,
   PieceInkMode,
   SelectionMode,
@@ -62,8 +64,6 @@ import {
   LoadingBlock,
   PageHeader,
   SectionHeader,
-  StatusChip,
-  VersionStatusChip,
   centsFromYuan,
   useUi,
   yuanFromCents,
@@ -73,6 +73,7 @@ import {
   MAP_GROUP_MODE_LABELS,
   MAP_SLOT_LABELS,
   SELECTION_MODE_LABELS,
+  VERSION_STATUS_LABELS,
   WEIGHT_MODE_LABELS,
   selectionLimitLabel,
   selectionUnitLabel,
@@ -1198,11 +1199,35 @@ export function MapGroupsPage() {
     };
   }, [previewRowValues, totalCells, form.spawnA, form.spawnB, form.gridRows, form.gridCols]);
   const previewCellSize = Math.max(
-    16,
-    Math.min(40, Math.floor(220 / Math.max(form.gridRows, form.gridCols))),
+    6,
+    Math.min(48, Math.floor(336 / Math.max(form.gridRows, form.gridCols))),
   );
   const previewWidth = form.gridCols * previewCellSize;
   const previewHeight = form.gridRows * previewCellSize;
+  const activeCanvasSurface: MapSurface =
+    activeSurface.type === "grass"
+      ? {
+          type: "grass",
+          seed: grassSeedValue ?? BASE_GRASS_SEED,
+          version: activeSurface.version,
+        }
+      : { type: "cells", seed: null, version: null };
+  const activeCanvasDivider: MapDivider =
+    activeDivider.type === "river"
+      ? { type: "river", direction: activeDivider.direction }
+      : { type: "none", direction: null, assetId: null };
+  const previewCanvasSurface: MapSurface =
+    previewSurface.type === "grass"
+      ? {
+          type: "grass",
+          seed: grassSeedValue ?? BASE_GRASS_SEED,
+          version: previewSurface.version,
+        }
+      : { type: "cells", seed: null, version: null };
+  const previewCanvasDivider: MapDivider =
+    previewDivider.type === "river"
+      ? { type: "river", direction: previewDivider.direction }
+      : { type: "none", direction: null, assetId: null };
 
   const previewSegments = useMemo(() => {
     if (
@@ -2405,7 +2430,11 @@ export function MapGroupsPage() {
                     >
                       <div className="admin-version-item-head">
                         <span>第 {version.version} 版</span>
-                        <VersionStatusChip status={version.status} />
+                        <span
+                          className={`admin-map-version-status is-${version.status}`}
+                        >
+                          {VERSION_STATUS_LABELS[version.status]}
+                        </span>
                       </div>
                       <div className="admin-version-item-meta">
                         {MAP_GROUP_MODE_LABELS[version.mode]} · {version.rows}×{version.cols} · 正式{" "}
@@ -2426,7 +2455,7 @@ export function MapGroupsPage() {
                 <div className="admin-version-item active admin-version-item--static">
                   <div className="admin-version-item-head">
                     <span>新草稿</span>
-                    <StatusChip>未保存</StatusChip>
+                    <span className="admin-map-version-status is-draft">未保存</span>
                   </div>
                   <div className="admin-version-item-meta">保存后生成版本号</div>
                 </div>
@@ -2439,14 +2468,13 @@ export function MapGroupsPage() {
               icon={MapIcon}
               title={editorTitle}
               meta={
-                <>
-                  {selectedVersion ? (
-                    <VersionStatusChip status={selectedVersion.status} />
-                  ) : (
-                    <StatusChip>未保存</StatusChip>
-                  )}
-                  <StatusChip tone="info">{MAP_GROUP_MODE_LABELS[form.mode]}</StatusChip>
-                </>
+                <span className="admin-map-editor-meta">
+                  {selectedVersion
+                    ? VERSION_STATUS_LABELS[selectedVersion.status]
+                    : "未保存"}
+                  <span aria-hidden="true">·</span>
+                  {MAP_GROUP_MODE_LABELS[form.mode]}
+                </span>
               }
               actions={
                 readOnly ? (
@@ -2529,33 +2557,30 @@ export function MapGroupsPage() {
 
             {isNew ? (
               <div
-                className="admin-form-section"
+                className="admin-map-presets"
                 data-testid="map-group-experiment-presets"
               >
-                <SectionHeader
-                  title="本次实验预设"
-                  meta={<span>点击只填入表单，保存草稿后生效</span>}
-                  actions={
-                    <div
-                      className="admin-btn-row"
-                      role="group"
-                      aria-label="本次实验地图预设"
-                    >
-                      {EXPERIMENT_MAP_PRESETS.map((preset) => (
-                        <button
-                          key={preset.river}
-                          type="button"
-                          className="admin-btn admin-btn-secondary admin-btn-sm"
-                          onClick={() => applyExperimentPreset(preset)}
-                          disabled={readOnly}
-                          data-testid={`map-group-preset-${preset.river}`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  }
-                />
+                <div className="admin-map-preset-bar">
+                  <span className="admin-map-preset-title">本次实验预设</span>
+                  <div
+                    className="admin-map-preset-actions"
+                    role="group"
+                    aria-label="本次实验地图预设"
+                  >
+                    {EXPERIMENT_MAP_PRESETS.map((preset) => (
+                      <button
+                        key={preset.river}
+                        type="button"
+                        className="admin-btn admin-btn-secondary admin-btn-sm"
+                        onClick={() => applyExperimentPreset(preset)}
+                        disabled={readOnly}
+                        data-testid={`map-group-preset-${preset.river}`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 {presetMissingMessages.length > 0 ? (
                   <InlineNotice tone="warning">
                     <ul className="admin-validation-list">
@@ -2630,8 +2655,14 @@ export function MapGroupsPage() {
                     ))}
                   </select>
                 </Field>
-                <Field className="admin-col-6" label="规则摘要">
-                  <div className="admin-readonly-value" data-testid="map-group-rule-summary">
+              </div>
+              <div className="admin-map-config-summary">
+                <div className="admin-map-config-row">
+                  <span className="admin-map-config-term">规则</span>
+                  <span
+                    className="admin-map-config-value"
+                    data-testid="map-group-rule-summary"
+                  >
                     {ruleBound && activeRule
                       ? `${SELECTION_MODE_LABELS[activeRule.selectionMode]} · ${selectionLimitLabel(
                           activeRule.selectionMode,
@@ -2645,75 +2676,35 @@ export function MapGroupsPage() {
                           "discrete",
                           parsePositiveInteger(form.legacyLimitText),
                         )} · 无权重 · ${LOGISTICS_MODE_LABELS.off}`}
-                  </div>
-                </Field>
-                <Field
-                  className="admin-col-6"
-                  label="对局结构"
-                  error={
-                    formalTrialsMismatch
-                      ? `地图组正式对局数与兵力配置不一致（方案为 ${profileFormalTrials} 局）`
-                      : null
-                  }
-                >
-                  <div className="admin-profile-summary">
-                    <span className="admin-chip">练习 1 局</span>
-                    <span className="admin-chip">正式 {form.formalTrials} 局</span>
-                    <span className="admin-chip">方案 {selectedProfileRows.length} 行</span>
-                  </div>
-                </Field>
-              </div>
-              <div className="admin-profile-summary" data-testid="map-group-rule-details">
-                {ruleBound && activeRule ? (
-                  <>
-                    <span className="admin-chip">
-                      选择单位{" "}
-                      {activeRule.selectionMode === "continuous"
-                        ? "集合区线段"
-                        : "格子"}
-                    </span>
-                    <span className="admin-chip">
-                      {selectionLimitLabel(
-                        activeRule.selectionMode,
-                        activeRule.selectionLimit,
-                      )}
-                    </span>
-                    <span className="admin-chip">
-                      权重方式{" "}
-                      {activeRule.selectionMode === "continuous"
-                        ? WEIGHT_MODE_LABELS[activeRule.weightMode ?? "player"]
-                        : "无"}
-                    </span>
-                    <span className="admin-chip">
-                      {LOGISTICS_MODE_LABELS[activeRule.logisticsMode]}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="admin-chip">旧版逐格选择</span>
-                    <span className="admin-chip">
-                      {selectionLimitLabel(
-                        "discrete",
-                        parsePositiveInteger(form.legacyLimitText),
-                      )}
-                    </span>
-                    <span className="admin-chip">无权重</span>
-                    <span className="admin-chip">关闭战后耗损</span>
-                  </>
-                )}
-              </div>
-              {selectedProfileRows.length > 0 ? (
-                <div
-                  className="admin-profile-summary admin-map-troop-summary"
-                  data-testid="map-group-troop-summary"
-                >
-                  {selectedProfileRows.map((row, index) => (
-                    <span className="admin-chip" key={index}>
-                      {index === 0 ? "练习" : `正式 ${index}`} A+{row.soldiersA} · B+
-                      {row.soldiersB}
-                    </span>
-                  ))}
+                  </span>
                 </div>
+                <div className="admin-map-config-row">
+                  <span className="admin-map-config-term">兵力</span>
+                  <span
+                    className="admin-map-config-value admin-map-troop-list"
+                    data-testid="map-group-troop-summary"
+                  >
+                    {selectedProfileRows.length > 0
+                      ? selectedProfileRows.map((row, index) => (
+                          <span key={index}>
+                            {`${index === 0 ? "练习" : `正式 ${index}`} A+${row.soldiersA} · B+${row.soldiersB}`}
+                          </span>
+                        ))
+                      : "未选择兵力配置方案"}
+                  </span>
+                </div>
+                <div className="admin-map-config-row">
+                  <span className="admin-map-config-term">局次</span>
+                  <span className="admin-map-config-value">
+                    练习 1 局 · 正式 {form.formalTrials} 局 · 方案{" "}
+                    {selectedProfileRows.length} 行
+                  </span>
+                </div>
+              </div>
+              {formalTrialsMismatch ? (
+                <InlineNotice tone="error">
+                  地图组正式对局数与兵力配置不一致（方案为 {profileFormalTrials} 局）
+                </InlineNotice>
               ) : null}
               {!ruleBound ? (
                 <>
@@ -2871,24 +2862,23 @@ export function MapGroupsPage() {
                       <code key={slot}>{`${namePrefix}-${slot}`}</code>
                     ))}
                   </div>
-                  <div className="admin-map-name-meta">
-                    <span className="admin-map-name-meta-item">
-                      <span>指导语前缀</span>
-                      <strong className="admin-mono">{namePrefix}</strong>
-                    </span>
-                    <span className="admin-map-name-meta-item">
-                      <span>网格</span>
-                      <strong>
-                        {parsedRows !== null && parsedCols !== null
-                          ? `${parsedRows} × ${parsedCols}`
-                          : "待填写"}
-                      </strong>
-                    </span>
-                    <span className="admin-map-name-meta-item">
-                      <span>总格数</span>
-                      <strong>{totalFromInput !== null ? totalFromInput : "—"}</strong>
-                    </span>
-                  </div>
+                </div>
+                <div className="admin-map-name-meta">
+                  <span>
+                    指导语前缀 <strong className="admin-mono">{namePrefix}</strong>
+                  </span>
+                  <span>
+                    网格{" "}
+                    <strong>
+                      {parsedRows !== null && parsedCols !== null
+                        ? `${parsedRows} × ${parsedCols}`
+                        : "待填写"}
+                    </strong>
+                  </span>
+                  <span>
+                    总格数{" "}
+                    <strong>{totalFromInput !== null ? totalFromInput : "—"}</strong>
+                  </span>
                 </div>
               </div>
             </div>
@@ -3018,7 +3008,6 @@ export function MapGroupsPage() {
                           ? "草地种子必须是 0 到 2147483647 之间的整数"
                           : null
                       }
-                      hint="同组草地共用同一地表种子。"
                     >
                       <input
                         id="map-group-grass-seed"
@@ -3119,16 +3108,6 @@ export function MapGroupsPage() {
                     </Field>
                   ) : null}
                 </div>
-                {activeDivider.type === "river" ? (
-                  <p className="admin-hint">
-                    河流位于中间一行或一列，只改变视觉分割，不参与移动、选择、交战或耗损。
-                  </p>
-                ) : null}
-                {activeSurfaceIsGrass ? (
-                  <p className="admin-hint">
-                    草地模式隐藏逐格素材；切回逐格素材可继续编辑单元格图片与背景颜色。
-                  </p>
-                ) : null}
                 {dividerError ? (
                   <InlineNotice tone="error">{dividerError}</InlineNotice>
                 ) : null}
@@ -3141,7 +3120,9 @@ export function MapGroupsPage() {
                     </span>
                   ) : effectiveSelectedIndices.length === 1 && singleSelectedIndex !== null ? (
                     <>
-                      <span className="admin-chip">选中格 {singleSelectedIndex}</span>
+                      <span className="admin-map-selected-value">
+                        选中格 {singleSelectedIndex}
+                      </span>
                       <span className="admin-map-position">
                         {cellPosition(singleSelectedIndex, form.gridCols)}
                       </span>
@@ -3156,14 +3137,9 @@ export function MapGroupsPage() {
                       </span>
                     </>
                   ) : (
-                    <>
-                      <span className="admin-chip">
-                        已选 {effectiveSelectedIndices.length} 格
-                      </span>
-                      <span className="admin-map-selection-state">
-                        批量操作作用于当前地图的选中格
-                      </span>
-                    </>
+                    <span className="admin-map-selected-value">
+                      已选 {effectiveSelectedIndices.length} 格
+                    </span>
                   )}
                 </div>
                 <div className="admin-map-selection-actions">
@@ -3196,79 +3172,69 @@ export function MapGroupsPage() {
                     onChange={(event) => void handleFileChange(event)}
                     data-testid="map-group-upload-input"
                   />
-                  <div className="admin-map-tool-group">
-                    <span className="admin-map-tool-label">图片</span>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={beginUpload}
-                      disabled={
-                        effectiveSelectedIndices.length === 0 ||
-                        uploading ||
-                        activeSurfaceIsGrass
-                      }
-                      data-testid="map-group-upload-cell"
-                    >
-                      <Upload size={14} />
-                      {uploading ? "上传中" : "上传图片"}
-                    </button>
-                  </div>
-                  <div className="admin-map-tool-group">
-                    <span className="admin-map-tool-label">背景</span>
-                    <label className="admin-map-color-control">
-                      <input
-                        type="color"
-                        className="admin-color-input"
-                        value={batchColor}
-                        onChange={(event) => setBatchColor(event.target.value)}
-                        disabled={readOnly || activeSurfaceIsGrass}
-                        aria-label="选择背景颜色"
-                        data-testid="map-group-color-input"
-                      />
-                      <span className="admin-map-color-value">
-                        {batchColor.toUpperCase()}
-                      </span>
-                    </label>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={applyBackgroundColor}
-                      disabled={
-                        effectiveSelectedIndices.length === 0 || activeSurfaceIsGrass
-                      }
-                      data-testid="map-group-apply-color"
-                    >
-                      设置背景颜色
-                    </button>
-                  </div>
-                  <div className="admin-map-tool-group">
-                    <span className="admin-map-tool-label">清除</span>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={clearSelectedImages}
-                      disabled={
-                        effectiveSelectedIndices.length === 0 || activeSurfaceIsGrass
-                      }
-                      data-testid="map-group-clear-cell"
-                    >
-                      <X size={14} />
-                      清除图片
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={restoreSelectedWhite}
-                      disabled={
-                        effectiveSelectedIndices.length === 0 || activeSurfaceIsGrass
-                      }
-                      data-testid="map-group-restore-white"
-                    >
-                      恢复白色
-                    </button>
-                  </div>
-                  <div className="admin-map-tool-group">
-                    <span className="admin-map-tool-label">出生格</span>
+                  {!activeSurfaceIsGrass ? (
+                    <>
+                      <div className="admin-map-tool-group" role="group" aria-label="单元格图片">
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={beginUpload}
+                          disabled={effectiveSelectedIndices.length === 0 || uploading}
+                          data-testid="map-group-upload-cell"
+                        >
+                          <Upload size={14} />
+                          {uploading ? "上传中" : "上传图片"}
+                        </button>
+                      </div>
+                      <div className="admin-map-tool-group" role="group" aria-label="单元格背景颜色">
+                        <label className="admin-map-color-control">
+                          <input
+                            type="color"
+                            className="admin-color-input"
+                            value={batchColor}
+                            onChange={(event) => setBatchColor(event.target.value)}
+                            disabled={readOnly}
+                            aria-label="选择背景颜色"
+                            data-testid="map-group-color-input"
+                          />
+                          <span className="admin-map-color-value">
+                            {batchColor.toUpperCase()}
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={applyBackgroundColor}
+                          disabled={effectiveSelectedIndices.length === 0}
+                          data-testid="map-group-apply-color"
+                        >
+                          设置背景颜色
+                        </button>
+                      </div>
+                      <div className="admin-map-tool-group" role="group" aria-label="清除单元格样式">
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={clearSelectedImages}
+                          disabled={effectiveSelectedIndices.length === 0}
+                          data-testid="map-group-clear-cell"
+                        >
+                          <X size={14} />
+                          清除图片
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          onClick={restoreSelectedWhite}
+                          disabled={effectiveSelectedIndices.length === 0}
+                          data-testid="map-group-restore-white"
+                        >
+                          恢复白色
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                  <div className="admin-map-tool-group" role="group" aria-label="出生格">
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -3288,8 +3254,7 @@ export function MapGroupsPage() {
                       设为出生格 B
                     </button>
                   </div>
-                  <div className="admin-map-tool-group">
-                    <span className="admin-map-tool-label">地标</span>
+                  <div className="admin-map-tool-group" role="group" aria-label="地标">
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary admin-btn-sm"
@@ -3314,9 +3279,16 @@ export function MapGroupsPage() {
               {imageError ? <InlineNotice tone="error">{imageError}</InlineNotice> : null}
 
               <div className="admin-map-stage">
+                <div className="admin-map-board-area">
                 <div
                   className={`admin-map-board${activeSurfaceIsGrass ? " is-grass" : ""}`}
-                  style={{ width: `${boardWidth}px`, height: `${boardHeight}px` }}
+                  data-surface-type={activeSurface.type}
+                  data-divider-type={activeDivider.type}
+                  data-divider-direction={activeDivider.direction ?? ""}
+                  style={{
+                    width: `${boardWidth}px`,
+                    aspectRatio: `${form.gridCols} / ${form.gridRows}`,
+                  }}
                 >
                   <BoardCanvas
                     width={boardWidth}
@@ -3324,32 +3296,13 @@ export function MapGroupsPage() {
                     rows={form.gridRows}
                     cols={form.gridCols}
                     visuals={boardVisuals}
+                    surface={activeCanvasSurface}
+                    divider={activeCanvasDivider}
                     drawPieces={false}
                     drawInteraction={false}
                     ariaLabel={`${MAP_SLOT_LABELS[form.activeSlot]} 地图预览与编辑`}
                     testId="map-group-board"
                   />
-                  {activeDivider.type === "river" ? (
-                    <div
-                      className={`admin-map-river-overlay admin-map-river-overlay--${activeDivider.direction}`}
-                      style={
-                        activeDivider.direction === "horizontal"
-                          ? {
-                              top: `${(Math.floor(form.gridRows / 2) / Math.max(1, form.gridRows)) * 100}%`,
-                              height: `${100 / Math.max(1, form.gridRows)}%`,
-                              left: 0,
-                              right: 0,
-                            }
-                          : {
-                              left: `${(Math.floor(form.gridCols / 2) / Math.max(1, form.gridCols)) * 100}%`,
-                              width: `${100 / Math.max(1, form.gridCols)}%`,
-                              top: 0,
-                              bottom: 0,
-                            }
-                      }
-                      aria-hidden="true"
-                    />
-                  ) : null}
                   {activeDivider.type === "image" && activeDivider.assetId ? (
                     <img
                       className="admin-map-divider-overlay"
@@ -3393,43 +3346,46 @@ export function MapGroupsPage() {
                     ))}
                   </div>
                 </div>
-                <aside className="admin-map-badge-rail">
-                  <h3 className="admin-map-rail-title">预览</h3>
-                  <div
-                    className="admin-btn-row"
-                    role="group"
-                    aria-label="预览玩家视图"
-                  >
-                    <button
-                      type="button"
-                      className={`admin-btn admin-btn-sm ${
-                        previewRole === "A"
-                          ? "admin-btn-primary"
-                          : "admin-btn-secondary"
-                      }`}
-                      aria-pressed={previewRole === "A"}
-                      onClick={() => setPreviewRole("A")}
-                      data-testid="map-group-preview-role-a"
+                </div>
+                <section className="admin-map-preview-panel">
+                  <div className="admin-map-preview-head">
+                    <h3 className="admin-map-rail-title">预览</h3>
+                    <div
+                      className="admin-map-role-switch"
+                      role="group"
+                      aria-label="预览玩家视图"
                     >
-                      玩家 A
-                    </button>
-                    <button
-                      type="button"
-                      className={`admin-btn admin-btn-sm ${
-                        previewRole === "B"
-                          ? "admin-btn-primary"
-                          : "admin-btn-secondary"
-                      }`}
-                      aria-pressed={previewRole === "B"}
-                      onClick={() => setPreviewRole("B")}
-                      data-testid="map-group-preview-role-b"
-                    >
-                      玩家 B
-                    </button>
+                      <button
+                        type="button"
+                        className={`admin-map-role-button${
+                          previewRole === "A" ? " is-active" : ""
+                        }`}
+                        aria-pressed={previewRole === "A"}
+                        onClick={() => setPreviewRole("A")}
+                        data-testid="map-group-preview-role-a"
+                      >
+                        玩家 A
+                      </button>
+                      <button
+                        type="button"
+                        className={`admin-map-role-button${
+                          previewRole === "B" ? " is-active" : ""
+                        }`}
+                        aria-pressed={previewRole === "B"}
+                        onClick={() => setPreviewRole("B")}
+                        data-testid="map-group-preview-role-b"
+                      >
+                        玩家 B
+                      </button>
+                    </div>
                   </div>
+                  <div className="admin-map-preview-layout">
                   <div className="admin-map-preview-board-wrap">
                     <div
                       className="admin-map-preview-board"
+                      data-surface-type={previewSurface.type}
+                      data-divider-type={previewDivider.type}
+                      data-divider-direction={previewDivider.direction ?? ""}
                       style={{
                         width: `${previewWidth}px`,
                         height: `${previewHeight}px`,
@@ -3442,84 +3398,14 @@ export function MapGroupsPage() {
                         cols={form.gridCols}
                         visuals={previewBoardVisuals}
                         board={previewBoardState}
+                        surface={previewCanvasSurface}
+                        divider={previewCanvasDivider}
                         drawPieces
                         drawInteraction={false}
                         pieceInk={form.pieceInk}
                         ariaLabel={`${previewRole} 玩家棋盘预览`}
                         testId="map-group-preview-board"
-                        style={
-                          previewSurface.type === "grass"
-                            ? { opacity: 0 }
-                            : undefined
-                        }
                       />
-                      {previewSurface.type === "grass" ? (
-                        <div
-                          className="admin-map-preview-grass"
-                          aria-hidden="true"
-                          style={{
-                            backgroundImage: `linear-gradient(to right, rgba(20, 40, 20, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(20, 40, 20, 0.18) 1px, transparent 1px), repeating-linear-gradient(115deg, #4f7f3f 0 6px, #5c8f48 6px 12px)`,
-                            backgroundSize: `${previewCellSize}px ${previewCellSize}px, ${previewCellSize}px ${previewCellSize}px, auto`,
-                            filter: `hue-rotate(${((grassSeedValue ?? BASE_GRASS_SEED) % 24) - 12}deg)`,
-                          }}
-                        />
-                      ) : null}
-                      {previewSurface.type === "grass" &&
-                      previewRowValues &&
-                      form.gridRows > 0 &&
-                      form.gridCols > 0 ? (
-                        <>
-                          {form.spawnA >= 0 && form.spawnA < totalCells ? (
-                            <span
-                              className="admin-map-preview-piece admin-map-preview-piece--circle"
-                              style={{
-                                left: `${((form.spawnA % form.gridCols + 0.5) / form.gridCols) * 100}%`,
-                                top: `${((Math.floor(form.spawnA / form.gridCols) + 0.5) / form.gridRows) * 100}%`,
-                                color:
-                                  form.pieceInk === "dark" ? "#1C1C1E" : "#ffffff",
-                              }}
-                              aria-hidden="true"
-                            >
-                              {previewRowValues.soldiersA}
-                            </span>
-                          ) : null}
-                          {form.spawnB >= 0 && form.spawnB < totalCells ? (
-                            <span
-                              className="admin-map-preview-piece admin-map-preview-piece--diamond"
-                              style={{
-                                left: `${((form.spawnB % form.gridCols + 0.5) / form.gridCols) * 100}%`,
-                                top: `${((Math.floor(form.spawnB / form.gridCols) + 0.5) / form.gridRows) * 100}%`,
-                                color:
-                                  form.pieceInk === "dark" ? "#1C1C1E" : "#ffffff",
-                              }}
-                              aria-hidden="true"
-                            >
-                              {previewRowValues.soldiersB}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : null}
-                      {previewDivider.type === "river" ? (
-                        <div
-                          className={`admin-map-river-overlay admin-map-river-overlay--${previewDivider.direction}`}
-                          style={
-                            previewDivider.direction === "horizontal"
-                              ? {
-                                  top: `${(Math.floor(form.gridRows / 2) / Math.max(1, form.gridRows)) * 100}%`,
-                                  height: `${100 / Math.max(1, form.gridRows)}%`,
-                                  left: 0,
-                                  right: 0,
-                                }
-                              : {
-                                  left: `${(Math.floor(form.gridCols / 2) / Math.max(1, form.gridCols)) * 100}%`,
-                                  width: `${100 / Math.max(1, form.gridCols)}%`,
-                                  top: 0,
-                                  bottom: 0,
-                                }
-                          }
-                          aria-hidden="true"
-                        />
-                      ) : null}
                       {previewDivider.type === "image" && previewDivider.assetId ? (
                         <img
                           className="admin-map-divider-overlay"
@@ -3561,121 +3447,131 @@ export function MapGroupsPage() {
                       ) : null}
                     </div>
                   </div>
-                  {previewSegments.length > 0 ? (
-                    <div
-                      className="admin-map-preview-segments"
-                      data-testid="map-group-preview-segments"
-                    >
-                      {previewSegments.map((segment, index) => (
-                        <div className="admin-map-preview-segment-row" key={index}>
-                          <span
-                            className="admin-map-segment-swatch"
-                            style={{ background: segmentColor(index) }}
-                            aria-hidden="true"
-                          />
-                          <span className="admin-map-preview-segment-label">
-                            线段 {index + 1} · {segment.label} {segment.start}–{segment.end}
-                          </span>
-                          {previewWeightMode === "player" ? (
-                            <input
-                              className="admin-input admin-num-input admin-map-segment-weight"
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={previewWeights[index]}
-                              onChange={(event) =>
-                                setPreviewWeights((current) =>
-                                  index === 0
-                                    ? [event.target.value, current[1]]
-                                    : [current[0], event.target.value],
-                                )
-                              }
-                              aria-label={`线段 ${index + 1} 权重`}
-                              data-testid={`map-group-preview-segment-weight-${index}`}
-                            />
-                          ) : null}
-                          <span className="admin-map-preview-segment-percent">
-                            {previewWeightMode === "equal"
-                              ? "固定等权"
-                              : "玩家权重"}{" "}
-                            {formatPercent(previewNormalizedWeights[index] ?? null)}
+                    <div className="admin-map-preview-details">
+                      <div className="admin-map-preview-config">
+                        <Field label="预览配置行" htmlFor="map-group-preview-row">
+                          <select
+                            id="map-group-preview-row"
+                            className="admin-select"
+                            value={previewRowIndex}
+                            onChange={(event) => setPreviewRow(Number(event.target.value))}
+                            disabled={previewRowIndex < 0}
+                            data-testid="map-group-preview-row"
+                          >
+                            {selectedProfileRows.map((_, index) => (
+                              <option key={index} value={index}>
+                                {index === 0 ? "练习" : `正式 ${index}`}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <div className="admin-map-preview-badge">
+                          {previewRowValues ? (
+                            <div className="admin-map-badge-row">
+                              <TrialInfoBadge
+                                scale={0.7}
+                                initialSoldiersA={previewRowValues.soldiersA}
+                                initialSoldiersB={previewRowValues.soldiersB}
+                                reinforcementA={previewRowValues.soldiersA}
+                                reinforcementB={previewRowValues.soldiersB}
+                              />
+                              <p className="admin-hint admin-map-badge-caption">
+                                A +{previewRowValues.soldiersA} · B +{previewRowValues.soldiersB}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="admin-hint">选择已发布的配置方案后显示对局信息。</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="admin-map-rail-facts">
+                        <div className="admin-map-rail-fact">
+                          <span>出生格 A · {form.spawnA}</span>
+                          <span className="admin-map-position">
+                            {cellPosition(form.spawnA, form.gridCols)}
                           </span>
                         </div>
-                      ))}
-                      {previewWeightMode === "player" && !previewWeightsValid ? (
-                        <p className="admin-hint">至少一条线段权重大于零。</p>
+                        <div className="admin-map-rail-fact">
+                          <span>出生格 B · {form.spawnB}</span>
+                          <span className="admin-map-position">
+                            {cellPosition(form.spawnB, form.gridCols)}
+                          </span>
+                        </div>
+                        <div className="admin-map-rail-fact">
+                          <span>地标 {activeLandmarks.filter(Boolean).length} 格</span>
+                        </div>
+                      </div>
+                      {previewSegments.length > 0 ? (
+                        <div
+                          className="admin-map-preview-segments"
+                          data-testid="map-group-preview-segments"
+                        >
+                          {previewSegments.map((segment, index) => (
+                            <div className="admin-map-preview-segment-row" key={index}>
+                              <span
+                                className="admin-map-segment-swatch"
+                                style={{ background: segmentColor(index) }}
+                                aria-hidden="true"
+                              />
+                              <span className="admin-map-preview-segment-label">
+                                线段 {index + 1} · {segment.label} {segment.start}–{segment.end}
+                              </span>
+                              {previewWeightMode === "player" ? (
+                                <input
+                                  className="admin-input admin-num-input admin-map-segment-weight"
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={previewWeights[index]}
+                                  onChange={(event) =>
+                                    setPreviewWeights((current) =>
+                                      index === 0
+                                        ? [event.target.value, current[1]]
+                                        : [current[0], event.target.value],
+                                    )
+                                  }
+                                  aria-label={`线段 ${index + 1} 权重`}
+                                  data-testid={`map-group-preview-segment-weight-${index}`}
+                                />
+                              ) : null}
+                              <span className="admin-map-preview-segment-percent">
+                                {formatPercent(previewNormalizedWeights[index] ?? null)}
+                              </span>
+                            </div>
+                          ))}
+                          {previewWeightMode === "player" && !previewWeightsValid ? (
+                            <p className="admin-hint">至少一条线段权重大于零。</p>
+                          ) : null}
+                        </div>
                       ) : null}
+                      <div
+                        className="admin-map-timing-preview"
+                        data-testid="map-group-timing-preview"
+                      >
+                        {timingCases.map((item) => (
+                          <div className="admin-map-timing-item" key={item.label}>
+                            <div className="admin-map-timing-head">
+                              <span>{item.label}</span>
+                              <strong>{item.totalMs} ms</strong>
+                            </div>
+                            <span className="admin-map-timing-detail">{item.detail}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  ) : null}
-                  <div
-                    className="admin-map-timing-preview"
-                    data-testid="map-group-timing-preview"
-                  >
-                    {timingCases.map((item) => (
-                      <span className="admin-map-timing-item" key={item.label}>
-                        <span>{item.label}</span>
-                        <strong>{item.totalMs} ms</strong>
-                      </span>
-                    ))}
                   </div>
-                  <div className="admin-map-rail-facts">
-                    <span className="admin-map-rail-fact">
-                      <span className="admin-chip">出生格 A · {form.spawnA}</span>
-                      <span className="admin-map-position">
-                        {cellPosition(form.spawnA, form.gridCols)}
-                      </span>
-                    </span>
-                    <span className="admin-map-rail-fact">
-                      <span className="admin-chip">出生格 B · {form.spawnB}</span>
-                      <span className="admin-map-position">
-                        {cellPosition(form.spawnB, form.gridCols)}
-                      </span>
-                    </span>
-                    <span className="admin-map-rail-fact">
-                      <span className="admin-chip">
-                        地标 {activeLandmarks.filter(Boolean).length} 格
-                      </span>
-                    </span>
-                  </div>
-                  <Field label="预览配置行" htmlFor="map-group-preview-row">
-                    <select
-                      id="map-group-preview-row"
-                      className="admin-select"
-                      value={previewRowIndex}
-                      onChange={(event) => setPreviewRow(Number(event.target.value))}
-                      disabled={previewRowIndex < 0}
-                      data-testid="map-group-preview-row"
-                    >
-                      {selectedProfileRows.map((_, index) => (
-                        <option key={index} value={index}>
-                          {index === 0 ? "练习" : `正式 ${index}`}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  {previewRowValues ? (
-                    <div className="admin-map-badge-row">
-                      <TrialInfoBadge
-                        initialSoldiersA={previewRowValues.soldiersA}
-                        initialSoldiersB={previewRowValues.soldiersB}
-                        reinforcementA={previewRowValues.soldiersA}
-                        reinforcementB={previewRowValues.soldiersB}
-                      />
-                      <p className="admin-hint admin-map-badge-caption">
-                        A +{previewRowValues.soldiersA} · B +{previewRowValues.soldiersB}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="admin-hint">选择已发布的配置方案后显示对局信息。</p>
-                  )}
-                </aside>
+                </section>
               </div>
             </div>
 
             <div className="admin-form-section">
               <SectionHeader index="03" title="动画与局次" />
               <div className="admin-form-grid">
-                <Field label="选择效果" htmlFor="map-group-selection-effect">
+                <Field
+                  className="admin-col-3"
+                  label="选择效果"
+                  htmlFor="map-group-selection-effect"
+                >
                   <input
                     id="map-group-selection-effect"
                     className="admin-input"
@@ -3690,7 +3586,11 @@ export function MapGroupsPage() {
                     data-testid="map-group-selection-effect"
                   />
                 </Field>
-                <Field label="交战效果" htmlFor="map-group-combat-effect">
+                <Field
+                  className="admin-col-3"
+                  label="交战效果"
+                  htmlFor="map-group-combat-effect"
+                >
                   <select
                     id="map-group-combat-effect"
                     className="admin-select"
@@ -3723,7 +3623,11 @@ export function MapGroupsPage() {
                     </option>
                   </select>
                 </Field>
-                <Field label="耗损效果" htmlFor="map-group-loss-effect">
+                <Field
+                  className="admin-col-3"
+                  label="耗损效果"
+                  htmlFor="map-group-loss-effect"
+                >
                   <select
                     id="map-group-loss-effect"
                     className="admin-select"
@@ -3744,7 +3648,11 @@ export function MapGroupsPage() {
                     <option value="grain">慢速麦粒消散</option>
                   </select>
                 </Field>
-                <Field label="播放速度" htmlFor="map-group-playback-speed">
+                <Field
+                  className="admin-col-3"
+                  label="播放速度"
+                  htmlFor="map-group-playback-speed"
+                >
                   <select
                     id="map-group-playback-speed"
                     className="admin-select"
@@ -3757,9 +3665,9 @@ export function MapGroupsPage() {
                     disabled={readOnly || !ruleBound}
                     data-testid="map-group-playback-speed"
                   >
-                    <option value="slow">慢速（0.5×，耗损 3400 ms）</option>
-                    <option value="normal">正常（1×，耗损 1700 ms）</option>
-                    <option value="fast">快速（2×，耗损 850 ms）</option>
+                    <option value="slow">慢速 · 0.5×</option>
+                    <option value="normal">正常 · 1×</option>
+                    <option value="fast">快速 · 2×</option>
                   </select>
                 </Field>
               </div>
@@ -3866,21 +3774,16 @@ export function MapGroupsPage() {
                   费用参数
                 </span>
                 <span className="admin-map-more-facts">
-                  <span className="admin-chip">
+                  <span>
                     练习 {form.practiceTurnCap} 回合 · {form.practiceTurnSeconds} 秒
                   </span>
-                  <span className="admin-chip">
+                  <span>
                     正式 {form.formalTurnCap} 回合 · {form.formalTurnSeconds} 秒
                   </span>
-                  <span className="admin-chip">{payRangeText}</span>
+                  <span>{payRangeText}</span>
                 </span>
               </summary>
               <div className="admin-form-section">
-                <SectionHeader
-                  index="04"
-                  title="费用参数"
-                  meta={<span>报酬 = 基础费 + 绩效费 + 量表费</span>}
-                />
                 <div className="admin-form-grid">
                   <Field className="admin-col-4" label="基础被试费（元）" htmlFor="map-group-base-pay">
                     <input

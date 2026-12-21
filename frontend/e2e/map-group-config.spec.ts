@@ -91,9 +91,14 @@ test("地图组绑定游戏规则、配置草地与分割图层并预览", async
   await expect(previewBoard).toHaveAttribute("aria-label", "B 玩家棋盘预览");
 
   await page.getByTestId("map-group-divider-type").selectOption("horizontal");
-  await expect(
-    page.locator(".admin-map-preview-board .admin-map-river-overlay"),
-  ).toHaveCount(1);
+  await expect(page.locator(".admin-map-preview-board")).toHaveAttribute(
+    "data-divider-type",
+    "river",
+  );
+  await expect(page.locator(".admin-map-preview-board")).toHaveAttribute(
+    "data-divider-direction",
+    "horizontal",
+  );
 
   await expect(page.getByTestId("map-group-preview-segments")).toBeVisible();
   await page.getByTestId("map-group-preview-segment-weight-0").fill("70");
@@ -277,9 +282,14 @@ test("动态耗损规则锁定交战与耗损效果并校验河流尺寸", async
     .locator('option[value="horizontal"]');
   await expect(horizontalOption).toBeDisabled();
   await page.getByTestId("map-group-divider-type").selectOption("vertical");
-  await expect(
-    page.locator(".admin-map-preview-board .admin-map-river-overlay--vertical"),
-  ).toHaveCount(1);
+  await expect(page.locator(".admin-map-preview-board")).toHaveAttribute(
+    "data-divider-type",
+    "river",
+  );
+  await expect(page.locator(".admin-map-preview-board")).toHaveAttribute(
+    "data-divider-direction",
+    "vertical",
+  );
 
   const requestPromise = page.waitForRequest(
     (requestEvent) =>
