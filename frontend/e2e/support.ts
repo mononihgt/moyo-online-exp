@@ -210,7 +210,7 @@ export async function uploadMedia(
   return body.asset.id;
 }
 
-async function createTroopProfile(
+export async function createTroopProfile(
   request: APIRequestContext,
   baseURL: string,
   rows: TroopRow[],
@@ -229,6 +229,49 @@ async function createTroopProfile(
     `/admin/api/troop-profiles/${created.troopProfile.id}/publish`,
   );
   return published.troopProfile.id;
+}
+
+export interface GameRuleConfig {
+  name?: string;
+  selectionMode?: "discrete" | "continuous";
+  selectionLimit?: number | null;
+  weightMode?: "player" | "equal" | null;
+  logisticsMode?: "off" | "dynamic6";
+  publish?: boolean;
+}
+
+export async function createGameRuleProfile(
+  request: APIRequestContext,
+  baseURL: string,
+  config: GameRuleConfig = {},
+): Promise<{ id: string; name: string }> {
+  const created = await adminApi<{
+    gameRuleProfile: { id: string; name: string };
+  }>(request, baseURL, "POST", "/admin/api/game-rule-profiles", {
+    name: config.name ?? marker("浏览器规则"),
+    selectionMode: config.selectionMode ?? "discrete",
+    selectionLimit: config.selectionLimit === undefined ? null : config.selectionLimit,
+    weightMode:
+      config.selectionMode === "continuous"
+        ? config.weightMode ?? "player"
+        : null,
+    logisticsMode: config.logisticsMode ?? "off",
+  });
+  if (config.publish === false) {
+    return { id: created.gameRuleProfile.id, name: created.gameRuleProfile.name };
+  }
+  const published = await adminApi<{
+    gameRuleProfile: { id: string; name: string };
+  }>(
+    request,
+    baseURL,
+    "POST",
+    `/admin/api/game-rule-profiles/${created.gameRuleProfile.id}/publish`,
+  );
+  return {
+    id: published.gameRuleProfile.id,
+    name: published.gameRuleProfile.name,
+  };
 }
 
 function mapCells(

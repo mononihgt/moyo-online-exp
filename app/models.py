@@ -96,6 +96,40 @@ class TroopProfileVersion(Base):
     troop_profile: Mapped[TroopProfile] = relationship(lazy="selectin")
 
 
+class GameRuleProfile(Base):
+    __tablename__ = "game_rule_profiles"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class GameRuleProfileVersion(Base):
+    __tablename__ = "game_rule_profile_versions"
+    __table_args__ = (
+        UniqueConstraint(
+            "game_rule_profile_id", "version", name="uq_game_rule_profile_versions_profile_version"
+        ),
+        Index("ix_game_rule_profile_versions_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    game_rule_profile_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("game_rule_profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    selection_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    selection_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    weight_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    logistics_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
+    content_hash: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+    game_rule_profile: Mapped[GameRuleProfile] = relationship(lazy="selectin")
+
+
 class MapGroupVersion(Base):
     __tablename__ = "map_group_versions"
     __table_args__ = (
@@ -114,6 +148,12 @@ class MapGroupVersion(Base):
     troop_profile_version_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("troop_profile_versions.id", ondelete="RESTRICT"), nullable=False
     )
+    game_rule_profile_version_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("game_rule_profile_versions.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     practice_trials: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     formal_trials: Mapped[int] = mapped_column(Integer, nullable=False)
     practice_turn_cap: Mapped[int] = mapped_column(Integer, nullable=False, default=22)
@@ -124,6 +164,7 @@ class MapGroupVersion(Base):
     randomize_formal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     piece_ink: Mapped[str] = mapped_column(String(10), nullable=False, default="white")
     max_selection_cells: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    presentation_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     base_pay_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=1000)
     performance_rate_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     performance_floor_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=3500)
@@ -137,6 +178,7 @@ class MapGroupVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
     troop_profile_version: Mapped[TroopProfileVersion] = relationship(lazy="selectin")
+    game_rule_profile_version: Mapped[GameRuleProfileVersion | None] = relationship(lazy="selectin")
     maps: Mapped[list["Map"]] = relationship(lazy="selectin", cascade="all, delete-orphan")
 
 
@@ -160,6 +202,11 @@ class Map(Base):
     cells_json: Mapped[list] = mapped_column(JSON, nullable=False)
     colors_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     landmark_cells_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    surface_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    divider_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    divider_asset_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("media_assets.id", ondelete="RESTRICT"), nullable=True
+    )
 
 
 class ParticipantIdentity(Base):
@@ -457,6 +504,7 @@ class Turn(Base):
     num_of_war: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     selection_sources_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     auto_selected_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    resolution_details_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     forced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
@@ -480,6 +528,7 @@ class TurnSubmission(Base):
     client_msg_id: Mapped[str] = mapped_column(String(80), nullable=False)
     round: Mapped[int] = mapped_column(Integer, nullable=False)
     cells_json: Mapped[list] = mapped_column(JSON, nullable=False)
+    segments_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

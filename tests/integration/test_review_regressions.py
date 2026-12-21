@@ -452,7 +452,7 @@ def test_analysis_export_and_audit_without_pii(server):
     ]
 
     export = context.admin.json("GET", f"/admin/api/rooms/{setup.room['id']}/export.json")
-    assert export["schemaVersion"] == 6
+    assert export["schemaVersion"] == 7
     assert len(export["participants"]) == 2
     participant_keys = {
         "analysisCode",
@@ -509,7 +509,7 @@ def test_analysis_export_and_audit_without_pii(server):
         "manifest.json",
     } <= names
     manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-    assert manifest["schemaVersion"] == 6
+    assert manifest["schemaVersion"] == 7
     assert manifest["containsPII"] is False
     assert manifest["rowCounts"]["participants"] == 2
     assert manifest["rowCounts"]["payments"] == 2
@@ -529,7 +529,7 @@ def test_analysis_export_and_audit_without_pii(server):
     combined = zipfile.ZipFile(io.BytesIO(all_response.content))
     combined_names = set(combined.namelist())
     combined_manifest = json.loads(combined.read("manifest.json").decode("utf-8"))
-    assert combined_manifest["schemaVersion"] == 6
+    assert combined_manifest["schemaVersion"] == 7
     assert combined_manifest["containsPII"] is False
     assert combined_manifest["roomCount"] == 1
     room_entry = combined_manifest["rooms"][0]

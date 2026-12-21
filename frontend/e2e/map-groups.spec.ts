@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { adminApi, adminLoginPage, prepareWorld } from "./support";
+import {
+  adminApi,
+  adminLoginPage,
+  createGameRuleProfile,
+  prepareWorld,
+} from "./support";
 
 interface SavedMapGroup {
   id: string;
@@ -115,7 +120,7 @@ test("调整尺寸后出生格与选中格按行列重映射并持久化", async
   expect(saved.mapGroup.maps[0].landmarkCells).toEqual([29]);
 });
 
-test("每回合集合区上限可保存、清除并在发布后只读", async ({
+test("旧版逐格上限可保存清除，发布前必须绑定游戏规则且发布后只读", async ({
   page,
   request,
   baseURL,
@@ -135,6 +140,12 @@ test("每回合集合区上限可保存、清除并在发布后只读", async ({
       factorLevel: "标准",
     },
   });
+  const rule = await createGameRuleProfile(request, baseURL, {
+    name: `上限规则-${Date.now()}`,
+    selectionMode: "discrete",
+    selectionLimit: 2,
+    logisticsMode: "off",
+  });
 
   await adminLoginPage(page);
   await page.goto("/admin/map-groups");
@@ -143,6 +154,9 @@ test("每回合集合区上限可保存、清除并在发布后只读", async ({
 
   const field = page.getByTestId("map-group-max-selection-cells");
   await expect(field).toBeEnabled();
+  await expect(page.getByTestId("map-group-rule-summary")).toContainText(
+    "旧版逐格选择",
+  );
   await field.fill("2");
   const createdResponse = page.waitForResponse(
     (response) =>
@@ -192,6 +206,18 @@ test("每回合集合区上限可保存、清除并在发布后只读", async ({
   expect(stillCleared.mapGroup.maxSelectionCells).toBeNull();
 
   await field.fill("2");
+  await page.getByTestId("map-group-publish").click();
+  await expect(
+    page.getByText("请选择已发布的游戏规则方案版本"),
+  ).toBeVisible();
+  await expect(page.getByTestId("map-group-max-selection-cells")).toBeVisible();
+
+  await page.getByTestId("map-group-game-rule").selectOption(rule.id);
+  await expect(page.getByTestId("map-group-rule-summary")).toContainText(
+    "每回合最多 2 格",
+  );
+  await expect(page.getByTestId("map-group-max-selection-cells")).toHaveCount(0);
+
   const publishedResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith(
@@ -202,7 +228,10 @@ test("每回合集合区上限可保存、清除并在发布后只读", async ({
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "发布", exact: true }).click();
   await publishedResponse;
-  await expect(field).toBeDisabled();
+  await expect(page.getByTestId("map-group-game-rule")).toBeDisabled();
+  await expect(page.getByTestId("map-group-rule-summary")).toContainText(
+    "每回合最多 2 格",
+  );
 });
 
 test("批量选择格子设置颜色、上传图片并恢复白色", async ({

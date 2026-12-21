@@ -4,8 +4,11 @@ import logging
 import random
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from functools import partial
 
+import scipy
 from fastapi import WebSocket
 from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +26,7 @@ from ..constants import (
     END_REASON_TURN_LIMIT,
     ENGINE_MECHANICS,
     ENGINE_VERSION,
+    LEGACY_ENGINE_VERSION,
     MAP_MODE_BOTH,
     MAP_SLOT_BOTH,
     MAP_SLOT_BY_ROLE,
@@ -56,7 +60,16 @@ from ..game.engine import (
     resolve_turn,
     total_soldiers,
     valid_selection,
+    validate_segments,
     validate_selection_limit,
+)
+from ..game.presentation import (
+    LOGISTICS_MODE_OFF,
+    SELECTION_MODE_CONTINUOUS,
+    SELECTION_MODE_DISCRETE,
+    WEIGHT_MODE_PLAYER,
+    normalize_presentation,
+    result_timing,
 )
 from ..game.trials import generate_trial_plan, seed_from_hex, seed_to_hex, turn_seed
 from ..models import (
@@ -71,7 +84,7 @@ from ..models import (
     Turn,
     TurnSubmission,
 )
-from ..timeutil import isoformat_utc, utcnow
+from ..timeutil import as_utc, isoformat_utc, parse_datetime, utcnow
 from .comprehension import (
     ComprehensionValidationError,
     attempt_state,
@@ -97,7 +110,53 @@ from .rooms import (
 
 logger = logging.getLogger(__name__)
 
-RESULT_ANIMATION_MS = 1000
+
+def _isoformat_ms(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return as_utc(value).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _deadline_remaining_ms(value: str | None, now: datetime) -> float | None:
+    if value is None:
+        return None
+    deadline = parse_datetime(value)
+    if deadline is None:
+        return None
+    return max(0.0, (deadline - now).total_seconds() * 1000.0)
+
+
+def _remaining_ms(state: dict, key: str) -> float | None:
+    raw = state.get(key)
+    if raw is None:
+        raw = state.get(f"{key}_ms")
+        if raw is None:
+            return None
+        unit = "ms"
+    else:
+        unit = state.get("clock_unit")
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    # 旧版本把暂停剩余时间按秒写入 runtime_state，新版本统一保存毫秒。
+    if abs(number) < 1000 and (unit != "ms" or float(number).is_integer()):
+        number *= 1000.0
+    return max(0.0, number)
+
+
+def _result_display_unfinished(state: dict, now: datetime) -> bool:
+    if state.get("result") is not None:
+        paused = _remaining_ms(state, "result_paused_remaining")
+        if paused is not None:
+            return paused > 0
+        remaining = _deadline_remaining_ms(state.get("result_ends_at"), now)
+        if remaining is not None:
+            return remaining > 0
+    remaining = _deadline_remaining_ms(state.get("result_ends_at"), now)
+    return remaining is not None and remaining > 0
 
 
 def _default_state() -> dict:
@@ -117,6 +176,13 @@ def _default_state() -> dict:
         "submissions": {},
         "turn_deadline": None,
         "turn_paused_remaining": None,
+        "result": None,
+        "result_started_at": None,
+        "result_ends_at": None,
+        "result_display_ms": None,
+        "result_timing": None,
+        "result_paused_remaining": None,
+        "clock_unit": None,
         "turn_generation": 1,
         "recovery_count": 0,
         "rest_ready": {},
@@ -139,10 +205,20 @@ def _state(room: Room) -> dict:
                 state[key] = merged
             else:
                 state[key] = value
+    for key in (
+        "turn_paused_remaining",
+        "rest_paused_remaining",
+        "result_paused_remaining",
+    ):
+        if state.get(key) is not None:
+            converted = _remaining_ms(state, key)
+            state[key] = converted
+    state["clock_unit"] = "ms"
     return copy.deepcopy(state)
 
 
 def _save_state(room: Room, state: dict) -> None:
+    state["clock_unit"] = "ms"
     room.runtime_state = copy.deepcopy(state)
 
 
@@ -168,6 +244,16 @@ def _submitted_cells(state: dict, role_key: str) -> list[int] | None:
     return sorted(entry["cells"])
 
 
+def _submitted_segments(state: dict, role_key: str) -> list[dict] | None:
+    entry = state["submissions"].get(role_key)
+    if not entry:
+        return None
+    segments = entry.get("segments")
+    if segments is None:
+        return None
+    return copy.deepcopy(segments)
+
+
 def _board_payload(board) -> dict:
     return {"rows": board.rows, "cols": board.cols, "owners": list(board.owners), "soldiers": list(board.soldiers)}
 
@@ -179,6 +265,215 @@ def _board_from_payload(payload: dict) -> Board:
         owners=tuple(payload["owners"]),
         soldiers=tuple(payload["soldiers"]),
     )
+
+
+def _detail_jsonable(value):
+    if isinstance(value, Board):
+        return _board_payload(value)
+    if isinstance(value, dict):
+        return {key: _detail_jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_detail_jsonable(item) for item in value]
+    return value
+
+
+def _board_detail_payload(value) -> dict:
+    if isinstance(value, Board):
+        return _board_payload(value)
+    if isinstance(value, dict):
+        return {
+            "rows": int(value["rows"]),
+            "cols": int(value["cols"]),
+            "owners": [int(owner) for owner in value["owners"]],
+            "soldiers": [int(soldier) for soldier in value["soldiers"]],
+        }
+    raise RuntimeError("结算明细缺少有效的棋盘")
+
+
+def _rules_for(map_group: dict) -> dict:
+    profile = map_group.get("gameRuleProfile")
+    if isinstance(profile, dict):
+        return {
+            "selectionMode": profile["selectionMode"],
+            "selectionLimit": profile["selectionLimit"],
+            "weightMode": profile["weightMode"],
+            "logisticsMode": profile["logisticsMode"],
+        }
+    return {
+        "selectionMode": SELECTION_MODE_DISCRETE,
+        "selectionLimit": map_group.get("maxSelectionCells"),
+        "weightMode": None,
+        "logisticsMode": LOGISTICS_MODE_OFF,
+    }
+
+
+def _rule_profile_bound(map_group: dict) -> bool:
+    profile = map_group.get("gameRuleProfile")
+    if not isinstance(profile, dict):
+        return False
+    return "versionId" not in profile or profile["versionId"] is not None
+
+
+def _rule_payload(map_group: dict, rules: dict) -> dict:
+    profile = map_group.get("gameRuleProfile")
+    if isinstance(profile, dict):
+        return {
+            "selectionMode": profile["selectionMode"],
+            "selectionLimit": profile["selectionLimit"],
+            "weightMode": profile["weightMode"],
+            "logisticsMode": profile["logisticsMode"],
+        }
+    return dict(rules)
+
+
+def _role_map_definition(map_group: dict, role: int) -> dict:
+    if role not in (1, 2):
+        raise ValueError("role 必须是 1 或 2")
+    slot = MAP_SLOT_BOTH if map_group["mode"] == MAP_MODE_BOTH else MAP_SLOT_BY_ROLE[role]
+    selected = next((item for item in map_group["maps"] if item["slot"] == slot), None)
+    if selected is None:
+        raise RuntimeError("地图组缺少角色对应的地图")
+    return selected
+
+
+def _role_map_display(map_group: dict, role: int) -> dict:
+    selected = _role_map_definition(map_group, role)
+    surface = copy.deepcopy(selected.get("surface") or {"type": "cells"})
+    divider = copy.deepcopy(selected.get("divider") or {"type": "none"})
+    if divider.get("type") == "river":
+        direction = divider.get("direction") or divider.get("orientation")
+        divider["direction"] = direction
+        divider["orientation"] = direction
+    return {"surface": surface, "divider": divider}
+
+
+def _role_layer_asset_ids(map_group: dict, role: int) -> list[str]:
+    selected = _role_map_definition(map_group, role)
+    divider = selected.get("divider") or {}
+    asset_id = divider.get("assetId") if isinstance(divider, dict) else None
+    if isinstance(asset_id, str) and asset_id:
+        return [asset_id]
+    return []
+
+
+def _presentation_for(map_group: dict, rules: dict) -> dict:
+    legacy = not isinstance(map_group.get("gameRuleProfile"), dict)
+    return normalize_presentation(
+        map_group.get("presentation"),
+        rules["selectionMode"],
+        rules["logisticsMode"],
+        legacy=legacy,
+    )
+
+
+def _normalized_weights(segments, weight_mode) -> list[float]:
+    if not segments:
+        return []
+    if weight_mode == WEIGHT_MODE_PLAYER:
+        total = sum(int(segment["weight"]) for segment in segments)
+        return [int(segment["weight"]) / total for segment in segments]
+    return [1 / len(segments) for _ in segments]
+
+
+def _logistics_by_cell_for_role(details: dict, role: int, post_combat_board: dict) -> list[int]:
+    by_cell = details.get("logisticsByCell")
+    if isinstance(by_cell, dict):
+        for key in (f"player{role}", str(role)):
+            if key in by_cell:
+                return [int(value) for value in by_cell[key]]
+        raise RuntimeError("结算明细缺少该玩家的逐格耗损")
+    if isinstance(by_cell, list):
+        owners = post_combat_board["owners"]
+        return [
+            int(value) if owners[index] == role else 0
+            for index, value in enumerate(by_cell)
+        ]
+    raise RuntimeError("结算明细缺少逐格耗损")
+
+
+def _build_resolution_details(
+    resolution,
+    *,
+    rules: dict,
+    segments_a,
+    segments_b,
+    selections: dict,
+    result_started_at: datetime,
+    result_ends_at: datetime,
+    result_display_ms: int,
+    timing: dict,
+    forced: bool,
+) -> dict:
+    raw = resolution.resolution_details
+    if not isinstance(raw, dict):
+        raise RuntimeError("引擎结果缺少 resolution_details")
+    details = _detail_jsonable(raw)
+    if forced:
+        details["segments"] = {"player1": [], "player2": []}
+        details["normalizedWeights"] = {"player1": [], "player2": []}
+        details["selections"] = {
+            key: list(value) for key, value in selections.items()
+        }
+    else:
+        details.setdefault(
+            "segments",
+            {
+                "player1": copy.deepcopy(segments_a) if segments_a is not None else [],
+                "player2": copy.deepcopy(segments_b) if segments_b is not None else [],
+            },
+        )
+        details.setdefault(
+            "normalizedWeights",
+            {
+                "player1": _normalized_weights(segments_a, rules["weightMode"]),
+                "player2": _normalized_weights(segments_b, rules["weightMode"]),
+            },
+        )
+        details.setdefault("selections", {key: list(value) for key, value in selections.items()})
+    details.setdefault(
+        "movements",
+        {
+            "player1": list(resolution.movements_p1),
+            "player2": list(resolution.movements_p2),
+        },
+    )
+    details.setdefault(
+        "preCombatPolicies",
+        {
+            "player1": list(resolution.pre_combat_policy_p1),
+            "player2": list(resolution.pre_combat_policy_p2),
+        },
+    )
+    details.setdefault(
+        "soldierPolicies",
+        {
+            "player1": list(resolution.soldier_policy_p1),
+            "player2": list(resolution.soldier_policy_p2),
+        },
+    )
+    details.setdefault("warLocation", list(resolution.war_location))
+    details.setdefault(
+        "warLost",
+        {
+            "player1": list(resolution.war_lost_p1),
+            "player2": list(resolution.war_lost_p2),
+        },
+    )
+    details.setdefault(
+        "logistics",
+        {"player1": resolution.logistics_p1, "player2": resolution.logistics_p2},
+    )
+    details.setdefault("board", _board_payload(resolution.board))
+    if "postCombatBoard" not in details:
+        raise RuntimeError("结算明细缺少 postCombatBoard")
+    details["postCombatBoard"] = _board_detail_payload(details["postCombatBoard"])
+    if "logisticsByCell" not in details:
+        raise RuntimeError("结算明细缺少 logisticsByCell")
+    details["resultDisplayMs"] = int(result_display_ms)
+    details["resultStartedAt"] = _isoformat_ms(result_started_at)
+    details["resultEndsAt"] = _isoformat_ms(result_ends_at)
+    details["resultTiming"] = dict(timing)
+    return details
 
 
 def _role_map(rows) -> dict[int, RoomParticipant]:
@@ -200,12 +495,7 @@ def _trial_parameter_payload(params: dict) -> dict:
 
 
 def _role_visuals(map_group: dict, role: int) -> list[dict]:
-    if role not in (1, 2):
-        raise ValueError("role 必须是 1 或 2")
-    slot = MAP_SLOT_BOTH if map_group["mode"] == MAP_MODE_BOTH else MAP_SLOT_BY_ROLE[role]
-    selected = next((item for item in map_group["maps"] if item["slot"] == slot), None)
-    if selected is None:
-        raise RuntimeError("地图组缺少角色对应的地图")
+    selected = _role_map_definition(map_group, role)
     cells = selected["cells"]
     colors = selected.get("colors") or []
     return [
@@ -225,6 +515,100 @@ class RuntimeManager:
         self.activity_warned: dict[str, set[str]] = {}
         self.visibility: dict[str, dict[str, bool]] = {}
         self._ticker: asyncio.Task | None = None
+        self._engine_executor: ThreadPoolExecutor | None = None
+
+    def _engine_pool(self) -> ThreadPoolExecutor:
+        if self._engine_executor is None:
+            self._engine_executor = ThreadPoolExecutor(
+                max_workers=2, thread_name_prefix="moyo-engine"
+            )
+        return self._engine_executor
+
+    async def _run_engine(self, function, *args, **kwargs):
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            self._engine_pool(), partial(function, *args, **kwargs)
+        )
+
+    def _set_result_display(
+        self,
+        state: dict,
+        result: dict,
+        *,
+        started_at: datetime,
+        ends_at: datetime,
+        display_ms: int,
+        timing: dict,
+        paused: bool,
+    ) -> None:
+        if int(display_ms) <= 0:
+            state["result"] = None
+            state["result_started_at"] = None
+            state["result_ends_at"] = None
+            state["result_display_ms"] = 0
+            state["result_timing"] = copy.deepcopy(timing)
+            state["result_paused_remaining"] = None
+            return
+        state["result"] = copy.deepcopy(result)
+        state["result_started_at"] = _isoformat_ms(started_at)
+        state["result_display_ms"] = int(display_ms)
+        state["result_timing"] = copy.deepcopy(timing)
+        if paused:
+            state["result_ends_at"] = None
+            state["result_paused_remaining"] = float(round(display_ms))
+        else:
+            state["result_ends_at"] = _isoformat_ms(ends_at)
+            state["result_paused_remaining"] = None
+
+    def _clear_result_display(self, state: dict) -> None:
+        state["result"] = None
+        state["result_started_at"] = None
+        state["result_ends_at"] = None
+        state["result_display_ms"] = None
+        state["result_timing"] = None
+        state["result_paused_remaining"] = None
+
+    def _pause_result_display(self, state: dict, now: datetime) -> None:
+        if state.get("result") is None:
+            return
+        if _remaining_ms(state, "result_paused_remaining") is not None:
+            return
+        remaining_ms = _deadline_remaining_ms(state.get("result_ends_at"), now)
+        if remaining_ms is None:
+            return
+        state["result_paused_remaining"] = float(round(remaining_ms))
+        state["result_ends_at"] = None
+
+    def _resume_result_display(self, state: dict, now: datetime) -> float | None:
+        if state.get("result") is None:
+            return None
+        remaining_ms = _remaining_ms(state, "result_paused_remaining")
+        if remaining_ms is None:
+            return None
+        remaining_ms = float(round(remaining_ms))
+        if remaining_ms <= 0:
+            self._clear_result_display(state)
+            return 0.0
+        ends_at = now + timedelta(milliseconds=remaining_ms)
+        display_ms = state.get("result_display_ms")
+        state["result_ends_at"] = _isoformat_ms(ends_at)
+        if display_ms is not None and int(display_ms) > 0:
+            state["result_started_at"] = _isoformat_ms(
+                ends_at - timedelta(milliseconds=int(display_ms))
+            )
+        state["result_paused_remaining"] = None
+        return remaining_ms
+
+    def _clear_result_if_ended(self, state: dict, now: datetime) -> bool:
+        if state.get("result") is None:
+            return False
+        if _remaining_ms(state, "result_paused_remaining") is not None:
+            return False
+        remaining_ms = _deadline_remaining_ms(state.get("result_ends_at"), now)
+        if remaining_ms is not None and remaining_ms <= 0:
+            self._clear_result_display(state)
+            return True
+        return False
 
     def questionnaire_heartbeat(self, room_id: str, participant_id: str) -> None:
         key = (room_id, participant_id)
@@ -263,6 +647,9 @@ class RuntimeManager:
             except asyncio.CancelledError:
                 pass
             self._ticker = None
+        if self._engine_executor is not None:
+            self._engine_executor.shutdown(wait=False, cancel_futures=True)
+            self._engine_executor = None
 
     async def connect(self, participant, websocket: WebSocket) -> str | None:
         await websocket.accept()
@@ -319,6 +706,8 @@ class RuntimeManager:
                 rows = await self._room_participant_rows(db, room.id)
                 role_rows = _role_map(rows)
                 now = utcnow()
+                if room.status in (ROOM_PLAYING, ROOM_QUESTIONNAIRE):
+                    await self._hydrate_result_from_turn(db, room, state, now)
                 reconnected = participant.id in state["disconnected"]
                 resumed = False
                 if room.status == ROOM_INSTRUCTIONS:
@@ -348,6 +737,16 @@ class RuntimeManager:
                 await db.commit()
                 await self._send_snapshot(db, room, participant.id)
                 await self._broadcast_partner_state(db, room)
+                if (
+                    resumed
+                    and state.get("result") is not None
+                    and state.get("result_ends_at") is not None
+                ):
+                    for row in rows:
+                        if row.participant_id == participant.id:
+                            continue
+                        if row.participant_id in self.connections.get(room.id, {}):
+                            await self._send_snapshot(db, room, row.participant_id)
                 if resumed and state["phase"] == PHASE_TURN:
                     await self._broadcast_turn(db, room, state)
                 elif resumed and state["phase"] == PHASE_REST:
@@ -419,7 +818,7 @@ class RuntimeManager:
                     if websocket is not None:
                         break
             if websocket is not None:
-                await self._safe_send(websocket, {"type": "pong", "serverNow": isoformat_utc(utcnow())})
+                await self._safe_send(websocket, {"type": "pong", "serverNow": _isoformat_ms(utcnow())})
             return
         if message_type not in (
             "enter_room",
@@ -864,6 +1263,7 @@ class RuntimeManager:
         row: RoomParticipant,
         round_number: int,
         cells: list[int],
+        segments,
         client_msg_id: str,
         submitted_at: datetime,
     ) -> None:
@@ -885,6 +1285,7 @@ class RuntimeManager:
                     client_msg_id=client_msg_id,
                     round=round_number,
                     cells_json=cells,
+                    segments_json=segments,
                     source=SELECTION_MANUAL,
                     submitted_at=submitted_at,
                     accepted=True,
@@ -893,6 +1294,7 @@ class RuntimeManager:
             return
         existing.client_msg_id = client_msg_id
         existing.cells_json = cells
+        existing.segments_json = segments
         existing.source = SELECTION_MANUAL
         existing.submitted_at = submitted_at
 
@@ -907,40 +1309,86 @@ class RuntimeManager:
         if message.get("trialIndex") != state["trial_index"] or message.get("round") != state["round"]:
             await self._send_error(participant.id, room.id, "stale_round", "回合已过期")
             return
+        if _result_display_unfinished(state, utcnow()):
+            await self._send_error(participant.id, room.id, "invalid_phase", "结算展示尚未结束")
+            return
         rows = await self._room_participant_rows(db, room.id)
         row = next((item for item in rows if item.participant_id == participant.id), None)
         if row is None:
             await self._send_error(participant.id, room.id, "not_in_room", "你不属于本次实验")
             return
         role_key = str(row.role)
-        cells = message.get("cells")
-        if not isinstance(cells, list):
-            await self._send_error(participant.id, room.id, "invalid_selection", "至少选择一个格子")
-            return
-        try:
-            valid_cells = valid_selection(cells, state["board"]["rows"], state["board"]["cols"])
-        except ValueError as exc:
-            await self._send_error(participant.id, room.id, "invalid_selection", str(exc))
-            return
-        try:
-            validate_selection_limit(
-                valid_cells, self._map_group(room).get("maxSelectionCells")
-            )
-        except ValueError as exc:
-            await self._send_error(
-                participant.id, room.id, "selection_limit_exceeded", str(exc)
-            )
-            return
+        map_group = self._map_group(room)
+        rules = _rules_for(map_group)
         client_msg_id = str(message.get("clientMsgId") or secrets.token_hex(8))
         existing = state["submissions"].get(role_key)
         applied_ids = _submission_msg_ids(existing)
         if client_msg_id in applied_ids:
             await self._send_snapshot(db, room, participant.id)
             return
+        rows_count = state["board"]["rows"]
+        cols_count = state["board"]["cols"]
+        if rules["selectionMode"] == SELECTION_MODE_CONTINUOUS:
+            if "cells" in message:
+                await self._send_error(
+                    participant.id, room.id, "invalid_selection", "连续模式只接受 segments"
+                )
+                return
+            segments = message.get("segments")
+            if not isinstance(segments, list):
+                await self._send_error(
+                    participant.id, room.id, "invalid_selection", "segments 必须是数组"
+                )
+                return
+            validation_rules = {**rules, "selectionLimit": None}
+            try:
+                expanded = validate_segments(segments, rows_count, cols_count, validation_rules)
+            except ValueError as exc:
+                await self._send_error(participant.id, room.id, "invalid_selection", str(exc))
+                return
+            limit = rules["selectionLimit"]
+            if limit is not None and len(segments) > limit:
+                await self._send_error(
+                    participant.id,
+                    room.id,
+                    "selection_limit_exceeded",
+                    f"每回合最多选择 {limit} 条集合区",
+                )
+                return
+            valid_cells = sorted(int(cell) for cell in expanded)
+            stored_segments = copy.deepcopy(segments)
+        else:
+            if "segments" in message:
+                await self._send_error(
+                    participant.id, room.id, "invalid_selection", "离散模式只接受 cells"
+                )
+                return
+            cells = message.get("cells")
+            if not isinstance(cells, list):
+                await self._send_error(participant.id, room.id, "invalid_selection", "至少选择一个格子")
+                return
+            try:
+                valid_cells = valid_selection(cells, rows_count, cols_count)
+            except ValueError as exc:
+                await self._send_error(participant.id, room.id, "invalid_selection", str(exc))
+                return
+            try:
+                validate_selection_limit(valid_cells, rules["selectionLimit"])
+            except ValueError as exc:
+                await self._send_error(
+                    participant.id, room.id, "selection_limit_exceeded", str(exc)
+                )
+                return
+            stored_segments = None
         trial = await self._current_trial(db, room.id, state["trial_index"])
         if trial is None:
             await self._send_error(participant.id, room.id, "invalid_state", "实验数据异常，请返回首页重新进入")
             return
+        normalized_weights = (
+            _normalized_weights(stored_segments, rules["weightMode"])
+            if rules["selectionMode"] == SELECTION_MODE_CONTINUOUS
+            else []
+        )
         now = utcnow()
         await self._upsert_turn_submission(
             db,
@@ -948,11 +1396,14 @@ class RuntimeManager:
             row=row,
             round_number=state["round"],
             cells=valid_cells,
+            segments=stored_segments,
             client_msg_id=client_msg_id,
             submitted_at=now,
         )
         state["submissions"][role_key] = {
             "cells": valid_cells,
+            "segments": stored_segments,
+            "normalizedWeights": normalized_weights,
             "source": SELECTION_MANUAL,
             "clientMsgId": client_msg_id,
             "clientMsgIds": [*applied_ids, client_msg_id],
@@ -978,6 +1429,9 @@ class RuntimeManager:
         if row is None:
             return
         state = _state(room)
+        if _result_display_unfinished(state, utcnow()):
+            await self._send_error(participant.id, room.id, "invalid_phase", "结算展示尚未结束")
+            return
         state["rest_ready"][str(row.role)] = True
         if len(state["rest_ready"]) == 2 and all(state["rest_ready"].values()):
             await self._start_next_trial(db, room, state)
@@ -1046,10 +1500,12 @@ class RuntimeManager:
                 )
         trial_index = 0 if state["phase"] != PHASE_REST else state["trial_index"] + 1
         if trial_index >= len(order):
+            self._clear_result_display(state)
             await self._enter_questionnaire(db, room, state)
             return
         source_index = order[trial_index]
         params = self._trial_params(room, trial_index)
+        rules = _rules_for(map_group)
         board = initial_board(
             map_group["rows"],
             map_group["cols"],
@@ -1059,6 +1515,20 @@ class RuntimeManager:
             params["soldiersB"],
         )
         seed_hex = room.trial_plan_json["seed"]
+        mechanics = dict(ENGINE_MECHANICS)
+        mechanics["rules"] = copy.deepcopy(rules)
+        mechanics.update(copy.deepcopy(rules))
+        if rules["selectionMode"] == SELECTION_MODE_CONTINUOUS:
+            mechanics["movement"] = "continuous"
+            mechanics["frontAllocation"] = rules["weightMode"]
+            mechanics["solver"] = "scipy.optimize.linprog/simplex"
+            mechanics["solverMethod"] = "simplex"
+            mechanics["scipyVersion"] = scipy.__version__
+        if rules["logisticsMode"] != LOGISTICS_MODE_OFF:
+            mechanics["logistics"] = rules["logisticsMode"]
+        engine_version = (
+            ENGINE_VERSION if _rule_profile_bound(map_group) else LEGACY_ENGINE_VERSION
+        )
         trial = GameTrial(
             room_id=room.id,
             trial_index=trial_index,
@@ -1072,8 +1542,8 @@ class RuntimeManager:
                 "sourceIndex": source_index,
             },
             seed=seed_hex,
-            engine_version=str(ENGINE_VERSION),
-            mechanics_json=dict(ENGINE_MECHANICS),
+            engine_version=str(engine_version),
+            mechanics_json=mechanics,
             initial_state_json=_board_payload(board),
             started_at=utcnow(),
         )
@@ -1103,10 +1573,13 @@ class RuntimeManager:
         state["trial_index"] = trial_index
         state["round"] = 1
         state["submissions"] = {}
-        self._set_turn_deadline(state, turn_seconds)
+        self._clear_result_display(state)
+        turn_deadline = utcnow() + timedelta(milliseconds=turn_seconds * 1000)
+        self._set_turn_deadline(state, turn_deadline, paused_ms=turn_seconds * 1000)
         state["turn_generation"] = state.get("turn_generation", 0) + 1
         state["recovery_count"] = 0
         state["rest_deadline"] = None
+        state["rest_paused_remaining"] = None
         state["rest_ready"] = {}
         state["last_real_selections"] = {}
         state["board"] = _board_payload(board)
@@ -1123,48 +1596,133 @@ class RuntimeManager:
             },
         )
         if state["turn_deadline"] is not None:
-            self._record_timer(db, room, "turn", utcnow() + timedelta(seconds=turn_seconds))
+            self._record_timer(db, room, "turn", turn_deadline)
         _save_state(room, state)
         await db.flush()
 
     async def _resolve_current_round(self, db: AsyncSession, room: Room, state: dict) -> dict:
         map_group = self._map_group(room)
+        rules = _rules_for(map_group)
+        presentation = _presentation_for(map_group, rules)
         board = _board_from_payload(state["board"])
-        params = self._trial_params(room, state["trial_index"])
+        trial_index = state["trial_index"]
+        params = self._trial_params(room, trial_index)
         if params is None:
             raise RuntimeError("当前对局计划不存在")
-        turn_cap, turn_seconds = self._trial_settings(room, state["trial_index"])
+        turn_cap, turn_seconds = self._trial_settings(room, trial_index)
         grids = self._reinforcement_grids(map_group, params)
         submission_a = state["submissions"].get("1")
         submission_b = state["submissions"].get("2")
         if submission_a is None or submission_b is None:
             raise RuntimeError("resolve_current_round 需要双方提交")
         round_number = state["round"]
-        trial = await self._current_trial(db, room.id, state["trial_index"])
+        generation = state["turn_generation"]
+        trial = await self._current_trial(db, room.id, trial_index)
+        if trial is None:
+            raise RuntimeError("当前对局记录不存在")
         seed = turn_seed(
             seed_from_hex(room.trial_plan_json["seed"]),
-            state["trial_index"],
+            trial_index,
             round_number,
             state["recovery_count"],
         )
-        resolution = resolve_turn(
-            board,
-            submission_a["cells"],
-            submission_b["cells"],
-            seed=seed,
-            base_a_index=map_group["spawns"]["A"],
-            base_b_index=map_group["spawns"]["B"],
-            reinforcement_a=grids[0],
-            reinforcement_b=grids[1],
-            max_selection_cells=map_group.get("maxSelectionCells"),
+        segments_a = copy.deepcopy(submission_a.get("segments"))
+        segments_b = copy.deepcopy(submission_b.get("segments"))
+        engine_rules = copy.deepcopy(rules)
+        engine_cells_a = tuple(int(cell) for cell in submission_a["cells"])
+        engine_cells_b = tuple(int(cell) for cell in submission_b["cells"])
+        engine_segments_a = (
+            tuple(copy.deepcopy(item) for item in segments_a)
+            if segments_a is not None
+            else None
         )
+        engine_segments_b = (
+            tuple(copy.deepcopy(item) for item in segments_b)
+            if segments_b is not None
+            else None
+        )
+        max_selection_cells = (
+            engine_rules["selectionLimit"]
+            if engine_rules["selectionMode"] == SELECTION_MODE_DISCRETE
+            else None
+        )
+        try:
+            resolution = await self._run_engine(
+                resolve_turn,
+                board,
+                engine_cells_a,
+                engine_cells_b,
+                seed=int(seed),
+                base_a_index=int(map_group["spawns"]["A"]),
+                base_b_index=int(map_group["spawns"]["B"]),
+                reinforcement_a=tuple(int(value) for value in grids[0]),
+                reinforcement_b=tuple(int(value) for value in grids[1]),
+                max_selection_cells=max_selection_cells,
+                rules=engine_rules,
+                segments_a=engine_segments_a,
+                segments_b=engine_segments_b,
+            )
+        except Exception:
+            logger.exception(
+                "turn resolution failed room=%s trial=%s round=%s",
+                room.id,
+                trial_index,
+                round_number,
+            )
+            raise
+        if (
+            room.status != ROOM_PLAYING
+            or state.get("phase") != PHASE_TURN
+            or state.get("trial_index") != trial_index
+            or state.get("round") != round_number
+            or state.get("turn_generation") != generation
+            or "1" not in state["submissions"]
+            or "2" not in state["submissions"]
+        ):
+            raise RuntimeError("回合状态已变化，拒绝提交结算结果")
+        existing_turn = await db.execute(
+            select(Turn.id).where(
+                Turn.game_trial_id == trial.id,
+                Turn.round == round_number,
+            )
+        )
+        if existing_turn.scalars().first() is not None:
+            raise RuntimeError("该回合已结算，拒绝重复入库")
+        result_started_at = utcnow()
+        result_display_ms, timing = result_timing(
+            presentation,
+            has_combat=bool(resolution.war_location),
+            has_loss=resolution.logistics_p1 > 0 or resolution.logistics_p2 > 0,
+        )
+        result_ends_at = result_started_at + timedelta(milliseconds=result_display_ms)
+        selections = {
+            "player1": submission_a["cells"],
+            "player2": submission_b["cells"],
+        }
+        details = _build_resolution_details(
+            resolution,
+            rules=rules,
+            segments_a=segments_a,
+            segments_b=segments_b,
+            selections=selections,
+            result_started_at=result_started_at,
+            result_ends_at=result_ends_at,
+            result_display_ms=result_display_ms,
+            timing=timing,
+            forced=False,
+        )
+        post_combat_board = details["postCombatBoard"]
+        logistics_by_cell = {
+            "player1": _logistics_by_cell_for_role(details, 1, post_combat_board),
+            "player2": _logistics_by_cell_for_role(details, 2, post_combat_board),
+        }
         state["num_of_war"] += len(resolution.war_location)
         db.add(
             Turn(
                 game_trial_id=trial.id,
                 round=round_number,
                 turn_seed=seed_to_hex(seed),
-                selections_json={"player1": submission_a["cells"], "player2": submission_b["cells"]},
+                selections_json=selections,
                 pre_combat_policy_json={
                     "player1": list(resolution.pre_combat_policy_p1),
                     "player2": list(resolution.pre_combat_policy_p2),
@@ -1194,6 +1752,7 @@ class RuntimeManager:
                     "player2": submission_b["source"] == SELECTION_TIMEOUT,
                 },
                 forced=False,
+                resolution_details_json=details,
             )
         )
         add_event(
@@ -1202,19 +1761,12 @@ class RuntimeManager:
             "turn_resolved",
             payload={"trialIndex": state["trial_index"], "round": round_number},
         )
-        state["last_real_selections"] = {
-            "player1": submission_a["cells"],
-            "player2": submission_b["cells"],
-        }
+        state["last_real_selections"] = selections
         state["board"] = _board_payload(resolution.board)
         state["submissions"] = {}
-        result_animation_ms = RESULT_ANIMATION_MS if resolution.war_location else 0
         result = {
             "round": round_number,
-            "selections": {
-                "player1": submission_a["cells"],
-                "player2": submission_b["cells"],
-            },
+            "selections": selections,
             "selectionSources": {
                 "player1": submission_a["source"],
                 "player2": submission_b["source"],
@@ -1229,9 +1781,14 @@ class RuntimeManager:
                 "player2": list(resolution.war_lost_p2),
             },
             "logistics": {"player1": resolution.logistics_p1, "player2": resolution.logistics_p2},
+            "postCombatBoard": post_combat_board,
+            "logisticsByCell": logistics_by_cell,
             "board": _board_payload(resolution.board),
             "trialEnded": False,
-            "resultDisplayMs": result_animation_ms,
+            "resultDisplayMs": result_display_ms,
+            "resultStartedAt": _isoformat_ms(result_started_at),
+            "resultEndsAt": _isoformat_ms(result_ends_at),
+            "resultTiming": timing,
             **_trial_parameter_payload(params),
         }
         annihilated, annihilation_winner = annihilation_result(resolution.board)
@@ -1245,7 +1802,11 @@ class RuntimeManager:
                 winner=annihilation_winner,
                 end_reason=END_REASON_ANNIHILATION,
                 end_turn=round_number,
-                result_animation_ms=result_animation_ms,
+                result_started_at=result_started_at,
+                result_ends_at=result_ends_at,
+                result_display_ms=result_display_ms,
+                result_timing=timing,
+                result=result,
             )
         elif round_number >= turn_cap:
             result["trialEnded"] = True
@@ -1257,19 +1818,36 @@ class RuntimeManager:
                 winner=None,
                 end_reason=END_REASON_TURN_LIMIT,
                 end_turn=round_number,
-                result_animation_ms=result_animation_ms,
+                result_started_at=result_started_at,
+                result_ends_at=result_ends_at,
+                result_display_ms=result_display_ms,
+                result_timing=timing,
+                result=result,
             )
         else:
-            next_turn_seconds = turn_seconds + result_animation_ms // 1000
+            paused = bool(state["disconnected"])
             state["round"] = round_number + 1
-            self._set_turn_deadline(
-                state, next_turn_seconds, paused_seconds=turn_seconds
+            deadline_at = result_ends_at + timedelta(milliseconds=turn_seconds * 1000)
+            paused_turn_ms = (
+                result_display_ms + turn_seconds * 1000
+                if paused
+                else turn_seconds * 1000
             )
+            self._set_turn_deadline(state, deadline_at, paused_ms=paused_turn_ms)
             state["turn_generation"] += 1
             if state["turn_deadline"] is not None:
-                self._record_timer(db, room, "turn", utcnow() + timedelta(seconds=next_turn_seconds))
+                self._record_timer(db, room, "turn", deadline_at)
             result["nextRound"] = state["round"]
             result["deadline"] = state["turn_deadline"]
+            self._set_result_display(
+                state,
+                result,
+                started_at=result_started_at,
+                ends_at=result_ends_at,
+                display_ms=result_display_ms,
+                timing=timing,
+                paused=paused,
+            )
         _save_state(room, state)
         return result
 
@@ -1283,9 +1861,14 @@ class RuntimeManager:
         winner,
         end_reason: str,
         end_turn: int,
-        result_animation_ms: int = 0,
+        result_started_at: datetime,
+        result_ends_at: datetime,
+        result_display_ms: int,
+        result_timing: dict,
+        result: dict,
     ) -> None:
         map_group = self._map_group(room)
+        rules = _rules_for(map_group)
         params = self._trial_params(room, state["trial_index"])
         if params is None:
             raise RuntimeError("当前对局计划不存在")
@@ -1301,18 +1884,53 @@ class RuntimeManager:
                     round_number,
                     state["recovery_count"],
                 )
-                resolution = resolve_forced_turn(
-                    board,
-                    seed=seed,
-                    base_a_index=map_group["spawns"]["A"],
-                    base_b_index=map_group["spawns"]["B"],
-                    reinforcement_a=grids[0],
-                    reinforcement_b=grids[1],
+                engine_rules = copy.deepcopy(rules)
+                try:
+                    resolution = await self._run_engine(
+                        resolve_forced_turn,
+                        board,
+                        seed=int(seed),
+                        base_a_index=int(map_group["spawns"]["A"]),
+                        base_b_index=int(map_group["spawns"]["B"]),
+                        reinforcement_a=tuple(int(value) for value in grids[0]),
+                        reinforcement_b=tuple(int(value) for value in grids[1]),
+                        rules=engine_rules,
+                    )
+                except Exception:
+                    logger.exception(
+                        "forced turn resolution failed room=%s trial=%s round=%s",
+                        room.id,
+                        state["trial_index"],
+                        round_number,
+                    )
+                    raise
+                forced_at = utcnow()
+                forced_details = _build_resolution_details(
+                    resolution,
+                    rules=rules,
+                    segments_a=None,
+                    segments_b=None,
+                    selections=state["last_real_selections"],
+                    result_started_at=forced_at,
+                    result_ends_at=forced_at,
+                    result_display_ms=0,
+                    timing={"combatMs": 0, "holdMs": 0, "lossMs": 0},
+                    forced=True,
                 )
                 board = resolution.board
                 forced_rounds += 1
                 state["num_of_war"] += len(resolution.war_location)
                 trial = await self._current_trial(db, room.id, state["trial_index"])
+                if trial is None:
+                    raise RuntimeError("当前对局记录不存在")
+                existing_forced = await db.execute(
+                    select(Turn.id).where(
+                        Turn.game_trial_id == trial.id,
+                        Turn.round == round_number,
+                    )
+                )
+                if existing_forced.scalars().first() is not None:
+                    raise RuntimeError("补算回合已结算，拒绝重复入库")
                 db.add(
                     Turn(
                         game_trial_id=trial.id,
@@ -1345,9 +1963,12 @@ class RuntimeManager:
                         selection_sources_json={"player1": SELECTION_FORCED, "player2": SELECTION_FORCED},
                         auto_selected_json={"player1": False, "player2": False},
                         forced=True,
+                        resolution_details_json=forced_details,
                     )
                 )
         trial = await self._current_trial(db, room.id, state["trial_index"])
+        if trial is None:
+            raise RuntimeError("当前对局记录不存在")
         final_soldiers = {
             "player1": total_soldiers(board, 1),
             "player2": total_soldiers(board, 2),
@@ -1369,17 +1990,41 @@ class RuntimeManager:
         trial.summary_json = summary
         state["board"] = _board_payload(board)
         state["phase"] = PHASE_REST
+        state["turn_deadline"] = None
         total_trials = len(room.trial_plan_json["order"])
         if state["trial_index"] + 1 >= total_trials:
             await self._enter_questionnaire(db, room, state)
+            self._set_result_display(
+                state,
+                result,
+                started_at=result_started_at,
+                ends_at=result_ends_at,
+                display_ms=result_display_ms,
+                timing=result_timing,
+                paused=False,
+            )
         else:
-            rest_seconds = map_group["restSeconds"] + result_animation_ms // 1000
+            paused = bool(state["disconnected"]) and room.status == ROOM_PLAYING
+            self._set_result_display(
+                state,
+                result,
+                started_at=result_started_at,
+                ends_at=result_ends_at,
+                display_ms=result_display_ms,
+                timing=result_timing,
+                paused=paused,
+            )
+            rest_ms = map_group["restSeconds"] * 1000
+            rest_deadline = result_ends_at + timedelta(milliseconds=rest_ms)
+            paused_rest_ms = (
+                result_display_ms + rest_ms if paused else rest_ms
+            )
             self._set_rest_deadline(
-                state, rest_seconds, paused_seconds=map_group["restSeconds"]
+                state, rest_deadline, paused_ms=paused_rest_ms
             )
             state["rest_ready"] = {}
             if state["rest_deadline"] is not None:
-                self._record_timer(db, room, "rest", utcnow() + timedelta(seconds=rest_seconds))
+                self._record_timer(db, room, "rest", rest_deadline)
         _save_state(room, state)
 
     async def _enter_questionnaire(self, db: AsyncSession, room: Room, state: dict) -> None:
@@ -1387,6 +2032,7 @@ class RuntimeManager:
         state["phase"] = PHASE_QUESTIONNAIRE
         state["turn_deadline"] = None
         state["rest_deadline"] = None
+        state["rest_paused_remaining"] = None
         rows = await self._room_participant_rows(db, room.id)
         for row in rows:
             if row.questionnaire_status == QUESTIONNAIRE_NOT_STARTED:
@@ -1477,6 +2123,9 @@ class RuntimeManager:
                         await db.commit()
                     return
                 if room.status == ROOM_PLAYING:
+                    if self._clear_result_if_ended(state, now):
+                        _save_state(room, state)
+                        await db.commit()
                     expired = self._expired_disconnections(state, room, now)
                     if expired:
                         await archive_room(db, room, ARCHIVE_TECHNICAL_ABORT)
@@ -1485,7 +2134,11 @@ class RuntimeManager:
                         return
                     if await self._check_inactivity(db, room, state):
                         return
-                    if state["phase"] == PHASE_TURN and len(state["submissions"]) == 2:
+                    if (
+                        state["phase"] == PHASE_TURN
+                        and len(state["submissions"]) == 2
+                        and not _result_display_unfinished(state, now)
+                    ):
                         outcome = await self._resolve_current_round(db, room, state)
                         _save_state(room, state)
                         await db.commit()
@@ -1510,11 +2163,18 @@ class RuntimeManager:
                             else:
                                 await self._broadcast_trial_start(db, room, state)
                     return
+                if room.status == ROOM_QUESTIONNAIRE:
+                    if self._clear_result_if_ended(state, now):
+                        _save_state(room, state)
+                        await db.commit()
+                    return
                 return
 
     async def _auto_select_missing(self, db: AsyncSession, room: Room, state: dict) -> None:
         trial = await self._current_trial(db, room.id, state["trial_index"])
         rows = await self._room_participant_rows(db, room.id)
+        map_group = self._map_group(room)
+        rules = _rules_for(map_group)
         board = _board_from_payload(state["board"])
         total = len(board.owners)
         for row in rows:
@@ -1527,7 +2187,16 @@ class RuntimeManager:
                 state["round"],
                 state["recovery_count"],
             ) + row.role * 7919
-            cells = [_timeout_cell_index(seed, total)]
+            cell = _timeout_cell_index(seed, total)
+            cells = [cell]
+            segments = None
+            normalized_weights = []
+            if rules["selectionMode"] == SELECTION_MODE_CONTINUOUS:
+                segment = {"start": cell, "end": cell}
+                if rules["weightMode"] == WEIGHT_MODE_PLAYER:
+                    segment["weight"] = 1
+                segments = [segment]
+                normalized_weights = [1.0]
             client_msg_id = f"timeout-{row.role}-{state['round']}-{state['turn_generation']}"
             db.add(
                 TurnSubmission(
@@ -1536,12 +2205,15 @@ class RuntimeManager:
                     client_msg_id=client_msg_id,
                     round=state["round"],
                     cells_json=cells,
+                    segments_json=segments,
                     source=SELECTION_TIMEOUT,
                     accepted=True,
                 )
             )
             state["submissions"][role_key] = {
                 "cells": cells,
+                "segments": segments,
+                "normalizedWeights": normalized_weights,
                 "source": SELECTION_TIMEOUT,
                 "clientMsgId": client_msg_id,
                 "clientMsgIds": [client_msg_id],
@@ -1587,57 +2259,146 @@ class RuntimeManager:
         state["instruction"]["connected_since"].pop(participant_id, None)
 
     def _set_turn_deadline(
-        self, state: dict, seconds: int, paused_seconds: int | None = None
+        self, state: dict, deadline_at: datetime, paused_ms: float
     ) -> None:
         if state["disconnected"]:
             state["turn_deadline"] = None
-            state["turn_paused_remaining"] = float(
-                paused_seconds if paused_seconds is not None else seconds
-            )
+            state["turn_paused_remaining"] = float(round(paused_ms))
             return
-        state["turn_deadline"] = isoformat_utc(utcnow() + timedelta(seconds=seconds))
+        state["turn_deadline"] = _isoformat_ms(deadline_at)
         state["turn_paused_remaining"] = None
 
     def _set_rest_deadline(
-        self, state: dict, seconds: int, paused_seconds: int | None = None
+        self, state: dict, deadline_at: datetime, paused_ms: float
     ) -> None:
         if state["disconnected"]:
             state["rest_deadline"] = None
-            state["rest_paused_remaining"] = float(
-                paused_seconds if paused_seconds is not None else seconds
-            )
+            state["rest_paused_remaining"] = float(round(paused_ms))
             return
-        state["rest_deadline"] = isoformat_utc(utcnow() + timedelta(seconds=seconds))
+        state["rest_deadline"] = _isoformat_ms(deadline_at)
         state["rest_paused_remaining"] = None
 
     def _pause_game_clock(self, state: dict) -> None:
         now = utcnow()
-        if state["phase"] == PHASE_TURN and state["turn_deadline"] is not None:
-            deadline = datetime.fromisoformat(state["turn_deadline"].replace("Z", "+00:00")).replace(tzinfo=None)
-            state["turn_paused_remaining"] = max(1.0, (deadline - now).total_seconds())
+        if state["phase"] == PHASE_TURN and state.get("turn_deadline") is not None:
+            remaining_ms = _deadline_remaining_ms(state["turn_deadline"], now)
+            if remaining_ms is not None:
+                state["turn_paused_remaining"] = float(round(remaining_ms))
             state["turn_deadline"] = None
-        elif state["phase"] == PHASE_REST and state["rest_deadline"] is not None:
-            deadline = datetime.fromisoformat(state["rest_deadline"].replace("Z", "+00:00")).replace(tzinfo=None)
-            state["rest_paused_remaining"] = max(1.0, (deadline - now).total_seconds())
+        elif state["phase"] == PHASE_REST and state.get("rest_deadline") is not None:
+            remaining_ms = _deadline_remaining_ms(state["rest_deadline"], now)
+            if remaining_ms is not None:
+                state["rest_paused_remaining"] = float(round(remaining_ms))
             state["rest_deadline"] = None
+        if state["phase"] in (PHASE_TURN, PHASE_REST):
+            self._pause_result_display(state, now)
 
     def _resume_game_clock(self, state: dict, now: datetime, room: Room) -> None:
         map_group = room.config_snapshot.get("mapGroup") if room.config_snapshot else None
-        if state["phase"] == PHASE_TURN and state["turn_deadline"] is None:
-            remaining = state["turn_paused_remaining"]
-            if remaining is None:
+        result_remaining = None
+        if state["phase"] in (PHASE_TURN, PHASE_REST):
+            result_remaining = self._resume_result_display(state, now)
+        if state["phase"] == PHASE_TURN and state.get("turn_deadline") is None:
+            remaining_ms = _remaining_ms(state, "turn_paused_remaining")
+            if remaining_ms is None:
                 if map_group is not None:
-                    _, remaining = self._trial_settings(room, state["trial_index"])
+                    _, turn_seconds = self._trial_settings(room, state["trial_index"])
+                    remaining_ms = turn_seconds * 1000
                 else:
-                    remaining = 30
-            state["turn_deadline"] = isoformat_utc(now + timedelta(seconds=remaining))
+                    remaining_ms = 30_000
+                if result_remaining is not None and result_remaining > 0:
+                    remaining_ms += result_remaining
+            remaining_ms = float(round(remaining_ms))
+            state["turn_deadline"] = _isoformat_ms(now + timedelta(milliseconds=remaining_ms))
             state["turn_paused_remaining"] = None
-        elif state["phase"] == PHASE_REST and state["rest_deadline"] is None:
-            remaining = state["rest_paused_remaining"]
-            if remaining is None:
-                remaining = map_group["restSeconds"] if map_group else 60
-            state["rest_deadline"] = isoformat_utc(now + timedelta(seconds=remaining))
+        elif state["phase"] == PHASE_REST and state.get("rest_deadline") is None:
+            remaining_ms = _remaining_ms(state, "rest_paused_remaining")
+            if remaining_ms is None:
+                remaining_ms = map_group["restSeconds"] * 1000 if map_group else 60_000
+                if result_remaining is not None and result_remaining > 0:
+                    remaining_ms += result_remaining
+            remaining_ms = float(round(remaining_ms))
+            state["rest_deadline"] = _isoformat_ms(now + timedelta(milliseconds=remaining_ms))
             state["rest_paused_remaining"] = None
+
+    async def _hydrate_result_from_turn(
+        self, db: AsyncSession, room: Room, state: dict, now: datetime
+    ) -> None:
+        if state.get("result") is not None:
+            return
+        phase = state.get("phase")
+        trial_index = int(state.get("trial_index") or 0)
+        if phase == PHASE_TURN:
+            round_number = int(state.get("round") or 1) - 1
+            if round_number <= 0:
+                return
+            trial_ended = False
+        elif phase in (PHASE_REST, PHASE_QUESTIONNAIRE):
+            round_number = int(state.get("round") or 0)
+            if round_number <= 0:
+                return
+            trial_ended = True
+        else:
+            return
+        rows = await db.execute(
+            select(Turn)
+            .join(GameTrial, GameTrial.id == Turn.game_trial_id)
+            .where(
+                GameTrial.room_id == room.id,
+                GameTrial.trial_index == trial_index,
+                Turn.round == round_number,
+            )
+        )
+        turn = rows.scalars().first()
+        if turn is None:
+            return
+        details = (
+            turn.resolution_details_json
+            if isinstance(turn.resolution_details_json, dict)
+            else None
+        )
+        if details is None:
+            return
+        display_ms = details.get("resultDisplayMs")
+        started_at = details.get("resultStartedAt")
+        ends_at = details.get("resultEndsAt")
+        if (
+            not isinstance(display_ms, (int, float))
+            or isinstance(display_ms, bool)
+            or int(display_ms) <= 0
+            or not isinstance(started_at, str)
+            or not isinstance(ends_at, str)
+        ):
+            return
+        active_end = state.get("result_ends_at") or ends_at
+        remaining_ms = _deadline_remaining_ms(active_end, now)
+        if remaining_ms is None or remaining_ms <= 0:
+            return
+        outcome = {
+            "round": int(turn.round),
+            "selections": turn.selections_json or {},
+            "selectionSources": turn.selection_sources_json or {},
+            "autoSelected": turn.auto_selected_json or {},
+            "warLocation": details.get("warLocation")
+            or (turn.war_json or {}).get("location", []),
+            "warLost": details.get("warLost") or turn.losses_json or {},
+            "logistics": details.get("logistics") or turn.logistics_json or {},
+            "postCombatBoard": details.get("postCombatBoard"),
+            "logisticsByCell": details.get("logisticsByCell") or {},
+            "board": details.get("board") or turn.board_json,
+            "trialEnded": trial_ended,
+            "resultDisplayMs": int(display_ms),
+            "resultStartedAt": started_at,
+            "resultEndsAt": ends_at,
+            "resultTiming": details.get("resultTiming")
+            or {"combatMs": 0, "holdMs": 0, "lossMs": 0},
+        }
+        state["result"] = _detail_jsonable(outcome)
+        state["result_display_ms"] = int(display_ms)
+        state["result_timing"] = copy.deepcopy(outcome["resultTiming"])
+        state["result_started_at"] = state.get("result_started_at") or started_at
+        state["result_ends_at"] = _isoformat_ms(parse_datetime(active_end))
+        state["result_paused_remaining"] = None
 
     async def _recover_rooms(self) -> None:
         async with session_scope() as db:
@@ -1667,22 +2428,65 @@ class RuntimeManager:
                     await self._mark_all_disconnected(db, room, state, now)
                 elif room.status == ROOM_PLAYING:
                     map_group = room.config_snapshot.get("mapGroup") if room.config_snapshot else None
+                    await self._hydrate_result_from_turn(db, room, state, now)
+                    display_remaining_ms = 0.0
+                    if state.get("result") is not None:
+                        paused_remaining = _remaining_ms(
+                            state, "result_paused_remaining"
+                        )
+                        if paused_remaining is not None:
+                            display_remaining_ms = paused_remaining
+                        else:
+                            display_remaining_ms = (
+                                _deadline_remaining_ms(
+                                    state.get("result_ends_at"), now
+                                )
+                                or 0.0
+                            )
+                        if display_remaining_ms <= 0:
+                            self._clear_result_display(state)
+                            display_remaining_ms = 0.0
+                        else:
+                            display_remaining_ms = float(round(display_remaining_ms))
+                            state["result_ends_at"] = None
+                            state["result_paused_remaining"] = float(
+                                display_remaining_ms
+                            )
+                    else:
+                        self._clear_result_display(state)
                     if state["phase"] == PHASE_TURN:
                         turn_seconds = map_group["formalTurnSeconds"] if map_group else 25
                         if map_group is not None:
                             params = self._trial_params(room, state["trial_index"])
                             if params is not None and params["isPractice"]:
                                 turn_seconds = map_group["practiceTurnSeconds"]
-                        state["turn_paused_remaining"] = turn_seconds
+                        state["turn_paused_remaining"] = float(
+                            display_remaining_ms + turn_seconds * 1000
+                        )
                         state["turn_deadline"] = None
                     elif state["phase"] == PHASE_REST:
-                        state["rest_paused_remaining"] = map_group["restSeconds"] if map_group else 60
+                        rest_ms = (
+                            map_group["restSeconds"] * 1000 if map_group else 60_000
+                        )
+                        state["rest_paused_remaining"] = float(
+                            display_remaining_ms + rest_ms
+                        )
                         state["rest_deadline"] = None
                     state["turn_generation"] += 1
                     state["recovery_count"] += 1
                     await self._mark_all_disconnected(db, room, state, now)
                 elif room.status == ROOM_QUESTIONNAIRE:
                     state["phase"] = PHASE_QUESTIONNAIRE
+                    await self._hydrate_result_from_turn(db, room, state, now)
+                    if state.get("result") is not None:
+                        if _remaining_ms(state, "result_paused_remaining") is None:
+                            remaining_ms = _deadline_remaining_ms(
+                                state.get("result_ends_at"), now
+                            )
+                            if remaining_ms is None or remaining_ms <= 0:
+                                self._clear_result_display(state)
+                    else:
+                        self._clear_result_display(state)
                 _save_state(room, state)
             await db.commit()
 
@@ -1868,6 +2672,9 @@ class RuntimeManager:
             asset_id = visual["backgroundAssetId"]
             if asset_id and asset_id not in board_asset_ids:
                 board_asset_ids.append(asset_id)
+        for asset_id in _role_layer_asset_ids(self._map_group(room), row.role):
+            if asset_id not in board_asset_ids:
+                board_asset_ids.append(asset_id)
         materials_ready = state["instruction"].get("materials_ready") or {}
         return {
             "role": row.role,
@@ -1942,7 +2749,7 @@ class RuntimeManager:
             "roomId": room.id,
             "status": room.status,
             "archiveReason": room.archive_reason,
-            "serverNow": isoformat_utc(utcnow()),
+            "serverNow": _isoformat_ms(utcnow()),
             "startsAt": isoformat_utc(room.starts_at),
             "waitDeadline": isoformat_utc(room.starts_at + timedelta(seconds=room.wait_window_seconds)),
             "bookedCount": len(bookings),
@@ -1989,12 +2796,138 @@ class RuntimeManager:
             }
         await self._send_json(room.id, participant_id, payload)
 
+    def _result_message_payload(
+        self,
+        room: Room,
+        state: dict,
+        outcome: dict,
+        *,
+        role: int,
+        now: datetime,
+        server_now: str | None = None,
+    ) -> dict:
+        map_group = self._map_group(room)
+        rules = _rules_for(map_group)
+        rule_payload = _rule_payload(map_group, rules)
+        presentation = _presentation_for(map_group, rules)
+        params = self._trial_params(room, state["trial_index"])
+        role_key = f"player{role}"
+        continuous = rules["selectionMode"] == SELECTION_MODE_CONTINUOUS
+        raw_selections = outcome.get("selections")
+        if not isinstance(raw_selections, dict):
+            raw_selections = {}
+        if continuous:
+            own = raw_selections.get(role_key)
+            selections = {role_key: list(own)} if isinstance(own, list) else {}
+        else:
+            selections = {
+                key: list(value)
+                for key, value in raw_selections.items()
+                if isinstance(value, list)
+            }
+        raw_logistics = outcome.get("logisticsByCell")
+        if isinstance(raw_logistics, dict):
+            own_logistics = [int(value) for value in raw_logistics.get(role_key, [])]
+        elif isinstance(raw_logistics, list):
+            post_combat = outcome.get("postCombatBoard") or {}
+            owners = post_combat.get("owners") or []
+            own_logistics = [
+                int(value) if index < len(owners) and owners[index] == role else 0
+                for index, value in enumerate(raw_logistics)
+            ]
+        else:
+            own_logistics = []
+        display_ms = outcome.get("resultDisplayMs")
+        timing = outcome.get("resultTiming")
+        started_at = outcome.get("resultStartedAt")
+        ends_at = outcome.get("resultEndsAt")
+        paused_remaining = None
+        if state.get("result") is not None:
+            if state.get("result_display_ms") is not None:
+                display_ms = state.get("result_display_ms")
+            if state.get("result_timing") is not None:
+                timing = state.get("result_timing")
+            started_at = state.get("result_started_at") or started_at
+            ends_at = state.get("result_ends_at")
+            paused_remaining = _remaining_ms(state, "result_paused_remaining")
+            if paused_remaining is not None:
+                if display_ms is not None and int(display_ms) > 0:
+                    projected_end = now + timedelta(milliseconds=paused_remaining)
+                    ends_at = _isoformat_ms(projected_end)
+                    started_at = _isoformat_ms(
+                        projected_end - timedelta(milliseconds=int(display_ms))
+                    )
+                else:
+                    ends_at = None
+        trial_ended = bool(outcome.get("trialEnded"))
+        payload = {
+            "type": "turn_result",
+            "roomId": room.id,
+            "trialIndex": state["trial_index"],
+            "round": outcome.get("round", state["round"]),
+            "serverNow": server_now or _isoformat_ms(now),
+            "selections": selections,
+            "selectionSources": outcome.get("selectionSources") or {},
+            "autoSelected": outcome.get("autoSelected") or {},
+            "warLocation": list(outcome.get("warLocation") or []),
+            "warLost": outcome.get("warLost") or {},
+            "logistics": outcome.get("logistics") or {},
+            "postCombatBoard": outcome.get("postCombatBoard"),
+            "logisticsByCell": own_logistics,
+            "board": outcome.get("board"),
+            "trialEnded": trial_ended,
+            "resultDisplayMs": display_ms,
+            "resultStartedAt": started_at,
+            "resultEndsAt": ends_at,
+            "resultTiming": timing,
+            "selectionMode": rules["selectionMode"],
+            "selectionLimit": rules["selectionLimit"],
+            "weightMode": rules["weightMode"],
+            "logisticsMode": rules["logisticsMode"],
+            "gameRuleProfile": rule_payload,
+            "presentation": presentation,
+        }
+        if paused_remaining is not None:
+            payload["resultPaused"] = True
+            payload["resultPausedRemainingMs"] = paused_remaining
+        if params is not None:
+            payload.update(_trial_parameter_payload(params))
+        if not trial_ended:
+            payload["nextRound"] = outcome.get("nextRound", state.get("round"))
+            payload["deadline"] = state.get("turn_deadline")
+        return payload
+
+    def _snapshot_result_payload(
+        self, room: Room, state: dict, role: int, now: datetime
+    ) -> dict | None:
+        if state.get("result") is None:
+            return None
+        paused_remaining = _remaining_ms(state, "result_paused_remaining")
+        if paused_remaining is not None:
+            if paused_remaining <= 0:
+                return None
+        else:
+            remaining = _deadline_remaining_ms(state.get("result_ends_at"), now)
+            if remaining is None or remaining <= 0:
+                return None
+        return self._result_message_payload(
+            room, state, state["result"], role=role, now=now
+        )
+
     def _game_payload(self, room: Room, state: dict, role_row: RoomParticipant) -> dict:
         map_group = self._map_group(room)
+        rules = _rules_for(map_group)
+        rule_payload = _rule_payload(map_group, rules)
+        presentation = _presentation_for(map_group, rules)
+        map_display = _role_map_display(map_group, role_row.role)
         order = room.trial_plan_json["order"] if room.trial_plan_json else []
         trial_index = state["trial_index"]
         params = self._trial_params(room, trial_index)
         turn_cap, turn_seconds = self._trial_settings(room, trial_index)
+        now = utcnow()
+        active_result = self._snapshot_result_payload(
+            room, state, role_row.role, now
+        )
         payload = {
             "phase": state["phase"],
             "trialIndex": trial_index,
@@ -2012,10 +2945,41 @@ class RuntimeManager:
             "visuals": _role_visuals(map_group, role_row.role),
             "pieceInk": map_group.get("pieceInk", DEFAULT_PIECE_INK),
             "maxSelectionCells": map_group.get("maxSelectionCells"),
+            "selectionMode": rules["selectionMode"],
+            "selectionLimit": rules["selectionLimit"],
+            "weightMode": rules["weightMode"],
+            "logisticsMode": rules["logisticsMode"],
+            "gameRuleProfile": rule_payload,
+            "presentation": presentation,
+            "surface": map_display["surface"],
+            "divider": map_display["divider"],
+            "map": map_display,
             "turnDeadline": state["turn_deadline"],
             "restDeadline": state["rest_deadline"],
+            "result": active_result,
+            "resultStartedAt": (
+                active_result.get("resultStartedAt") if active_result else None
+            ),
+            "resultEndsAt": (
+                active_result.get("resultEndsAt") if active_result else None
+            ),
+            "resultDisplayMs": (
+                active_result.get("resultDisplayMs") if active_result else None
+            ),
+            "resultTiming": (
+                active_result.get("resultTiming") if active_result else None
+            ),
+            "resultPaused": bool(
+                active_result.get("resultPaused") if active_result else False
+            ),
+            "resultPausedRemainingMs": (
+                active_result.get("resultPausedRemainingMs")
+                if active_result
+                else None
+            ),
             "submitted": str(role_row.role) in state["submissions"],
             "submittedCells": _submitted_cells(state, str(role_row.role)),
+            "submittedSegments": _submitted_segments(state, str(role_row.role)),
             "restReady": state["rest_ready"],
             "finalSoldiers": self._final_soldiers(state) if state["phase"] == PHASE_REST else None,
         }
@@ -2031,6 +2995,13 @@ class RuntimeManager:
                     "sourceIndex": None,
                 }
             )
+        if active_result is not None:
+            payload["warLocation"] = active_result["warLocation"]
+            payload["warLost"] = active_result["warLost"]
+            payload["logistics"] = active_result["logistics"]
+            payload["postCombatBoard"] = active_result["postCombatBoard"]
+            payload["logisticsByCell"] = active_result["logisticsByCell"]
+            payload["turnResult"] = active_result
         if role_row.role == ROLE_PLAYER_1:
             payload["partnerSubmitted"] = "2" in state["submissions"]
         else:
@@ -2042,8 +3013,13 @@ class RuntimeManager:
         has_map_group = bool(room.config_snapshot and room.config_snapshot.get("mapGroup"))
         params = self._trial_params(room, state["trial_index"]) if has_map_group else None
         turn_cap = turn_seconds = None
+        rules = presentation = rule_payload = None
         if has_map_group:
             turn_cap, turn_seconds = self._trial_settings(room, state["trial_index"])
+            map_group = self._map_group(room)
+            rules = _rules_for(map_group)
+            rule_payload = _rule_payload(map_group, rules)
+            presentation = _presentation_for(map_group, rules)
         for row in rows:
             if row.participant_id not in self.connections.get(room.id, {}):
                 continue
@@ -2059,8 +3035,20 @@ class RuntimeManager:
                 "board": state["board"],
                 "submitted": str(row.role) in state["submissions"],
                 "submittedCells": _submitted_cells(state, str(row.role)),
+                "submittedSegments": _submitted_segments(state, str(row.role)),
                 "partnerSubmitted": other_role in state["submissions"],
             }
+            if rules is not None:
+                payload.update(
+                    {
+                        "selectionMode": rules["selectionMode"],
+                        "selectionLimit": rules["selectionLimit"],
+                        "weightMode": rules["weightMode"],
+                        "logisticsMode": rules["logisticsMode"],
+                        "gameRuleProfile": rule_payload,
+                        "presentation": presentation,
+                    }
+                )
             if params is not None:
                 payload.update(_trial_parameter_payload(params))
             await self._send_json(room.id, row.participant_id, payload)
@@ -2069,31 +3057,20 @@ class RuntimeManager:
         rows = await self._room_participant_rows(db, room.id)
         params = self._trial_params(room, state["trial_index"])
         turn_cap, turn_seconds = self._trial_settings(room, state["trial_index"])
+        map_group = self._map_group(room)
+        rules = _rules_for(map_group)
+        rule_payload = _rule_payload(map_group, rules)
+        presentation = _presentation_for(map_group, rules)
+        trial_ended = bool(outcome.get("trialEnded"))
+        now = utcnow()
         for row in rows:
             if row.participant_id not in self.connections.get(room.id, {}):
                 continue
-            payload = {
-                "type": "turn_result",
-                "roomId": room.id,
-                "trialIndex": state["trial_index"],
-                "round": outcome["round"],
-                "selections": outcome["selections"],
-                "selectionSources": outcome["selectionSources"],
-                "autoSelected": outcome["autoSelected"],
-                "warLocation": outcome["warLocation"],
-                "warLost": outcome["warLost"],
-                "logistics": outcome["logistics"],
-                "board": outcome["board"],
-                "trialEnded": outcome["trialEnded"],
-                "resultDisplayMs": outcome["resultDisplayMs"],
-            }
-            if params is not None:
-                payload.update(_trial_parameter_payload(params))
-            if not outcome["trialEnded"]:
-                payload["nextRound"] = outcome["nextRound"]
-                payload["deadline"] = outcome["deadline"]
+            payload = self._result_message_payload(
+                room, state, outcome, role=row.role, now=now
+            )
             await self._send_json(room.id, row.participant_id, payload)
-            if outcome["trialEnded"]:
+            if trial_ended:
                 await self._send_snapshot(db, room, row.participant_id)
                 if room.status == ROOM_QUESTIONNAIRE:
                     await self._send_game_over(db, room, state, row)
@@ -2112,7 +3089,14 @@ class RuntimeManager:
                     "board": state["board"],
                     "submitted": False,
                     "submittedCells": None,
+                    "submittedSegments": None,
                     "partnerSubmitted": False,
+                    "selectionMode": rules["selectionMode"],
+                    "selectionLimit": rules["selectionLimit"],
+                    "weightMode": rules["weightMode"],
+                    "logisticsMode": rules["logisticsMode"],
+                    "gameRuleProfile": rule_payload,
+                    "presentation": presentation,
                 }
                 if params is not None:
                     turn_payload.update(_trial_parameter_payload(params))
@@ -2162,6 +3146,9 @@ class RuntimeManager:
         rows = await self._room_participant_rows(db, room.id)
         await self._broadcast_snapshots(db, room)
         map_group = self._map_group(room)
+        rules = _rules_for(map_group)
+        rule_payload = _rule_payload(map_group, rules)
+        presentation = _presentation_for(map_group, rules)
         order = room.trial_plan_json["order"]
         trial_index = state["trial_index"]
         params = self._trial_params(room, trial_index)
@@ -2171,6 +3158,7 @@ class RuntimeManager:
         for row in rows:
             if row.participant_id not in self.connections.get(room.id, {}):
                 continue
+            row_map_display = _role_map_display(map_group, row.role)
             if announce_game_start:
                 await self._send_json(
                     room.id,
@@ -2201,6 +3189,16 @@ class RuntimeManager:
                     "visuals": _role_visuals(map_group, row.role),
                     "pieceInk": map_group.get("pieceInk", DEFAULT_PIECE_INK),
                     "maxSelectionCells": map_group.get("maxSelectionCells"),
+                    "selectionMode": rules["selectionMode"],
+                    "selectionLimit": rules["selectionLimit"],
+                    "weightMode": rules["weightMode"],
+                    "logisticsMode": rules["logisticsMode"],
+                    "gameRuleProfile": rule_payload,
+                    "presentation": presentation,
+                    "surface": row_map_display["surface"],
+                    "divider": row_map_display["divider"],
+                    "map": row_map_display,
+                    "submittedSegments": None,
                     **_trial_parameter_payload(params),
                 },
             )

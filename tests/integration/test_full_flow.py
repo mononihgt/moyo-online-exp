@@ -819,7 +819,7 @@ def test_full_two_participant_flow_and_exports(server):
     export_response = admin.request("GET", f"/admin/api/rooms/{room_id}/export.json")
     assert export_response.status_code == 200
     exported = export_response.json()
-    assert exported["schemaVersion"] == 6
+    assert exported["schemaVersion"] == 7
     assert "condition" not in exported
     assert exported["room"]["status"] == "archived"
     assert exported["room"]["archiveReason"] == "completed"
@@ -955,7 +955,7 @@ def test_full_two_participant_flow_and_exports(server):
     assert len(trial_rows) == 4
     assert trial_rows[1][7] == "1"
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schemaVersion"] == 6
+    assert manifest["schemaVersion"] == 7
     assert manifest["containsPII"] is False
     assert manifest["mediaIncluded"] is True
     assert manifest["rowCounts"] == {
@@ -985,7 +985,7 @@ def test_full_two_participant_flow_and_exports(server):
     assert "sha256:" + hashlib.sha256(media_bytes).hexdigest() == media_entry["sha256"]
 
     room_export = json.loads(archive.read("room.json"))
-    assert room_export["schemaVersion"] == 6
+    assert room_export["schemaVersion"] == 7
     assert "condition" not in room_export
     assert room_export["mapGroup"]["name"] == map_group["name"]
     assert room_export["room"]["archiveReason"] == "completed"

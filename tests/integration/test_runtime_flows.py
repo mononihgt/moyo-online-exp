@@ -880,6 +880,11 @@ def test_dual_submit_flags_and_animation_deadline(server):
 
     turn_a = game.ws_a.recv_until("turn")
     turn_b = game.ws_b.recv_until("turn")
+    early_cells_a = _selection(turn_a["board"], game.role_a, True)
+    _send_selection(game.ws_a, turn_a, early_cells_a, "duel-final-early")
+    early_error = game.ws_a.recv_until("error")
+    assert early_error["code"] == "invalid_phase"
+    wait_until(lambda: _seconds_until(result_a["resultEndsAt"]) <= 0, timeout=10)
     result_a, result_b, _cells_a, _cells_b = _submit_round(
         game, turn_a, turn_b, attack=True, tag="duel-final"
     )
@@ -1845,7 +1850,7 @@ def test_random_formal_order_parameters_and_reproducibility(server):
     export = context.admin.json(
         "GET", f"/admin/api/rooms/{setup.room['id']}/export.json"
     )
-    assert export["schemaVersion"] == 6
+    assert export["schemaVersion"] == 7
     plan_order = [entry["sourceIndex"] for entry in export["trialPlan"]["order"]]
     assert plan_order == [0] + formal_sources
     assert export["trialPlan"]["seed"]

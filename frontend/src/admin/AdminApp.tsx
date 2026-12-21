@@ -20,6 +20,7 @@ import {
   LogOut,
   Menu,
   ScrollText,
+  Scale,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -40,6 +41,7 @@ import { RoomsPage } from "./pages/RoomsPage";
 import { RoomDetailPage } from "./pages/RoomDetailPage";
 import { InstructionsPage } from "./pages/InstructionsPage";
 import { TroopProfilesPage } from "./pages/TroopProfilesPage";
+import { GameRuleProfilesPage } from "./pages/GameRuleProfilesPage";
 import { MapGroupsPage } from "./pages/MapGroupsPage";
 import { QuestionnairesPage } from "./pages/QuestionnairesPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
@@ -71,6 +73,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: "consent", label: "知情同意", to: "/admin/consent", icon: FileText },
       { key: "troop-profiles", label: "兵力方案", to: "/admin/troop-profiles", icon: SlidersHorizontal },
+      { key: "game-rule-profiles", label: "游戏规则", to: "/admin/game-rule-profiles", icon: Scale },
       { key: "map-groups", label: "地图组", to: "/admin/map-groups", icon: Map },
       { key: "instructions", label: "指导语", to: "/admin/instructions", icon: BookOpen },
       { key: "questionnaires", label: "问卷", to: "/admin/questionnaires", icon: ClipboardList },
@@ -234,6 +237,7 @@ function AdminPages() {
       <Route path="rooms" element={<RoomsPage />} />
       <Route path="rooms/:roomId" element={<RoomDetailPage />} />
       <Route path="troop-profiles" element={<TroopProfilesPage />} />
+      <Route path="game-rule-profiles" element={<GameRuleProfilesPage />} />
       <Route path="map-groups" element={<MapGroupsPage />} />
       <Route path="instructions" element={<InstructionsPage />} />
       <Route path="questionnaires" element={<QuestionnairesPage />} />

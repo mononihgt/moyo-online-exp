@@ -1,7 +1,8 @@
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 TIMEZONE = "Asia/Shanghai"
 
-ENGINE_VERSION = 1
+ENGINE_VERSION = 2
+LEGACY_ENGINE_VERSION = 1
 ENGINE_MECHANICS = {
     "reinforcement": "perCell",
     "movement": "equalSplit",

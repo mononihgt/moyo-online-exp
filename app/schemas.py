@@ -87,6 +87,26 @@ class TroopProfileCopy(ApiModel):
     name: str = Field(min_length=1, max_length=200)
 
 
+class GameRuleProfileCreate(ApiModel):
+    name: str = Field(min_length=1, max_length=200)
+    selection_mode: Any
+    selection_limit: Any = None
+    weight_mode: Any = None
+    logistics_mode: Any
+
+
+class GameRuleProfilePatch(ApiModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    selection_mode: Any = None
+    selection_limit: Any = None
+    weight_mode: Any = None
+    logistics_mode: Any = None
+
+
+class GameRuleProfileCopy(ApiModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
 class MapPaymentInput(ApiModel):
     base_pay_cents: int = Field(default=1000, ge=0)
     performance_rate_cents: int = Field(default=1, ge=0)
@@ -103,6 +123,8 @@ class MapDefinition(ApiModel):
     cells: list[str | None]
     colors: list[str | None] | None = None
     landmark_cells: list[int] | None = None
+    surface: dict[str, Any] | None = None
+    divider: dict[str, Any] | None = None
 
 
 class MapGroupCreate(ApiModel):
@@ -111,6 +133,7 @@ class MapGroupCreate(ApiModel):
     cols: int
     spawns: dict[str, int]
     troop_profile_version_id: str
+    game_rule_profile_version_id: str | None = None
     practice_trials: int = 1
     formal_trials: int
     practice_turn_cap: int = 22
@@ -121,6 +144,7 @@ class MapGroupCreate(ApiModel):
     randomize_formal: bool = True
     piece_ink: Literal["white", "dark", "auto"] = "white"
     max_selection_cells: int | None = Field(default=None, ge=1)
+    presentation: dict[str, Any] | None = None
     factors: dict[str, str] | None = None
     payment: MapPaymentInput = Field(default_factory=MapPaymentInput)
     maps: list[MapDefinition]
@@ -132,6 +156,7 @@ class MapGroupPatch(ApiModel):
     cols: int | None = None
     spawns: dict[str, int] | None = None
     troop_profile_version_id: str | None = None
+    game_rule_profile_version_id: str | None = None
     practice_trials: int | None = None
     formal_trials: int | None = None
     practice_turn_cap: int | None = None
@@ -142,6 +167,7 @@ class MapGroupPatch(ApiModel):
     randomize_formal: bool | None = None
     piece_ink: Literal["white", "dark", "auto"] | None = None
     max_selection_cells: int | None = Field(default=None, ge=1)
+    presentation: dict[str, Any] | None = None
     factors: dict[str, str] | None = None
     payment: MapPaymentInput | None = None
     maps: list[MapDefinition] | None = None

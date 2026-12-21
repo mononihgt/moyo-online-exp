@@ -17,8 +17,16 @@ import {
   retryFailedBoardImages,
   retryStalledBoardImages,
   subscribeBoardImages,
+  type BoardResultAnimation,
+  type SegmentRenderMark,
 } from "../shared/board/renderBoard";
-import type { BoardState, ConditionVisual, PieceInkMode } from "../shared/types";
+import type {
+  BoardState,
+  ConditionVisual,
+  MapDivider,
+  MapSurface,
+  PieceInkMode,
+} from "../shared/types";
 
 export interface GameBoardLayout {
   boardWidth: number;
@@ -31,12 +39,19 @@ export function GameBoard({
   board,
   visuals,
   pieceInk,
+  surface,
+  divider,
   selectionLimit = null,
   selected,
+  segments,
+  pendingStart = null,
   warCells,
   flashKey,
   disabled = false,
   topRightOverlay = null,
+  resultAnimation = null,
+  animationPaused = false,
+  ariaLabel,
   onToggle,
   onClear,
   onLayout,
@@ -44,12 +59,19 @@ export function GameBoard({
   board: BoardState;
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
+  surface?: MapSurface;
+  divider?: MapDivider;
   selectionLimit?: number | null;
   selected: number[];
+  segments?: SegmentRenderMark[];
+  pendingStart?: number | null;
   warCells: number[];
   flashKey: string | number;
   disabled?: boolean;
   topRightOverlay?: ReactNode;
+  resultAnimation?: BoardResultAnimation | null;
+  animationPaused?: boolean;
+  ariaLabel?: string;
   onToggle: (cellIndex: number) => void;
   onClear: () => void;
   onLayout?: (layout: GameBoardLayout) => void;
@@ -65,12 +87,12 @@ export function GameBoard({
     () => 0,
   );
   const mapLoaded = useMemo(
-    () => boardImagesLoaded(visuals),
-    [visuals, imageVersion],
+    () => boardImagesLoaded(visuals, divider),
+    [visuals, divider, imageVersion],
   );
   const mapFailed = useMemo(
-    () => boardImagesFailed(visuals),
-    [visuals, imageVersion],
+    () => boardImagesFailed(visuals, divider),
+    [visuals, divider, imageVersion],
   );
   const interactionDisabled = disabled || !mapLoaded;
 
@@ -148,6 +170,10 @@ export function GameBoard({
     );
   };
 
+  const resolvedAriaLabel =
+    ariaLabel ??
+    `棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 个格子`}。左键切换选择，右键清除选择，空格键提交。`;
+
   return (
     <div className="exp-board-wrap" ref={wrapperRef}>
       <div
@@ -178,19 +204,25 @@ export function GameBoard({
           cols={cols}
           visuals={visuals}
           pieceInk={pieceInk}
+          surface={surface}
+          divider={divider}
           board={board}
           selected={selected}
+          segments={segments}
+          pendingStart={pendingStart}
           hovered={hovered}
           disabled={interactionDisabled}
           drawPieces
           drawInteraction
+          resultAnimation={resultAnimation}
+          animationPaused={animationPaused}
           className={
             interactionDisabled
               ? "exp-canvas exp-canvas-disabled"
               : "exp-canvas"
           }
           testId="game-canvas"
-          ariaLabel={`棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 个格子`}。左键切换选择，右键清除选择，空格键提交。`}
+          ariaLabel={resolvedAriaLabel}
         />
         {warCells.length > 0 ? (
           <div

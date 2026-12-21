@@ -33,8 +33,50 @@ export type PaymentStatus = "pending" | "paid";
 export type MapGroupMode = "both" | "ab";
 export type MapSlot = "Both" | "A" | "B";
 export type PieceInkMode = "white" | "dark" | "auto";
+export type SelectionMode = "discrete" | "continuous";
+export type WeightMode = "player" | "equal";
+export type LogisticsMode = "off" | "dynamic6";
+export type MapSurfaceType = "cells" | "grass";
+export type MapDividerType = "none" | "river" | "image";
+export type MapDividerDirection = "horizontal" | "vertical";
+export type PresentationSelection = "continuous" | "cells";
+export type PresentationCombat = "fire" | "red_border" | "none";
+export type PresentationLoss = "grain" | "none";
+export type PresentationSpeed = "slow" | "normal" | "fast";
 export type DocumentType = "id_card" | "passport";
 export type Role = 1 | 2;
+
+export interface GameRuleProfile {
+  selectionMode: SelectionMode;
+  selectionLimit: number | null;
+  weightMode: WeightMode | null;
+  logisticsMode: LogisticsMode;
+}
+
+export interface MapSurface {
+  type: MapSurfaceType;
+  seed?: number | null;
+  version?: number | null;
+}
+
+export interface MapDivider {
+  type: MapDividerType;
+  direction?: MapDividerDirection | null;
+  assetId?: string | null;
+}
+
+export interface BoardPresentation {
+  selection: PresentationSelection;
+  combat: PresentationCombat;
+  loss: PresentationLoss;
+  speed: PresentationSpeed;
+}
+
+export interface SelectionSegment {
+  start: number;
+  end: number;
+  weight?: number;
+}
 
 export interface ParticipantMe {
   id: string;
@@ -200,6 +242,8 @@ export interface MapInfo {
   cells: (string | null)[];
   colors: (string | null)[];
   landmarkCells: number[];
+  surface: MapSurface;
+  divider: MapDivider;
 }
 
 export interface MapGroupVersion {
@@ -221,6 +265,8 @@ export interface MapGroupVersion {
   randomizeFormal: boolean;
   pieceInk: PieceInkMode;
   maxSelectionCells: number | null;
+  gameRuleProfile: GameRuleProfile;
+  presentation: BoardPresentation;
   factors: Record<string, string>;
   payment: MapGroupPayment;
   profile: TroopProfileRef;
@@ -652,10 +698,27 @@ export interface GameState extends TrialParameters {
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
   maxSelectionCells: number | null;
+  gameRuleProfile?: GameRuleProfile;
+  presentation?: BoardPresentation;
+  surface?: MapSurface;
+  divider?: MapDivider;
+  map?: {
+    surface?: MapSurface;
+    divider?: MapDivider;
+    presentation?: BoardPresentation;
+  };
   turnDeadline: string | null;
   restDeadline: string | null;
+  resultStartedAt?: string | null;
+  resultEndsAt?: string | null;
+  resultDisplayMs?: number | null;
+  resultTiming?: { combatMs: number; holdMs: number; lossMs: number } | null;
+  resultPaused?: boolean;
+  resultPausedRemainingMs?: number | null;
+  result?: TurnResultMessage | null;
   submitted: boolean;
   submittedCells: number[] | null;
+  submittedSegments?: SelectionSegment[] | null;
   partnerSubmitted: boolean;
   restReady: Record<string, boolean>;
   finalSoldiers: TrialScores | null;
@@ -711,7 +774,10 @@ export interface TurnMessage {
   board: BoardState;
   submitted: boolean;
   submittedCells: number[] | null;
+  submittedSegments?: SelectionSegment[] | null;
   partnerSubmitted: boolean;
+  gameRuleProfile?: GameRuleProfile;
+  presentation?: BoardPresentation;
   initialSoldiersA?: number;
   initialSoldiersB?: number;
   reinforcementA?: number;
@@ -724,12 +790,22 @@ export interface TurnResultMessage {
   roomId: string;
   trialIndex: number;
   round: number;
-  selections: { player1: number[]; player2: number[] };
-  selectionSources: { player1: string | null; player2: string | null };
-  autoSelected: { player1: boolean; player2: boolean };
+  selections?: { player1: number[]; player2: number[] };
+  selectionSources?: { player1: string | null; player2: string | null };
+  autoSelected?: { player1: boolean; player2: boolean };
   warLocation: number[];
-  warLost: { player1: number[]; player2: number[] };
-  logistics: { player1: number; player2: number };
+  warLost?: { player1: number[]; player2: number[] };
+  logistics?: { player1: number; player2: number };
+  postCombatBoard?: BoardState;
+  logisticsByCell?: number[];
+  resultStartedAt?: string;
+  resultEndsAt?: string;
+  resultTiming?: { combatMs: number; holdMs: number; lossMs: number };
+  resultPaused?: boolean;
+  resultPausedRemainingMs?: number | null;
+  presentation?: BoardPresentation;
+  gameRuleProfile?: GameRuleProfile;
+  serverNow?: string;
   board: BoardState;
   trialEnded: boolean;
   resultDisplayMs?: number;
@@ -777,6 +853,15 @@ export interface TrialStartMessage extends TrialParameters {
   visuals: ConditionVisual[];
   pieceInk: PieceInkMode;
   maxSelectionCells?: number | null;
+  gameRuleProfile?: GameRuleProfile;
+  presentation?: BoardPresentation;
+  surface?: MapSurface;
+  divider?: MapDivider;
+  map?: {
+    surface?: MapSurface;
+    divider?: MapDivider;
+    presentation?: BoardPresentation;
+  };
 }
 
 export type ServerMessage =

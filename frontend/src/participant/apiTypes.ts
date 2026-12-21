@@ -9,6 +9,7 @@ import type {
   Payment,
   QuestionnaireStatus,
   RoomStatus,
+  SelectionSegment,
 } from "../shared/types";
 
 export interface MeResponse {
@@ -96,7 +97,8 @@ export type ClientMessage =
       roomId: string;
       trialIndex: number;
       round: number;
-      cells: number[];
+      cells?: number[];
+      segments?: SelectionSegment[];
       clientMsgId: string;
     }
   | { type: "rest_ready"; roomId: string }

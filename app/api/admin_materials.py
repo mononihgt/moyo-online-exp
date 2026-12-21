@@ -5,6 +5,9 @@ from ..constants import VERSION_DRAFT
 from ..models import InstructionVersion, QuestionnaireVersion
 from ..schemas import (
     ComprehensionPresetRequest,
+    GameRuleProfileCopy,
+    GameRuleProfileCreate,
+    GameRuleProfilePatch,
     InstructionVersionCopy,
     InstructionVersionCreate,
     InstructionVersionPatch,
@@ -20,6 +23,18 @@ from ..services.comprehension_presets import (
     list_presets as list_comprehension_presets,
     materialize_preset as materialize_comprehension_preset,
 )
+from ..services.game_rules import (
+    GameRuleValidationError,
+    copy_game_rule_profile,
+    create_game_rule_profile,
+    delete_game_rule_profile,
+    get_game_rule_profile_detail,
+    get_game_rule_profile_version,
+    list_game_rule_profiles,
+    publish_game_rule_profile,
+    serialize_game_rule_profile_version,
+    update_game_rule_profile,
+)
 from ..services.instructions import (
     copy_instruction,
     create_instruction,
@@ -30,6 +45,7 @@ from ..services.instructions import (
 )
 from ..services.map_groups import (
     MapGroupValidationError,
+    copy_map_group,
     create_map_group,
     delete_map_group,
     get_map_group_version,
@@ -145,6 +161,91 @@ async def delete_troop_profile_version(version_id: str, admin: AdminDep, db: DbS
     return {"deleted": True}
 
 
+@router.get("/game-rule-profiles")
+async def get_game_rule_profiles(admin: AdminDep, db: DbSession):
+    return {"profiles": await list_game_rule_profiles(db)}
+
+
+@router.post("/game-rule-profiles", dependencies=[Depends(require_csrf)])
+async def post_game_rule_profile(
+    payload: GameRuleProfileCreate, admin: AdminDep, db: DbSession
+):
+    try:
+        version = await create_game_rule_profile(db, payload.model_dump(exclude_unset=True))
+    except GameRuleValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(db, admin, "game_rule_profile_created", "game_rule_profile_version", version.id)
+    await db.commit()
+    return {"gameRuleProfile": serialize_game_rule_profile_version(version)}
+
+
+@router.get("/game-rule-profiles/{version_id}")
+async def get_game_rule_profile(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_game_rule_profile_version(db, version_id)
+    return {"gameRuleProfile": await get_game_rule_profile_detail(db, version)}
+
+
+@router.patch("/game-rule-profiles/{version_id}", dependencies=[Depends(require_csrf)])
+async def patch_game_rule_profile(
+    version_id: str, payload: GameRuleProfilePatch, admin: AdminDep, db: DbSession
+):
+    version = await get_game_rule_profile_version(db, version_id)
+    try:
+        version = await update_game_rule_profile(
+            db, version, payload.model_dump(exclude_unset=True)
+        )
+    except GameRuleValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(db, admin, "game_rule_profile_updated", "game_rule_profile_version", version.id)
+    await db.commit()
+    return {"gameRuleProfile": serialize_game_rule_profile_version(version)}
+
+
+@router.post("/game-rule-profiles/{version_id}/publish", dependencies=[Depends(require_csrf)])
+async def post_publish_game_rule_profile(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_game_rule_profile_version(db, version_id)
+    try:
+        version = await publish_game_rule_profile(db, version)
+    except GameRuleValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(db, admin, "game_rule_profile_published", "game_rule_profile_version", version.id)
+    await db.commit()
+    return {"gameRuleProfile": serialize_game_rule_profile_version(version)}
+
+
+@router.post("/game-rule-profiles/{version_id}/copy", dependencies=[Depends(require_csrf)])
+async def post_copy_game_rule_profile(
+    version_id: str, payload: GameRuleProfileCopy, admin: AdminDep, db: DbSession
+):
+    version = await get_game_rule_profile_version(db, version_id)
+    try:
+        copied = await copy_game_rule_profile(db, version, payload.name)
+    except GameRuleValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(
+        db,
+        admin,
+        "game_rule_profile_copied",
+        "game_rule_profile_version",
+        copied.id,
+        {"sourceVersionId": version.id},
+    )
+    await db.commit()
+    return {"gameRuleProfile": serialize_game_rule_profile_version(copied)}
+
+
+@router.delete(
+    "/game-rule-profiles/{version_id}", dependencies=[Depends(require_csrf)]
+)
+async def delete_game_rule_profile_version(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_game_rule_profile_version(db, version_id)
+    details = {"name": version.game_rule_profile.name, "version": version.version}
+    await delete_game_rule_profile(db, version)
+    audit(db, admin, "game_rule_profile_deleted", "game_rule_profile_version", version_id, details)
+    await db.commit()
+    return {"deleted": True}
+
+
 @router.get("/map-groups")
 async def get_map_groups(admin: AdminDep, db: DbSession):
     return {"mapGroups": await list_map_groups(db)}
@@ -191,6 +292,25 @@ async def post_publish_map_group(version_id: str, admin: AdminDep, db: DbSession
     audit(db, admin, "map_group_published", "map_group_version", version.id)
     await db.commit()
     return {"mapGroup": serialize_map_group_version(version)}
+
+
+@router.post("/map-groups/{version_id}/copy", dependencies=[Depends(require_csrf)])
+async def post_copy_map_group(version_id: str, admin: AdminDep, db: DbSession):
+    version = await get_map_group_version(db, version_id)
+    try:
+        copied = await copy_map_group(db, version)
+    except MapGroupValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    audit(
+        db,
+        admin,
+        "map_group_copied",
+        "map_group_version",
+        copied.id,
+        {"sourceVersionId": version.id},
+    )
+    await db.commit()
+    return {"mapGroup": serialize_map_group_version(copied)}
 
 
 @router.delete("/map-groups/{version_id}", dependencies=[Depends(require_csrf)])

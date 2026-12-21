@@ -414,10 +414,17 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
 
         _open_nav(admin_page, "nav-rooms", "房间")
         section_filter = admin_page.get_by_test_id("room-section-filter")
-        expect(section_filter).to_have_value("draft")
-        section_texts = section_filter.locator("option").all_text_contents()
-        assert [text.split("（")[0].strip() for text in section_texts] == ROOM_SECTIONS
-        assert all(re.search(r"（\d+）$", text.strip()) for text in section_texts)
+        expect(admin_page.get_by_test_id("room-section-draft")).to_have_attribute(
+            "aria-selected", "true"
+        )
+        section_tabs = section_filter.get_by_role("tab")
+        expect(section_tabs).to_have_count(len(ROOM_SECTIONS))
+        for index, label in enumerate(ROOM_SECTIONS):
+            tab = section_tabs.nth(index)
+            expect(tab).to_contain_text(label)
+            expect(tab.locator(".rooms-tab-count")).to_have_text(
+                re.compile(r"^\d+$")
+            )
         rooms_table = admin_page.locator("table.admin-table")
         expect(
             rooms_table.get_by_role("link", name="界面草稿房间", exact=True)
@@ -425,7 +432,10 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         expect(admin_page.get_by_test_id("room-create")).to_be_visible()
         expect(admin_page.get_by_test_id("room-batch-create")).to_be_visible()
 
-        section_filter.select_option("open")
+        admin_page.get_by_test_id("room-section-open").click()
+        expect(admin_page.get_by_test_id("room-section-open")).to_have_attribute(
+            "aria-selected", "true"
+        )
         expect(
             rooms_table.get_by_role("link", name="界面开放房间", exact=True)
         ).to_be_visible()
@@ -446,13 +456,19 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         expect(
             admin_page.get_by_text("Room 已关闭预约并回到草稿状态")
         ).to_be_visible()
-        section_filter.select_option("draft")
+        expect(
+            rooms_table.get_by_role("link", name="界面关闭预约房间", exact=True)
+        ).to_have_count(0)
+        admin_page.get_by_test_id("room-section-draft").click()
+        expect(admin_page.get_by_test_id("room-section-draft")).to_have_attribute(
+            "aria-selected", "true"
+        )
         expect(
             rooms_table.get_by_role("link", name="界面关闭预约房间", exact=True)
         ).to_be_visible()
 
         rooms_table.get_by_role("link", name="界面草稿房间", exact=True).click()
-        expect(admin_page.locator("h1.admin-page-title")).to_have_text("房间详情")
+        expect(admin_page.locator("h1.admin-page-title")).to_have_text("界面草稿房间")
         expect(
             admin_page.locator('[data-testid^="room-tab-"]')
         ).to_have_text(DETAIL_TABS)
@@ -499,7 +515,9 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         rooms_table.get_by_role(
             "link", name="界面开始锁定房间", exact=True
         ).click()
-        expect(admin_page.locator("h1.admin-page-title")).to_have_text("房间详情")
+        expect(admin_page.locator("h1.admin-page-title")).to_have_text(
+            "界面开始锁定房间"
+        )
         expect(admin_page.get_by_test_id("room-edit")).to_have_count(0)
         expect(admin_page.get_by_test_id("room-form-starts-at")).to_have_count(0)
         expect(

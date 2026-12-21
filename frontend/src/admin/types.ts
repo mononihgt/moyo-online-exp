@@ -2,6 +2,7 @@ import type {
   AdminParticipant,
   BulkPaymentRecord,
   InstructionVersion,
+  LogisticsMode,
   MapGroupPayment,
   MapGroupVersion,
   MapSlot,
@@ -9,11 +10,13 @@ import type {
   PieceInkMode,
   QuestionnaireVersion,
   RoomSection,
+  SelectionMode,
   RoomSummary,
   TroopProfile,
   TroopProfileRow,
   TroopProfileVersion,
   VersionStatus,
+  WeightMode,
 } from "../shared/types";
 
 export interface AdminIdentity {
@@ -94,12 +97,71 @@ export interface TroopProfileDraftPayload {
   rows: TroopProfileRow[];
 }
 
+export interface GameRuleReferencedMapGroup {
+  id: string;
+  versionId: string;
+  name: string;
+  version: number;
+  status: VersionStatus;
+}
+
+export interface GameRuleProfileVersion {
+  id: string;
+  versionId: string;
+  profileId: string;
+  name: string;
+  version: number;
+  selectionMode: SelectionMode;
+  selectionLimit: number | null;
+  weightMode: WeightMode | null;
+  logisticsMode: LogisticsMode;
+  status: VersionStatus;
+  contentHash: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  referencedMapGroups: GameRuleReferencedMapGroup[];
+}
+
+export interface GameRuleProfile {
+  id: string;
+  name: string;
+  createdAt: string;
+  versions: GameRuleProfileVersion[];
+}
+
+export interface GameRuleProfileListResponse {
+  profiles: GameRuleProfile[];
+}
+
+export interface GameRuleProfileResponse {
+  gameRuleProfile: GameRuleProfileVersion;
+}
+
 export interface MapGroupListResponse {
   mapGroups: MapGroupVersion[];
 }
 
 export interface MapGroupResponse {
   mapGroup: MapGroupVersion;
+}
+
+export interface MapSurfacePayload {
+  type: "cells" | "grass";
+  seed?: number;
+  version?: number;
+}
+
+export interface MapDividerPayload {
+  type: "none" | "river" | "image";
+  orientation?: "horizontal" | "vertical";
+  assetId?: string;
+}
+
+export interface ApiPresentationPayload {
+  selection: { type: "cells" | "segments"; version: number };
+  combat: { type: "red_border" | "fire"; version: number };
+  loss: { type: "none" | "grain"; version: number };
+  playbackSpeed: number;
 }
 
 export interface MapGroupMapPayload {
@@ -109,6 +171,8 @@ export interface MapGroupMapPayload {
   cells: (string | null)[];
   colors: (string | null)[];
   landmarkCells: number[];
+  surface: MapSurfacePayload;
+  divider: MapDividerPayload;
 }
 
 export interface MapGroupDraftPayload {
@@ -117,6 +181,7 @@ export interface MapGroupDraftPayload {
   cols: number;
   spawns: { A: number; B: number };
   troopProfileVersionId: string;
+  gameRuleProfileVersionId?: string;
   practiceTrials: number;
   formalTrials: number;
   practiceTurnCap: number;
@@ -126,7 +191,8 @@ export interface MapGroupDraftPayload {
   restSeconds: number;
   randomizeFormal: boolean;
   pieceInk: PieceInkMode;
-  maxSelectionCells: number | null;
+  maxSelectionCells?: number | null;
+  presentation?: ApiPresentationPayload;
   factors: Record<string, string>;
   payment: MapGroupPayment;
   maps: MapGroupMapPayload[];

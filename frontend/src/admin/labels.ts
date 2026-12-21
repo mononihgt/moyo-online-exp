@@ -1,13 +1,17 @@
 import type {
   ArchiveReason,
   BookingStatus,
+  GameRuleProfile,
+  LogisticsMode,
   MapGroupMode,
   MapSlot,
   ParticipantStatus,
   PaymentStatus,
   QuestionnaireStatus,
   RoomStatus,
+  SelectionMode,
   VersionStatus,
+  WeightMode,
 } from "../shared/types";
 
 export type ChipTone = "neutral" | "success" | "warning" | "error" | "info";
@@ -216,6 +220,45 @@ export const MAP_SLOT_LABELS: Record<MapSlot, string> = {
   A: "A",
   B: "B",
 };
+
+export const SELECTION_MODE_LABELS: Record<SelectionMode, string> = {
+  discrete: "逐格选择",
+  continuous: "连续集合区",
+};
+
+export const WEIGHT_MODE_LABELS: Record<WeightMode, string> = {
+  player: "玩家调整权重",
+  equal: "固定等权",
+};
+
+export const LOGISTICS_MODE_LABELS: Record<LogisticsMode, string> = {
+  off: "关闭战后耗损",
+  dynamic6: "动态耗损（距离常数 6）",
+};
+
+export function selectionUnitLabel(mode: SelectionMode): string {
+  return mode === "continuous" ? "集合区线段" : "格子";
+}
+
+export function selectionLimitLabel(
+  mode: SelectionMode,
+  limit: number | null,
+): string {
+  const unit = mode === "continuous" ? "条" : "格";
+  return limit === null ? "不限" : `每回合最多 ${limit} ${unit}`;
+}
+
+export function ruleSummary(rule: GameRuleProfile): string {
+  const parts = [
+    SELECTION_MODE_LABELS[rule.selectionMode],
+    selectionLimitLabel(rule.selectionMode, rule.selectionLimit),
+  ];
+  if (rule.selectionMode === "continuous" && rule.weightMode) {
+    parts.push(WEIGHT_MODE_LABELS[rule.weightMode]);
+  }
+  parts.push(LOGISTICS_MODE_LABELS[rule.logisticsMode]);
+  return parts.join(" · ");
+}
 
 export const PHASE_LABELS: Record<string, string> = {
   waiting: "等待开始",

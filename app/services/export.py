@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..constants import BOOKING_CANCELED, DEFAULT_PIECE_INK, SCHEMA_VERSION, TIMEZONE
+from ..game.presentation import default_presentation, legacy_presentation
 from ..models import (
     Booking,
     ComprehensionAttempt,
@@ -38,6 +39,26 @@ from .questionnaires import (
 )
 
 _ASSET_REF = re.compile(r"asset://([0-9a-fA-F-]{36})")
+_UUID_PATTERN = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_MAP_ASSET_KEYS = {
+    "assetId",
+    "imageAssetId",
+    "mediaAssetId",
+    "layerAssetId",
+    "backgroundAssetId",
+    "overlayAssetId",
+    "dividerAssetId",
+    "image",
+    "asset",
+}
+_DETAIL_PLAYER_FIELDS = (
+    "segments",
+    "normalizedWeights",
+    "solverStatus",
+    "roundingDelta",
+    "logisticsCenters",
+    "logisticsByCell",
+)
 _SENSITIVE_PAYLOAD_KEYS = {
     "name",
     "realName",
@@ -104,11 +125,96 @@ def _csv_cell(value) -> str:
     return str(value)
 
 
+def _normalize_selection_map(value):
+    if not isinstance(value, dict):
+        return value
+    normalized = {}
+    for player in ("player1", "player2"):
+        items = value.get(player)
+        if isinstance(items, list):
+            unique = {
+                item
+                for item in items
+                if isinstance(item, int) and not isinstance(item, bool)
+            }
+            normalized[player] = sorted(unique)
+        else:
+            normalized[player] = items
+    return normalized
+
+
+def _detail_default(field: str, *, historical: bool):
+    if field in ("segments", "normalizedWeights", "roundingDelta", "logisticsByCell"):
+        return None if historical else []
+    return None
+
+
+def _ensure_player_detail(payload: dict, field: str, default):
+    value = payload.get(field, None)
+    if isinstance(value, dict):
+        payload[field] = {
+            "player1": value.get("player1", list(default) if isinstance(default, list) else default),
+            "player2": value.get("player2", list(default) if isinstance(default, list) else default),
+        }
+        return
+    payload[field] = {
+        "player1": list(default) if isinstance(default, list) else default,
+        "player2": list(default) if isinstance(default, list) else default,
+    }
+
+
+def _pending_turn_payload(room: Room, trial_index: int, last_round: int) -> dict | None:
+    state = room.runtime_state if isinstance(room.runtime_state, dict) else {}
+    if state.get("phase") != "turn" or state.get("trial_index") != trial_index:
+        return None
+    try:
+        round_number = int(state.get("round"))
+    except (TypeError, ValueError):
+        return None
+    if round_number <= last_round:
+        return None
+    raw_submissions = state.get("submissions") if isinstance(state.get("submissions"), dict) else {}
+    submissions = {}
+    for role in (1, 2):
+        entry = raw_submissions.get(str(role))
+        if not isinstance(entry, dict):
+            submissions[f"player{role}"] = None
+            continue
+        cells = entry.get("cells") if isinstance(entry.get("cells"), list) else []
+        selections = sorted(
+            {
+                cell
+                for cell in cells
+                if isinstance(cell, int) and not isinstance(cell, bool)
+            }
+        )
+        submissions[f"player{role}"] = {
+            "selections": selections,
+            "segments": entry.get("segments"),
+            "normalizedWeights": entry.get("normalizedWeights"),
+            "selectionSource": entry.get("source"),
+            "autoSelected": entry.get("source") == "timeout",
+            "submittedAt": entry.get("at"),
+        }
+    return {
+        "round": round_number,
+        "board": state.get("board"),
+        "deadline": state.get("turn_deadline"),
+        "submissions": submissions,
+    }
+
+
 def _turn_payload(turn: Turn, submitted_at: dict[int, str | None] | None = None) -> dict:
     times = submitted_at or {}
-    return {
+    details = getattr(turn, "resolution_details_json", None)
+    if not isinstance(details, dict):
+        details = None
+    round_number = int(turn.round)
+    round_zero = round_number == 0
+    historical = details is None and not round_zero
+    payload = {
         "round": turn.round,
-        "selections": turn.selections_json,
+        "selections": _normalize_selection_map(turn.selections_json),
         "selectionSources": turn.selection_sources_json,
         "autoSelected": turn.auto_selected_json,
         "preCombatPolicies": turn.pre_combat_policy_json
@@ -128,6 +234,23 @@ def _turn_payload(turn: Turn, submitted_at: dict[int, str | None] | None = None)
         },
         "recordedAt": isoformat_utc(turn.created_at),
     }
+    if details is not None:
+        for key, value in details.items():
+            if key in ("round", "submittedAt", "recordedAt"):
+                continue
+            payload[key] = value
+        if "selections" in details:
+            payload["selections"] = _normalize_selection_map(details["selections"])
+    for field in _DETAIL_PLAYER_FIELDS:
+        _ensure_player_detail(
+            payload,
+            field,
+            _detail_default(field, historical=historical),
+        )
+    payload.setdefault("postCombatBoard", None)
+    if "resultDisplayMs" not in payload:
+        payload["resultDisplayMs"] = 0 if round_zero else None
+    return payload
 
 
 def _trial_params(raw: dict | None) -> dict:
@@ -227,6 +350,81 @@ async def _room_questionnaire(db: AsyncSession, room: Room) -> dict:
     }
 
 
+def _rule_value(raw: dict, nested: dict | None, key: str, default):
+    if key in raw:
+        return raw[key]
+    if isinstance(nested, dict) and key in nested:
+        return nested[key]
+    return default
+
+
+def _normalize_game_rule_profile(raw, max_selection_cells) -> dict:
+    data = dict(raw) if isinstance(raw, dict) else {}
+    nested = data.pop("rules", None)
+    selection_mode = _rule_value(data, nested, "selectionMode", "discrete")
+    if selection_mode not in ("discrete", "continuous"):
+        selection_mode = "discrete"
+    selection_limit = _rule_value(
+        data,
+        nested,
+        "selectionLimit",
+        max_selection_cells if selection_mode == "discrete" else None,
+    )
+    weight_mode = _rule_value(data, nested, "weightMode", None)
+    if selection_mode == "discrete":
+        weight_mode = None
+    elif weight_mode is None:
+        weight_mode = "equal"
+    logistics_mode = _rule_value(data, nested, "logisticsMode", "off")
+    if logistics_mode not in ("off", "dynamic6"):
+        logistics_mode = "off"
+    profile = dict(data)
+    profile.setdefault("profileId", None)
+    profile.setdefault("versionId", None)
+    profile.setdefault("name", None)
+    profile.setdefault("version", None)
+    profile["selectionMode"] = selection_mode
+    profile["selectionLimit"] = selection_limit
+    profile["weightMode"] = weight_mode
+    profile["logisticsMode"] = logistics_mode
+    return profile
+
+
+def _map_asset_refs(value, refs: set[str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in _MAP_ASSET_KEYS and isinstance(item, str):
+                if _UUID_PATTERN.fullmatch(item):
+                    refs.add(item)
+                refs.update(_ASSET_REF.findall(item))
+                continue
+            if key == "cells" and isinstance(item, list):
+                for cell in item:
+                    if isinstance(cell, str):
+                        if _UUID_PATTERN.fullmatch(cell):
+                            refs.add(cell)
+                        refs.update(_ASSET_REF.findall(cell))
+                continue
+            _map_asset_refs(item, refs)
+    elif isinstance(value, list):
+        for item in value:
+            _map_asset_refs(item, refs)
+
+
+def _map_asset_ids(map_item: dict) -> set[str]:
+    refs: set[str] = set()
+    cells = map_item.get("cells")
+    if isinstance(cells, list):
+        for cell in cells:
+            if isinstance(cell, str) and cell:
+                if _UUID_PATTERN.fullmatch(cell):
+                    refs.add(cell)
+                refs.update(_ASSET_REF.findall(cell))
+    for key in ("surface", "divider"):
+        _map_asset_refs(map_item.get(key), refs)
+    return refs
+
+
 def _normalize_map_group_payload(map_group: dict) -> dict:
     if not isinstance(map_group, dict):
         return map_group
@@ -234,15 +432,40 @@ def _normalize_map_group_payload(map_group: dict) -> dict:
     normalized.setdefault("factors", {})
     normalized.setdefault("pieceInk", DEFAULT_PIECE_INK)
     normalized.setdefault("maxSelectionCells", None)
+    raw_profile = normalized.get("gameRuleProfile")
+    legacy_layout = raw_profile is None
+    profile = _normalize_game_rule_profile(
+        raw_profile, normalized.get("maxSelectionCells")
+    )
+    normalized["gameRuleProfile"] = profile
+    presentation = normalized.get("presentation")
+    if isinstance(presentation, dict):
+        normalized["presentation"] = dict(presentation)
+    elif legacy_layout:
+        normalized["presentation"] = legacy_presentation(profile["selectionMode"])
+    else:
+        normalized["presentation"] = default_presentation(
+            profile["selectionMode"], profile["logisticsMode"]
+        )
     maps = normalized.get("maps")
-    normalized["maps"] = [
-        {
-            **item,
-            "landmarkCells": item.get("landmarkCells") or [],
-        }
-        for item in (maps if isinstance(maps, list) else [])
-        if isinstance(item, dict)
-    ]
+    normalized_maps = []
+    for item in maps if isinstance(maps, list) else []:
+        if not isinstance(item, dict):
+            continue
+        normalized_item = dict(item)
+        normalized_item["landmarkCells"] = (
+            item.get("landmarkCells") or item.get("landmark_cells") or []
+        )
+        surface = item.get("surface")
+        normalized_item["surface"] = (
+            dict(surface) if isinstance(surface, dict) else {"type": "cells"}
+        )
+        divider = item.get("divider")
+        normalized_item["divider"] = (
+            dict(divider) if isinstance(divider, dict) else {"type": "none"}
+        )
+        normalized_maps.append(normalized_item)
+    normalized["maps"] = normalized_maps
     return normalized
 
 
@@ -250,7 +473,7 @@ async def _room_map_group(db: AsyncSession, room: Room) -> dict:
     if room.config_snapshot and room.config_snapshot.get("mapGroup"):
         return _normalize_map_group_payload(room.config_snapshot["mapGroup"])
     map_group = await db.get(MapGroupVersion, room.map_group_version_id)
-    return serialize_map_group_snapshot(map_group)
+    return _normalize_map_group_payload(serialize_map_group_snapshot(map_group))
 
 
 async def build_archive_snapshot(db: AsyncSession, room: Room) -> dict:
@@ -452,16 +675,18 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
         turns_query = await db.execute(
             select(Turn).where(Turn.game_trial_id == trial.id).order_by(Turn.round)
         )
-        turns = [
-            _turn_payload(
-                turn,
-                {
-                    role: submission_times.get((trial.id, turn.round, role))
-                    for role in (1, 2)
-                },
+        turns = []
+        for turn in turns_query.scalars().all():
+            turns.append(
+                _turn_payload(
+                    turn,
+                    {
+                        role: submission_times.get((trial.id, turn.round, role))
+                        for role in (1, 2)
+                    },
+                )
             )
-            for turn in turns_query.scalars().all()
-        ]
+        last_round = max((turn["round"] for turn in turns), default=0)
         trial_payloads.append(
             {
                 "trialIndex": trial.trial_index,
@@ -482,6 +707,7 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
                 "forcedRounds": trial.forced_rounds,
                 "initialState": trial.initial_state_json,
                 "turns": turns,
+                "pendingTurn": _pending_turn_payload(room, trial.trial_index, last_round),
                 "summary": trial.summary_json,
             }
         )
@@ -545,9 +771,8 @@ async def _collect_media(
 ) -> tuple[list[MediaAsset], list[dict]]:
     asset_ids: set[str] = set()
     for item in map_group.get("maps", []):
-        for cell in item.get("cells") or []:
-            if cell:
-                asset_ids.add(cell)
+        if isinstance(item, dict):
+            asset_ids.update(_map_asset_ids(item))
     for instruction in instructions.values():
         asset_ids.update(_ASSET_REF.findall(instruction.get("contentMarkdown") or ""))
         for question in instruction.get("comprehensionQuestions") or []:
@@ -676,6 +901,21 @@ async def _build_analysis_files(
                     turn["numOfWar"],
                     turn["forced"],
                     turn["recordedAt"],
+                    turn["segments"].get("player1"),
+                    turn["segments"].get("player2"),
+                    turn["normalizedWeights"].get("player1"),
+                    turn["normalizedWeights"].get("player2"),
+                    turn["solverStatus"].get("player1"),
+                    turn["solverStatus"].get("player2"),
+                    turn["roundingDelta"].get("player1"),
+                    turn["roundingDelta"].get("player2"),
+                    (turn["postCombatBoard"] or {}).get("owners"),
+                    (turn["postCombatBoard"] or {}).get("soldiers"),
+                    turn["logisticsCenters"].get("player1"),
+                    turn["logisticsCenters"].get("player2"),
+                    turn["logisticsByCell"].get("player1"),
+                    turn["logisticsByCell"].get("player2"),
+                    turn["resultDisplayMs"],
                 ]
             )
     turns_csv = _csv_bytes(
@@ -711,6 +951,21 @@ async def _build_analysis_files(
             "numOfWar",
             "forced",
             "recordedAt",
+            "segmentsPlayer1",
+            "segmentsPlayer2",
+            "normalizedWeightsPlayer1",
+            "normalizedWeightsPlayer2",
+            "solverStatusPlayer1",
+            "solverStatusPlayer2",
+            "roundingDeltaPlayer1",
+            "roundingDeltaPlayer2",
+            "postCombatOwners",
+            "postCombatSoldiers",
+            "logisticsCentersPlayer1",
+            "logisticsCentersPlayer2",
+            "logisticsByCellPlayer1",
+            "logisticsByCellPlayer2",
+            "resultDisplayMs",
         ],
         turn_rows,
     )

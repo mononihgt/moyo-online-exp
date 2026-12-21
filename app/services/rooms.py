@@ -70,7 +70,15 @@ from ..timeutil import isoformat_utc, utcnow
 from .events import add_event
 from .payments import upsert_payment
 from .instructions import serialize_instruction
-from .map_groups import map_group_payment, serialize_map, serialize_map_group_snapshot
+from .map_groups import (
+    MapGroupValidationError,
+    map_group_payment,
+    map_group_presentation,
+    map_group_rule_payload,
+    serialize_map,
+    serialize_map_group_snapshot,
+    validate_map_group_rule_reference,
+)
 from .participants import current_consent_version
 from .questionnaires import (
     QuestionnaireValidationError,
@@ -93,6 +101,10 @@ async def _get_version(db: AsyncSession, model, version_id: str, label: str):
 
 async def validate_room_config(db: AsyncSession, room: Room) -> None:
     map_group = await _get_version(db, MapGroupVersion, room.map_group_version_id, "地图组版本")
+    try:
+        await validate_map_group_rule_reference(db, map_group)
+    except MapGroupValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     instruction_a = await _get_version(db, InstructionVersion, room.instruction_version_p1_id, "玩家1指导语")
     instruction_b = await _get_version(db, InstructionVersion, room.instruction_version_p2_id, "玩家2指导语")
     questionnaire = await _get_version(db, QuestionnaireVersion, room.questionnaire_version_id, "问卷版本")
@@ -812,6 +824,14 @@ async def transition_to_waiting(db: AsyncSession, room: Room) -> bool:
 
 async def lock_config(db: AsyncSession, room: Room) -> dict:
     map_group = await db.get(MapGroupVersion, room.map_group_version_id)
+    if map_group is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "地图组版本不存在")
+    try:
+        rule_version = await validate_map_group_rule_reference(db, map_group)
+    except MapGroupValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    if rule_version is not None:
+        map_group.game_rule_profile_version = rule_version
     instruction_a = await db.get(InstructionVersion, room.instruction_version_p1_id)
     instruction_b = await db.get(InstructionVersion, room.instruction_version_p2_id)
     questionnaire = await db.get(QuestionnaireVersion, room.questionnaire_version_id)
@@ -916,12 +936,16 @@ async def room_summary(db: AsyncSession, room: Room) -> dict:
             "practiceTrials": map_group.practice_trials,
             "formalTrials": map_group.formal_trials,
             "factors": map_group.factors_json or {},
+            "gameRuleProfile": map_group_rule_payload(map_group),
+            "presentation": map_group_presentation(map_group),
             "maps": [
                 {
                     "slot": item["slot"],
                     "name": item["name"],
                     "description": item["description"],
                     "factorLevel": item["factorLevel"],
+                    "surface": item["surface"],
+                    "divider": item["divider"],
                 }
                 for item in maps
             ],

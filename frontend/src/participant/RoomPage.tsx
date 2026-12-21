@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { DEFAULT_PIECE_INK } from "../shared/board/renderBoard";
+import {
+  parseIsoMs,
+  presentationForGame,
+  resultTimings,
+} from "../shared/board/presentation";
 import type {
   ArchiveReason,
   ExitReason,
@@ -24,6 +29,7 @@ import { RestView, restDataFromMessage } from "./RestView";
 import type { RestViewData } from "./RestView";
 import { useRoomSocket } from "./RoomSocket";
 import { TurnView } from "./TurnView";
+import type { SelectionSubmission } from "./TurnView";
 import { WaitingView } from "./WaitingView";
 import { exitFullscreenSilently } from "./time";
 
@@ -70,6 +76,36 @@ function fallbackRebook(reason: ArchiveReason | null): boolean {
   return reason !== null && REBOOKABLE_ARCHIVE_REASONS.includes(reason);
 }
 
+function resultMessageKey(
+  message: Pick<
+    TurnResultMessage,
+    "trialIndex" | "round" | "resultStartedAt" | "resultEndsAt"
+  >,
+): string {
+  return `${message.trialIndex}:${message.round}:${message.resultStartedAt ?? ""}:${message.resultEndsAt ?? ""}`;
+}
+
+function resultRemainingMs(
+  message: Pick<
+    TurnResultMessage,
+    "resultStartedAt" | "resultEndsAt" | "resultDisplayMs"
+  >,
+  serverOffsetMs: number,
+): number | null {
+  const nowMs = Date.now() + serverOffsetMs;
+  const endMs = parseIsoMs(message.resultEndsAt);
+  if (endMs !== null) return endMs - nowMs;
+  const startMs = parseIsoMs(message.resultStartedAt);
+  if (startMs !== null) {
+    const displayMs =
+      typeof message.resultDisplayMs === "number"
+        ? Math.max(0, message.resultDisplayMs)
+        : 0;
+    return startMs + displayMs - nowMs;
+  }
+  return null;
+}
+
 function deriveRestFromGame(game: GameState): RestViewData {
   return {
     completedIsPractice: game.isPractice,
@@ -105,10 +141,19 @@ function mergeTurn(current: GameState | null, message: TurnMessage): GameState {
     visuals: current?.visuals ?? [],
     pieceInk: current?.pieceInk ?? DEFAULT_PIECE_INK,
     maxSelectionCells: current?.maxSelectionCells ?? null,
+    gameRuleProfile: message.gameRuleProfile ?? current?.gameRuleProfile,
+    presentation: message.presentation ?? current?.presentation,
+    surface: current?.surface,
+    divider: current?.divider,
+    map: current?.map,
+    resultEndsAt: current?.resultEndsAt ?? null,
     turnDeadline: message.deadline,
     restDeadline: null,
     submitted: message.submitted,
     submittedCells: message.submittedCells,
+    submittedSegments:
+      message.submittedSegments ??
+      (message.submitted ? current?.submittedSegments ?? null : null),
     partnerSubmitted: message.partnerSubmitted,
     restReady: {},
     finalSoldiers: null,
@@ -119,6 +164,16 @@ function gameFromTrialStart(
   current: GameState | null,
   message: TrialStartMessage,
 ): GameState {
+  const surface =
+    message.surface ??
+    message.map?.surface ??
+    current?.surface ??
+    current?.map?.surface;
+  const divider =
+    message.divider ??
+    message.map?.divider ??
+    current?.divider ??
+    current?.map?.divider;
   return {
     phase: "turn",
     trialIndex: message.trialIndex,
@@ -141,10 +196,18 @@ function gameFromTrialStart(
     visuals: message.visuals,
     pieceInk: message.pieceInk,
     maxSelectionCells: message.maxSelectionCells ?? null,
+    gameRuleProfile:
+      message.gameRuleProfile ?? current?.gameRuleProfile,
+    presentation: message.presentation ?? current?.presentation,
+    surface,
+    divider,
+    map: message.map ?? current?.map,
+    resultEndsAt: null,
     turnDeadline: null,
     restDeadline: null,
     submitted: false,
     submittedCells: null,
+    submittedSegments: null,
     partnerSubmitted: false,
     restReady: {},
     finalSoldiers: null,
@@ -185,6 +248,8 @@ export default function RoomPage() {
   const [terminal, setTerminal] = useState(false);
   const [inactivityWarning, setInactivityWarning] = useState<number | null>(null);
   const roomWasActiveRef = useRef(false);
+  const lastResultKeyRef = useRef<string | null>(null);
+  const completedResultKeyRef = useRef<string | null>(null);
 
   const handleMessage = useCallback(
     (message: ServerMessage) => {
@@ -197,10 +262,12 @@ export default function RoomPage() {
         if (message.code === "stale_round") return;
         if (message.code === "no_active_room") {
           setRoomMissing(true);
+          setResult(null);
           setTerminal(true);
           return;
         }
         if (message.code === "room_archived") {
+          setResult(null);
           setArchive({
             reason: null,
             canRebook: false,
@@ -268,6 +335,34 @@ export default function RoomPage() {
               setRest(null);
               setRestSelfReadyLocal(false);
             }
+            if (snapshot.result !== undefined) {
+              if (snapshot.result === null) {
+                setResult((current) => {
+                  if (current !== null) {
+                    completedResultKeyRef.current = resultMessageKey(current);
+                  }
+                  return null;
+                });
+              } else {
+                const snapshotResult = snapshot.result;
+                const snapshotKey = resultMessageKey(snapshotResult);
+                if (completedResultKeyRef.current !== snapshotKey) {
+                  const snapshotNow = parseIsoMs(message.serverNow);
+                  const offsetMs =
+                    snapshotNow !== null ? snapshotNow - Date.now() : 0;
+                  const remaining = resultRemainingMs(snapshotResult, offsetMs);
+                  if (remaining !== null && remaining <= 0) {
+                    completedResultKeyRef.current = snapshotKey;
+                    setResult(null);
+                  } else if (lastResultKeyRef.current !== snapshotKey) {
+                    lastResultKeyRef.current = snapshotKey;
+                    setResult(snapshotResult);
+                  } else {
+                    setResult((current) => current ?? snapshotResult);
+                  }
+                }
+              }
+            }
           } else if (
             message.status !== "playing" &&
             message.status !== "questionnaire"
@@ -290,6 +385,7 @@ export default function RoomPage() {
             });
           }
           if (message.archive || message.status === "archived") {
+            setResult(null);
             const reason = message.archive?.reason ?? message.archiveReason;
             const selfExited = message.archive?.selfExited === true;
             const questionnaireCompleted =
@@ -335,7 +431,25 @@ export default function RoomPage() {
           break;
         }
         case "turn_result": {
-          setResult(message);
+          const resultKey = resultMessageKey(message);
+          if (
+            lastResultKeyRef.current === resultKey ||
+            completedResultKeyRef.current === resultKey
+          ) {
+            break;
+          }
+          const endMs = parseIsoMs(message.resultEndsAt);
+          const messageServerNow = parseIsoMs(message.serverNow);
+          const offsetMs =
+            messageServerNow !== null ? messageServerNow - Date.now() : 0;
+          if (endMs !== null && endMs <= Date.now() + offsetMs) {
+            completedResultKeyRef.current = resultKey;
+            lastResultKeyRef.current = resultKey;
+            setResult(null);
+          } else {
+            lastResultKeyRef.current = resultKey;
+            setResult(message);
+          }
           setSubmittedLocal(true);
           setGame((current) =>
             current === null
@@ -352,6 +466,10 @@ export default function RoomPage() {
                     message.reinforcementB ?? current.reinforcementB,
                   sourceIndex: message.sourceIndex ?? current.sourceIndex,
                   board: message.board,
+                  gameRuleProfile:
+                    message.gameRuleProfile ?? current.gameRuleProfile,
+                  presentation: message.presentation ?? current.presentation,
+                  resultEndsAt: message.resultEndsAt ?? current.resultEndsAt,
                   submitted: true,
                   partnerSubmitted: true,
                   turnDeadline: message.deadline ?? current.turnDeadline,
@@ -426,6 +544,7 @@ export default function RoomPage() {
             });
             break;
           }
+          setResult(null);
           setArchive({
             reason: message.reason,
             canRebook: message.canRebook,
@@ -546,7 +665,7 @@ export default function RoomPage() {
   }, []);
 
   const shouldExitFullscreen =
-    questionnaire !== null || archive !== null || roomMissing;
+    (questionnaire !== null || archive !== null || roomMissing) && result === null;
   useEffect(() => {
     if (!shouldExitFullscreen) return;
     suppressFullscreenNoticeRef.current = true;
@@ -555,16 +674,58 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (result === null) return;
-    const delay =
-      result.resultDisplayMs ??
-      (result.warLocation.length > 0 ? RESULT_DISPLAY_MS : 0);
-    if (delay <= 0) {
+    if (socketStatus !== "open" || !partner.online) return;
+    const presentation = presentationForGame(game, result.presentation);
+    const legacy = presentation.combat === "red_border";
+    const startMs = parseIsoMs(result.resultStartedAt);
+    const endMs = parseIsoMs(result.resultEndsAt);
+    let delay = 0;
+    if (endMs !== null) {
+      delay = Math.max(0, endMs - (Date.now() + serverOffsetMs));
+    } else if (legacy) {
+      delay =
+        result.resultDisplayMs ??
+        (result.warLocation.length > 0 ? RESULT_DISPLAY_MS : 0);
+    } else {
+      const hasAnyLoss =
+        (result.logistics?.player1 ?? 0) + (result.logistics?.player2 ?? 0) > 0 ||
+        (result.logisticsByCell ?? []).some((value) => value > 0);
+      let explicitTotal: number | null = null;
+      if (typeof result.resultDisplayMs === "number") {
+        explicitTotal = Math.max(0, result.resultDisplayMs);
+      }
+      const timings = resultTimings(
+        presentation,
+        result.warLocation.length > 0,
+        hasAnyLoss,
+        explicitTotal,
+        result.resultTiming,
+      );
+      if (timings.totalMs <= 0) {
+        delay = 0;
+      } else if (startMs !== null) {
+        delay = Math.max(0, startMs + timings.totalMs - (Date.now() + serverOffsetMs));
+      } else {
+        delay = timings.totalMs;
+      }
+    }
+    const resultKey = resultMessageKey(result);
+    const finishResult = () => {
+      completedResultKeyRef.current = resultKey;
       setResult(null);
+      setGame((current) =>
+        current === null || !current.resultEndsAt
+          ? current
+          : { ...current, resultEndsAt: null },
+      );
+    };
+    if (delay <= 0) {
+      finishResult();
       return;
     }
-    const timer = window.setTimeout(() => setResult(null), delay);
+    const timer = window.setTimeout(finishResult, delay);
     return () => window.clearTimeout(timer);
-  }, [result]);
+  }, [result, serverOffsetMs, game, socketStatus, partner.online]);
 
   useEffect(() => {
     if (notice === "") return;
@@ -678,20 +839,31 @@ export default function RoomPage() {
     }
   };
 
-  const handleSubmitSelection = (cells: number[]): boolean => {
+  const handleSubmitSelection = (submission: SelectionSubmission): boolean => {
     if (game === null || exitPending) return false;
     const clientMsgId =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
         : `sel-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const sent = sentSubmit({
-      type: "submit_selection",
-      roomId,
-      trialIndex: game.trialIndex,
-      round: game.round,
-      cells,
-      clientMsgId,
-    });
+    const message =
+      submission.mode === "discrete"
+        ? {
+            type: "submit_selection" as const,
+            roomId,
+            trialIndex: game.trialIndex,
+            round: game.round,
+            cells: submission.cells,
+            clientMsgId,
+          }
+        : {
+            type: "submit_selection" as const,
+            roomId,
+            trialIndex: game.trialIndex,
+            round: game.round,
+            segments: submission.segments,
+            clientMsgId,
+          };
+    const sent = sentSubmit(message);
     if (!sent) {
       setError({
         code: "connection",
@@ -772,12 +944,12 @@ export default function RoomPage() {
     | "instructions"
     | "rest"
     | "loading";
-  if (archiveInfo !== null) {
-    phaseKind = "archive";
-  } else if (roomMissing) {
+  if (roomMissing) {
     phaseKind = "missing";
   } else if (result !== null && game !== null) {
     phaseKind = "turn";
+  } else if (archiveInfo !== null) {
+    phaseKind = "archive";
   } else if (questionnaireInfo !== null) {
     phaseKind = "questionnaire";
   } else if (roomState === null) {
