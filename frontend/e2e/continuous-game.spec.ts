@@ -833,6 +833,7 @@ async function expectSelectionCount(
 ): Promise<void> {
   const panel = page.getByTestId("segments-panel");
   await expect(panel).not.toContainText("已选择");
+  await expect(panel.getByText("集合区权重", { exact: true })).toHaveCount(1);
   await expect(panel.getByRole("listitem")).toHaveCount(count);
   await expect(page.getByTestId("game-canvas")).toHaveAttribute(
     "aria-label",
@@ -1378,7 +1379,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     "归一化后的权重：100%",
   );
   const layoutOne = await measureGameLayout(playerPageOne);
-  await expect(playerPageOne.locator(".exp-hint")).toContainText("已选择 1 / 3 条");
+  await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择1个集合区");
   expect(Math.abs(layoutOne.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
   expect(layoutOne.panelHeight).toBeGreaterThan(layoutZero.panelHeight);
   expect(
@@ -1389,6 +1390,27 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await expectSelectionCount(playerPageOne, 2, 3);
   const indices = segmentPanel.locator(".exp-segment-index");
   await expect(indices).toHaveText(["1", "2"]);
+  await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择2个集合区");
+  for (const n of [1, 2]) {
+    const controls = [
+      indices.nth(n - 1),
+      segmentPanel.getByTestId(`segment-weight-${n}`),
+      segmentPanel.getByRole("button", { name: `删除第 ${n} 条` }),
+    ];
+    const ratio = segmentPanel.getByTestId(`segment-ratio-${n}`);
+    const boxes = await Promise.all([...controls, ratio].map(async (item) => {
+      const box = await item.boundingBox();
+      if (!box) throw new Error("集合区权重控件不可见");
+      return box;
+    }));
+    const [index, input, remove, share] = boxes;
+    expect(index.x + index.width).toBeLessThanOrEqual(input.x);
+    expect(input.x + input.width).toBeLessThanOrEqual(remove.x);
+    for (const box of [index, input, remove]) {
+      expect(Math.abs(box.y + box.height / 2 - input.y - input.height / 2)).toBeLessThanOrEqual(1);
+      expect(share.y).toBeGreaterThanOrEqual(box.y + box.height);
+    }
+  }
   // 交叉选区的起始格仅边框使用卡片的纯色，格内左上角应透出地表。
   const colors = await indices.evaluateAll((items) =>
     items.map((item) => getComputedStyle(item).backgroundColor),
@@ -1491,6 +1513,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await fillWeights(playerPageOne, [6, 4]);
   await expectPercentages(playerPageOne, [60, 40]);
+  await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择2个集合区");
   await expect(playerButtonOne).toHaveText("确认修改");
   await expect(playerButtonOne).toBeEnabled();
   await playerButtonOne.click();
@@ -1738,6 +1761,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await addSegments(equalPageOne, THREE_SEGMENTS);
   await expectSelectionCount(equalPageOne, 3, 3);
+  await expect(equalPageOne.locator(".exp-hint")).toHaveText("已选择3个集合区");
   await expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0);
   await expect(equalPageOne.getByTestId("segments-panel")).toContainText(
     "集合区权重",

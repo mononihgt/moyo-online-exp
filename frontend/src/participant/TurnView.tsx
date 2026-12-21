@@ -637,10 +637,7 @@ export function TurnView({
     selectionLimit === null
       ? `已选择 ${selected.length} 个格子`
       : `已选择 ${selected.length} / ${selectionLimit} 个格子`;
-  const continuousCountText =
-    selectionLimit === null
-      ? `已选择 ${segments.length} 条`
-      : `已选择 ${segments.length} / ${selectionLimit} 条`;
+  const continuousCountText = `已选择${segments.length}个集合区`;
   const continuousEmptyText =
     selectionLimit === null
       ? "依次点击起点和终点，划定横向或纵向集合区"
@@ -663,10 +660,8 @@ export function TurnView({
       hintText = "点击同一行或同一列的终点，右键取消选择";
     } else if (segments.length === 0) {
       hintText = continuousEmptyText;
-    } else if (!hasSubmitted) {
-      hintText = `${continuousCountText} · 空格键提交，右键取消选择`;
-    } else if (dirty) {
-      hintText = `${continuousCountText} · 空格键确认修改，右键取消选择`;
+    } else if (!hasSubmitted || dirty) {
+      hintText = continuousCountText;
     } else {
       hintText = "已提交，可在另一名参与者提交前修改选择。";
     }
@@ -835,6 +830,7 @@ export function TurnView({
                               ? "exp-segment-row exp-segment-row-highlighted"
                               : "exp-segment-row"
                           }
+                          aria-label={`第 ${index + 1} 条，起点第 ${startRow} 行第 ${startCol} 列，终点第 ${endRow} 行第 ${endCol} 列`}
                           onMouseEnter={() => setHighlighted(index)}
                           onMouseLeave={() => setHighlighted(null)}
                           onClick={(event) => {
@@ -853,73 +849,65 @@ export function TurnView({
                             }
                           }}
                         >
-                          <span
-                            className="exp-segment-index"
-                            style={{ backgroundColor: segmentColor(index) }}
-                            aria-hidden="true"
-                          >
-                            {index + 1}
-                          </span>
-                          <div className="exp-segment-body">
+                          <div className="exp-segment-controls">
                             <span
-                              className="exp-segment-label"
-                              aria-label={`第 ${index + 1} 条，起点第 ${startRow} 行第 ${startCol} 列，终点第 ${endRow} 行第 ${endCol} 列`}
+                              className="exp-segment-index"
+                              style={{ backgroundColor: segmentColor(index) }}
+                              aria-hidden="true"
                             >
-                              集合区权重
+                              {index + 1}
                             </span>
                             {weightMode === "player" ? (
-                              <div className="exp-segment-weight">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step={1}
-                                  inputMode="numeric"
-                                  className={
-                                    invalid
-                                      ? "exp-weight-input exp-weight-input-invalid"
-                                      : "exp-weight-input"
-                                  }
-                                  aria-label={`第 ${index + 1} 条权重`}
-                                  aria-invalid={invalid}
-                                  aria-describedby={
-                                    invalid
-                                      ? `segment-weight-error-${index}`
-                                      : undefined
-                                  }
-                                  data-testid={`segment-weight-${index + 1}`}
-                                  value={segment.weight}
-                                  disabled={locked}
-                                  onChange={(event) =>
-                                    updateWeight(index, event.target.value)
-                                  }
-                                />
-                              </div>
+                              <input
+                                type="number"
+                                min={0}
+                                step={1}
+                                inputMode="numeric"
+                                className={
+                                  invalid
+                                    ? "exp-weight-input exp-weight-input-invalid"
+                                    : "exp-weight-input"
+                                }
+                                aria-label={`第 ${index + 1} 条权重`}
+                                aria-invalid={invalid}
+                                aria-describedby={
+                                  invalid
+                                    ? `segment-weight-error-${index}`
+                                    : undefined
+                                }
+                                data-testid={`segment-weight-${index + 1}`}
+                                value={segment.weight}
+                                disabled={locked}
+                                onChange={(event) =>
+                                  updateWeight(index, event.target.value)
+                                }
+                              />
                             ) : null}
-                            <span
-                              className="exp-segment-ratio"
-                              data-testid={`segment-ratio-${index + 1}`}
+                            <button
+                              type="button"
+                              className="exp-segment-remove"
+                              aria-label={`删除第 ${index + 1} 条`}
+                              disabled={locked}
+                              onClick={() => removeSegment(index)}
                             >
-                              {ratioText(index)}
-                            </span>
-                            {invalid ? (
-                              <p
-                                id={`segment-weight-error-${index}`}
-                                className="exp-weight-error"
-                                role="alert"
-                              >
-                                权重必须是非负整数
-                              </p>
-                            ) : null}
+                              删除
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            className="exp-segment-remove"
-                            aria-label={`删除第 ${index + 1} 条`}
-                            disabled={locked}
-                            onClick={() => removeSegment(index)}
+                          {invalid ? (
+                            <p
+                              id={`segment-weight-error-${index}`}
+                              className="exp-weight-error"
+                              role="alert"
+                            >
+                              权重必须是非负整数
+                            </p>
+                          ) : null}
+                          <span
+                            className="exp-segment-ratio"
+                            data-testid={`segment-ratio-${index + 1}`}
                           >
-                            删除
-                          </button>
+                            {ratioText(index)}
+                          </span>
                         </li>
                       );
                     })}
