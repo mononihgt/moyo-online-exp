@@ -845,9 +845,11 @@ async function fillWeights(page: Page, weights: number[]): Promise<void> {
 }
 
 async function expectPercentages(page: Page, percentages: number[]): Promise<void> {
-  for (const value of percentages) {
-    await expect(page.locator(".exp-root")).toContainText(
-      new RegExp(`${value}(?:\\.\\d+)?\\s*%`),
+  const ratios = page.locator('[data-testid^="segment-ratio-"]');
+  await expect(ratios).toHaveCount(percentages.length, { timeout: 10000 });
+  for (let index = 0; index < percentages.length; index += 1) {
+    await expect(ratios.nth(index)).toHaveText(
+      `归一化后的权重：${percentages[index]}%`,
     );
   }
 }
@@ -856,12 +858,38 @@ async function expectEqualShares(page: Page, count: number): Promise<void> {
   await expect
     .poll(
       async () => {
-        const text = await page.locator(".exp-root").innerText();
-        return (text.match(/33(?:\.\d+)?\s*%|1\s*\/\s*3/g) ?? []).length;
+        const ratios = await page
+          .locator('[data-testid^="segment-ratio-"]')
+          .allInnerTexts();
+        return ratios.filter((text) =>
+          /^归一化后的权重：\s*33(?:\.\d+)?\s*%$/.test(text.trim()),
+        ).length;
       },
       { timeout: 10000 },
     )
     .toBeGreaterThanOrEqual(count);
+}
+
+async function measureGameLayout(page: Page): Promise<{
+  panelTop: number;
+  panelHeight: number;
+  boardCenter: number;
+  mainCenter: number;
+}> {
+  const panelBox = await page.getByTestId("segments-panel").boundingBox();
+  const boardBox = await page.getByTestId("game-canvas").boundingBox();
+  const mainBox = await page.locator(".exp-game-main").boundingBox();
+  if (panelBox === null || boardBox === null || mainBox === null) {
+    throw new Error("缺少连续集合区布局尺寸");
+  }
+  expect(panelBox.x + panelBox.width).toBeLessThan(boardBox.x);
+  expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(mainBox.y + mainBox.height);
+  return {
+    panelTop: panelBox.y,
+    panelHeight: panelBox.height,
+    boardCenter: boardBox.x + boardBox.width / 2,
+    mainCenter: await page.evaluate(() => window.innerWidth / 2),
+  };
 }
 
 async function clickConfirm(page: Page): Promise<void> {
@@ -1320,7 +1348,65 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await expectFreshTurn(playerPageOne);
   await expectFreshTurn(playerPageTwo);
 
-  await addSegments(playerPageOne, CROSS_SEGMENTS);
+  const segmentPanel = playerPageOne.getByTestId("segments-panel");
+  await expectSelectionCount(playerPageOne, 0, 3);
+  const layoutZero = await measureGameLayout(playerPageOne);
+  expect(
+    Math.abs(layoutZero.boardCenter - layoutZero.mainCenter),
+  ).toBeLessThanOrEqual(1);
+
+  await addSegments(playerPageOne, [CROSS_SEGMENTS[0]]);
+  await expectSelectionCount(playerPageOne, 1, 3);
+  await expect(segmentPanel).toContainText("集合区权重");
+  await expect(segmentPanel).not.toContainText("→");
+  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
+    "归一化后的权重：100%",
+  );
+  const layoutOne = await measureGameLayout(playerPageOne);
+  expect(Math.abs(layoutOne.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
+  expect(layoutOne.panelHeight).toBeGreaterThan(layoutZero.panelHeight);
+  expect(
+    Math.abs(layoutOne.boardCenter - layoutOne.mainCenter),
+  ).toBeLessThanOrEqual(1);
+
+  await addSegments(playerPageOne, [CROSS_SEGMENTS[1]]);
+  await expectSelectionCount(playerPageOne, 2, 3);
+  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
+    "归一化后的权重：50%",
+  );
+  await expect(playerPageOne.getByTestId("segment-ratio-2")).toHaveText(
+    "归一化后的权重：50%",
+  );
+  const layoutTwo = await measureGameLayout(playerPageOne);
+  expect(Math.abs(layoutTwo.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
+  expect(layoutTwo.panelHeight).toBeGreaterThan(layoutOne.panelHeight);
+  expect(
+    Math.abs(layoutTwo.boardCenter - layoutTwo.mainCenter),
+  ).toBeLessThanOrEqual(1);
+
+  await addSegments(playerPageOne, [{ start: 0, end: 6 }]);
+  await expectSelectionCount(playerPageOne, 3, 3);
+  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
+    "归一化后的权重：33%",
+  );
+  await expect(playerPageOne.getByTestId("segment-ratio-2")).toHaveText(
+    "归一化后的权重：33%",
+  );
+  await expect(playerPageOne.getByTestId("segment-ratio-3")).toHaveText(
+    "归一化后的权重：33%",
+  );
+  const layoutThree = await measureGameLayout(playerPageOne);
+  expect(
+    Math.abs(layoutThree.panelTop - layoutZero.panelTop),
+  ).toBeLessThanOrEqual(1);
+  expect(layoutThree.panelHeight).toBeGreaterThan(layoutTwo.panelHeight);
+  expect(
+    Math.abs(layoutThree.boardCenter - layoutThree.mainCenter),
+  ).toBeLessThanOrEqual(1);
+
+  await playerPageOne
+    .getByRole("button", { name: "删除第 3 条" })
+    .click();
   await expectSelectionCount(playerPageOne, 2, 3);
   const playerInputs = playerPageOne.getByRole("spinbutton");
   await expect(playerInputs).toHaveCount(2, { timeout: 10000 });
@@ -1609,6 +1695,9 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await addSegments(equalPageOne, THREE_SEGMENTS);
   await expectSelectionCount(equalPageOne, 3, 3);
   await expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0);
+  await expect(equalPageOne.getByTestId("segments-panel")).toContainText(
+    "集合区权重",
+  );
   await expectEqualShares(equalPageOne, 3);
 
   await addSegments(equalPageOne, [{ start: 0, end: 6 }]);
@@ -1623,6 +1712,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await addSegments(equalPageTwo, CROSS_SEGMENTS);
   await expectSelectionCount(equalPageTwo, 2, 3);
   await expect(equalPageTwo.getByRole("spinbutton")).toHaveCount(0);
+  await expectPercentages(equalPageTwo, [50, 50]);
   await clickConfirm(equalPageTwo);
   const equalButtonTwo = equalPageTwo.getByTestId("confirm-selection");
   await expect(equalButtonTwo).toHaveText("若要修改，请直接操作地图");

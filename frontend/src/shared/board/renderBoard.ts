@@ -281,6 +281,20 @@ export function expandSegment(
   return cells;
 }
 
+export function filterPlayerLogisticsByCell(
+  logisticsByCell: number[],
+  postCombatBoard: BoardState,
+  finalBoard: BoardState,
+  role: 1 | 2,
+): number[] {
+  return logisticsByCell.map((loss, index) => {
+    if (loss <= 0) return 0;
+    if (postCombatBoard.owners[index] !== role) return 0;
+    if (finalBoard.owners[index] !== role) return 0;
+    return loss;
+  });
+}
+
 export interface BoardResultAnimation {
   startClientMs: number;
   totalMs: number;

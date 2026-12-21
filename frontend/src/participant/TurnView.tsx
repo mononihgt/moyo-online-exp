@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 
 import {
   expandSegment,
+  filterPlayerLogisticsByCell,
   type BoardResultAnimation,
   type SegmentRenderMark,
 } from "../shared/board/renderBoard";
@@ -385,10 +393,10 @@ export function TurnView({
     if (result === null || presentation.combat === "red_border") return null;
     const startMs = parseIsoMs(result.resultStartedAt);
     const endMs = parseIsoMs(result.resultEndsAt);
-    const logisticsByCell = result.logisticsByCell ?? [];
+    const rawLogisticsByCell = result.logisticsByCell ?? [];
     const hasAnyLoss =
       (result.logistics?.player1 ?? 0) + (result.logistics?.player2 ?? 0) > 0 ||
-      logisticsByCell.some((value) => value > 0);
+      rawLogisticsByCell.some((value) => value > 0);
     let explicitTotal: number | null = null;
     if (startMs !== null && endMs !== null) {
       explicitTotal = Math.max(0, endMs - startMs);
@@ -414,6 +422,14 @@ export function TurnView({
       }
       startClientMs = fallbackResultStartRef.current;
     }
+    const postCombatBoard = result.postCombatBoard ?? result.board;
+    const finalBoard = result.board;
+    const logisticsByCell = filterPlayerLogisticsByCell(
+      rawLogisticsByCell,
+      postCombatBoard,
+      finalBoard,
+      role,
+    );
     return {
       startClientMs,
       totalMs: timings.totalMs,
@@ -423,12 +439,12 @@ export function TurnView({
       fire: timings.fire,
       grain: timings.grain,
       warCells: result.warLocation,
-      postCombatBoard: result.postCombatBoard ?? result.board,
-      finalBoard: result.board,
+      postCombatBoard,
+      finalBoard,
       logisticsByCell,
       peak: logisticsByCell.reduce((peak, value) => Math.max(peak, value), 0),
     };
-  }, [result, presentation, serverOffsetMs]);
+  }, [result, presentation, serverOffsetMs, role]);
 
   const board: BoardState | null =
     result !== null
@@ -676,11 +692,18 @@ export function TurnView({
   const ratioText = (index: number): string => {
     if (weightMode === "equal") {
       if (segments.length === 0) return "";
-      return `${Math.round(100 / segments.length)}%`;
+      return `归一化后的权重：${Math.round(100 / segments.length)}%`;
     }
     const value = parsedWeights[index];
-    if (value === null || value === undefined || weightSum <= 0) return "—";
-    return `${Math.round((value / weightSum) * 100)}%`;
+    if (value === null || value === undefined || weightSum <= 0) {
+      return "归一化后的权重：—";
+    }
+    return `归一化后的权重：${Math.round((value / weightSum) * 100)}%`;
+  };
+
+  const reservedRows = selectionLimit ?? 4;
+  const slotStyle: CSSProperties & { "--segment-slot-rows": string } = {
+    "--segment-slot-rows": String(reservedRows),
   };
 
   const undoDisabled =
@@ -781,6 +804,7 @@ export function TurnView({
               onLayout={handleBoardLayout}
             />
             {continuous ? (
+              <div className="exp-segments-slot" style={slotStyle}>
               <aside
                 className="exp-segments-panel"
                 aria-label="集合区列表"
@@ -807,7 +831,7 @@ export function TurnView({
                 {segments.length === 0 ? (
                   <p className="exp-segments-empty">
                     {pendingStart !== null
-                      ? `起点 ${pendingStart}，请选择同一行或同一列的终点`
+                      ? "请选择同一行或同一列的终点"
                       : "依次点击起点和终点划定集合区"}
                   </p>
                 ) : (
@@ -854,10 +878,10 @@ export function TurnView({
                           </span>
                           <div className="exp-segment-body">
                             <span
-                              className="exp-segment-position"
+                              className="exp-segment-label"
                               aria-label={`第 ${index + 1} 条，起点第 ${startRow} 行第 ${startCol} 列，终点第 ${endRow} 行第 ${endCol} 列`}
                             >
-                              {segment.start} → {segment.end}
+                              集合区权重
                             </span>
                             {weightMode === "player" ? (
                               <div className="exp-segment-weight">
@@ -885,21 +909,14 @@ export function TurnView({
                                     updateWeight(index, event.target.value)
                                   }
                                 />
-                                <span
-                                  className="exp-segment-ratio"
-                                  data-testid={`segment-ratio-${index + 1}`}
-                                >
-                                  {ratioText(index)}
-                                </span>
                               </div>
-                            ) : (
-                              <span
-                                className="exp-segment-ratio"
-                                data-testid={`segment-ratio-${index + 1}`}
-                              >
-                                {ratioText(index)}
-                              </span>
-                            )}
+                            ) : null}
+                            <span
+                              className="exp-segment-ratio"
+                              data-testid={`segment-ratio-${index + 1}`}
+                            >
+                              {ratioText(index)}
+                            </span>
                             {invalid ? (
                               <p
                                 id={`segment-weight-error-${index}`}
@@ -930,6 +947,7 @@ export function TurnView({
                   </p>
                 ) : null}
               </aside>
+              </div>
             ) : null}
           </div>
           <div className="exp-actions exp-actions-column">
