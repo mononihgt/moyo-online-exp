@@ -995,6 +995,82 @@ test("提交后可在搭档提交前修改选择", async ({
   await contextTwo.close();
 });
 
+test("逐格选择编辑暂停提前结算并在刷新后恢复待确认状态", async ({
+  browser,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  if (!baseURL) throw new Error("baseURL missing");
+  const entries = roster(["编辑甲", "编辑乙"], "1348102");
+  const { contextOne, contextTwo, pageOne, pageTwo } = await startGamePair(
+    browser,
+    request,
+    baseURL,
+    entries,
+    {
+      formalTrials: 1,
+      practiceTurnCap: 2,
+      practiceTurnSeconds: 60,
+      formalTurnCap: 2,
+      formalTurnSeconds: 60,
+      restSeconds: 30,
+    },
+  );
+
+  const buttonOne = pageOne.getByTestId("confirm-selection");
+  const buttonTwo = pageTwo.getByTestId("confirm-selection");
+  const canvasOne = pageOne.getByTestId("game-canvas");
+
+  await selectTopRight(pageOne);
+  await buttonOne.click();
+  await expect(buttonOne).toHaveText("若要修改，请直接操作地图");
+  await expect(buttonOne).toBeDisabled();
+
+  await clickBoardAt(pageOne, 0.25, 0.75);
+  await expect(buttonOne).toHaveText("确认修改");
+  await expect(buttonOne).toBeEnabled();
+  await clickBoardAt(pageOne, 0.25, 0.75);
+  await expect(buttonOne).toHaveText("确认修改");
+  await expect(buttonOne).toBeEnabled();
+
+  await selectTopRight(pageTwo);
+  await buttonTwo.click();
+  await expect(buttonTwo).toHaveText("若要修改，请直接操作地图");
+  await expect(buttonTwo).toBeDisabled();
+  await expect(pageTwo.getByTestId("hud-partner")).toContainText(
+    "另一名玩家在线",
+  );
+  await expect(pageOne.locator(".exp-hud-left")).toContainText("练习 1/2");
+  await expect(buttonOne).toHaveText("确认修改");
+  await expect(buttonOne).toBeEnabled();
+
+  await pageOne.reload();
+  await expect(pageOne.getByTestId("confirm-selection")).toHaveText(
+    "确认修改",
+    { timeout: 30000 },
+  );
+  await expect(pageOne.getByTestId("confirm-selection")).toBeEnabled();
+  await expect(canvasOne).toHaveAttribute("aria-label", /已选择 1 个格子/);
+  await expect(pageOne.locator(".exp-hint")).toHaveText(
+    "已选择 1 个格子 · 空格键确认修改，右键取消选择",
+  );
+  expect((await canvasColors(pageOne)).selection).toBeGreaterThan(0);
+
+  await pageOne.keyboard.press("Space");
+  await expect(pageOne.locator(".exp-hud-left")).toContainText(
+    PRACTICE_TURN_TWO,
+    { timeout: 5000 },
+  );
+  await expect(pageTwo.locator(".exp-hud-left")).toContainText(
+    PRACTICE_TURN_TWO,
+    { timeout: 5000 },
+  );
+
+  await contextOne.close();
+  await contextTwo.close();
+});
+
 test("每回合集合区上限阻止继续追加并显示计数", async ({
   browser,
   request,

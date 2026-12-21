@@ -161,10 +161,12 @@ export function TurnView({
   serverOffsetMs,
   submitted,
   submittedCells,
+  selectionEditing,
   selectionSyncKey,
   exitPending,
   canExit,
   onSubmit,
+  onBeginSelectionEdit,
   onExit,
 }: {
   role: 1 | 2;
@@ -176,10 +178,12 @@ export function TurnView({
   serverOffsetMs: number;
   submitted: boolean;
   submittedCells: number[] | null;
+  selectionEditing: boolean;
   selectionSyncKey: number;
   exitPending: boolean;
   canExit: boolean;
   onSubmit: (submission: SelectionSubmission) => boolean;
+  onBeginSelectionEdit: () => boolean;
   onExit: () => void;
 }) {
   const now = useNow(250);
@@ -212,6 +216,8 @@ export function TurnView({
   const [optimisticSegments, setOptimisticSegments] =
     useState<SegmentDraft[] | null>(null);
   const [pendingStart, setPendingStart] = useState<number | null>(null);
+  const [editingLocal, setEditingLocal] = useState<boolean | null>(null);
+  const editing = editingLocal ?? selectionEditing;
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [trialInfo, setTrialInfo] = useState<TrialInfoPlacement | null>(null);
@@ -225,11 +231,17 @@ export function TurnView({
   const syncRef = useRef(selectionSyncKey);
   const fallbackResultKeyRef = useRef("");
   const fallbackResultStartRef = useRef(0);
+  const editingLocalRef = useRef<boolean | null>(null);
+  const applyEditingLocal = useCallback((value: boolean | null) => {
+    editingLocalRef.current = value;
+    setEditingLocal(value);
+  }, []);
 
   useEffect(() => {
     if (syncRef.current !== selectionSyncKey) {
       syncRef.current = selectionSyncKey;
       roundRef.current = roundKey;
+      applyEditingLocal(null);
       if (continuous) {
         setSegments(draftsFromSubmitted(serverSubmittedSegments, weightMode) ?? []);
         setOptimisticSegments(null);
@@ -244,6 +256,7 @@ export function TurnView({
     }
     if (roundRef.current !== roundKey) {
       roundRef.current = roundKey;
+      applyEditingLocal(null);
       if (continuous) {
         setSegments([]);
         setOptimisticSegments(null);
@@ -262,6 +275,7 @@ export function TurnView({
     serverSubmittedSegments,
     continuous,
     weightMode,
+    applyEditingLocal,
   ]);
 
   useEffect(() => {
@@ -271,10 +285,11 @@ export function TurnView({
       setSegments([]);
       setOptimisticSegments(null);
       setPendingStart(null);
+      applyEditingLocal(null);
       setHighlighted(null);
       setSelectionNotice(null);
     }
-  }, [result]);
+  }, [result, applyEditingLocal]);
 
   useEffect(() => {
     if (
@@ -355,7 +370,7 @@ export function TurnView({
   const hasSubmitted = continuous
     ? submitted || optimisticSegments !== null || serverSubmittedSegments !== null
     : submitted || (optimistic ?? submittedCells) !== null;
-  const dirty = continuous
+  const contentDirty = continuous
     ? baselineDrafts === null
       ? submitted && segments.length > 0
       : !sameDraftSegments(segments, baselineDrafts, weightMode)
@@ -365,6 +380,7 @@ export function TurnView({
           ? submitted && selected.length > 0
           : !sameCells(selected, baseline);
       })();
+  const dirty = editing || contentDirty;
   const submitButtonLabel =
     result !== null
       ? autoSelectedBySelf
@@ -457,6 +473,19 @@ export function TurnView({
     inHudRef.current = placement.inHud;
     setTrialInfo(placement);
   }, []);
+  const beginSelectionEditIfNeeded = useCallback((): boolean => {
+    if (!hasSubmitted) return true;
+    const currentlyEditing = editingLocalRef.current ?? selectionEditing;
+    if (currentlyEditing) {
+      if (editingLocalRef.current !== true) {
+        applyEditingLocal(true);
+      }
+      return true;
+    }
+    if (!onBeginSelectionEdit()) return false;
+    applyEditingLocal(true);
+    return true;
+  }, [applyEditingLocal, hasSubmitted, onBeginSelectionEdit, selectionEditing]);
   const trialInfoBadge =
     trialInfo === null ? null : (
       <TrialInfoBadge
@@ -472,6 +501,11 @@ export function TurnView({
   const handleBoardCell = (index: number) => {
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
     if (!continuous) {
+      const removing = selected.includes(index);
+      if (!removing && selectionLimit !== null && selected.length >= selectionLimit) {
+        return;
+      }
+      if (!beginSelectionEditIfNeeded()) return;
       setSelected((current) => {
         if (current.includes(index)) {
           return current.filter((candidate) => candidate !== index);
@@ -485,6 +519,7 @@ export function TurnView({
     }
     if (pendingStart === null) {
       if (selectionLimit !== null && segments.length >= selectionLimit) return;
+      if (!beginSelectionEditIfNeeded()) return;
       setPendingStart(index);
       setSelectionNotice(null);
       setHighlighted(null);
@@ -496,6 +531,7 @@ export function TurnView({
       return;
     }
     if (selectionLimit !== null && segments.length >= selectionLimit) return;
+    if (!beginSelectionEditIfNeeded()) return;
     setSegments((current) =>
       rebalanceSegments(
         [...current, { start, end: index, weight: "" }],
@@ -510,14 +546,19 @@ export function TurnView({
   const undoSelection = useCallback(() => {
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
     if (!continuous) {
+      if (selected.length === 0) return;
+      if (!beginSelectionEditIfNeeded()) return;
       setSelected([]);
       return;
     }
     if (pendingStart !== null) {
+      if (!beginSelectionEditIfNeeded()) return;
       setPendingStart(null);
       setSelectionNotice(null);
       return;
     }
+    if (segments.length === 0) return;
+    if (!beginSelectionEditIfNeeded()) return;
     setSegments((current) =>
       current.length === 0
         ? current
@@ -525,10 +566,23 @@ export function TurnView({
     );
     setHighlighted(null);
     setSelectionNotice(null);
-  }, [continuous, result, snapshotDisplayLocked, socketActive, exitPending, pendingStart, weightMode]);
+  }, [
+    beginSelectionEditIfNeeded,
+    continuous,
+    result,
+    snapshotDisplayLocked,
+    socketActive,
+    exitPending,
+    pendingStart,
+    weightMode,
+    selected,
+    segments,
+  ]);
 
   const removeSegment = (index: number) => {
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
+    if (segments[index] === undefined) return;
+    if (!beginSelectionEditIfNeeded()) return;
     setSegments((current) =>
       rebalanceSegments(
         current.filter((_, position) => position !== index),
@@ -541,6 +595,8 @@ export function TurnView({
 
   const updateWeight = (index: number, value: string) => {
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
+    if (segments[index]?.weight === value) return;
+    if (!beginSelectionEditIfNeeded()) return;
     setSegments((current) =>
       current.map((segment, position) =>
         position === index ? { ...segment, weight: value } : segment,
@@ -574,6 +630,7 @@ export function TurnView({
     if (!continuous) {
       if (onSubmit({ mode: "discrete", cells: selected })) {
         setOptimistic(selected);
+        applyEditingLocal(false);
       }
       return;
     }
@@ -590,10 +647,11 @@ export function TurnView({
     if (onSubmit({ mode: "continuous", segments: payload })) {
       setOptimisticSegments(segments.map((segment) => ({ ...segment })));
       setPendingStart(null);
+      applyEditingLocal(false);
       setHighlighted(null);
       setSelectionNotice(null);
     }
-  }, [canSubmit, continuous, onSubmit, segments, selected, weightMode]);
+  }, [applyEditingLocal, canSubmit, continuous, onSubmit, segments, selected, weightMode]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {

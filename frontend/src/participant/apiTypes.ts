@@ -101,6 +101,13 @@ export type ClientMessage =
       segments?: SelectionSegment[];
       clientMsgId: string;
     }
+  | {
+      type: "begin_selection_edit";
+      roomId: string;
+      trialIndex: number;
+      round: number;
+      clientMsgId: string;
+    }
   | { type: "rest_ready"; roomId: string }
   | { type: "ping"; roomId: string };
 

@@ -254,6 +254,26 @@ def _submitted_segments(state: dict, role_key: str) -> list[dict] | None:
     return copy.deepcopy(segments)
 
 
+def _submission_editing(state: dict, role_key: str) -> bool:
+    entry = state["submissions"].get(role_key)
+    return bool(isinstance(entry, dict) and entry.get("editing"))
+
+
+def _any_editing(state: dict) -> bool:
+    return any(
+        isinstance(entry, dict) and bool(entry.get("editing"))
+        for entry in state["submissions"].values()
+    )
+
+
+def _turn_deadline_expired(state: dict, now: datetime) -> bool:
+    deadline = state.get("turn_deadline")
+    if deadline is None:
+        return False
+    remaining = _deadline_remaining_ms(deadline, now)
+    return remaining is not None and remaining <= 0
+
+
 def _board_payload(board) -> dict:
     return {"rows": board.rows, "cols": board.cols, "owners": list(board.owners), "soldiers": list(board.soldiers)}
 
@@ -829,6 +849,7 @@ class RuntimeManager:
             "comprehension_submit",
             "enter_game",
             "submit_selection",
+            "begin_selection_edit",
             "rest_ready",
         ):
             await self._send_error(participant.id, None, "unknown_message", "未知消息类型")
@@ -881,6 +902,8 @@ class RuntimeManager:
                     await self._handle_enter_game(db, room, participant)
                 elif message_type == "submit_selection":
                     await self._handle_submit(db, room, participant, message)
+                elif message_type == "begin_selection_edit":
+                    await self._handle_begin_selection_edit(db, room, participant, message)
                 elif message_type == "rest_ready":
                     await self._handle_rest_ready(db, room, participant)
 
@@ -1326,6 +1349,9 @@ class RuntimeManager:
         if client_msg_id in applied_ids:
             await self._send_snapshot(db, room, participant.id)
             return
+        if _turn_deadline_expired(state, utcnow()):
+            await self._send_error(participant.id, room.id, "stale_round", "回合已过期")
+            return
         rows_count = state["board"]["rows"]
         cols_count = state["board"]["cols"]
         if rules["selectionMode"] == SELECTION_MODE_CONTINUOUS:
@@ -1407,10 +1433,11 @@ class RuntimeManager:
             "source": SELECTION_MANUAL,
             "clientMsgId": client_msg_id,
             "clientMsgIds": [*applied_ids, client_msg_id],
+            "editing": False,
             "at": isoformat_utc(now),
         }
         _save_state(room, state)
-        if len(state["submissions"]) == 2:
+        if len(state["submissions"]) == 2 and not _any_editing(state):
             outcome = await self._resolve_current_round(db, room, state)
             _save_state(room, state)
             await db.commit()
@@ -1419,6 +1446,60 @@ class RuntimeManager:
             await db.flush()
             await db.commit()
             await self._broadcast_turn(db, room, state)
+
+    async def _handle_begin_selection_edit(
+        self, db: AsyncSession, room: Room, participant, message: dict
+    ) -> None:
+        if room.status != ROOM_PLAYING:
+            await self._send_error(participant.id, room.id, "invalid_state", "当前不在对局中")
+            return
+        state = _state(room)
+        if state["phase"] != PHASE_TURN:
+            await self._send_error(participant.id, room.id, "invalid_phase", "当前不在回合阶段")
+            return
+        if message.get("trialIndex") != state["trial_index"] or message.get("round") != state["round"]:
+            await self._send_error(participant.id, room.id, "stale_round", "回合已过期")
+            return
+        now = utcnow()
+        if _result_display_unfinished(state, now):
+            await self._send_error(participant.id, room.id, "invalid_phase", "结算展示尚未结束")
+            return
+        if _turn_deadline_expired(state, now):
+            await self._send_error(participant.id, room.id, "stale_round", "回合已过期")
+            return
+        rows = await self._room_participant_rows(db, room.id)
+        row = next((item for item in rows if item.participant_id == participant.id), None)
+        if row is None:
+            await self._send_error(participant.id, room.id, "not_in_room", "你不属于本次实验")
+            return
+        client_msg_id = message.get("clientMsgId")
+        if not isinstance(client_msg_id, str) or not client_msg_id.strip():
+            await self._send_error(participant.id, room.id, "invalid_message", "编辑标识缺失，请重试")
+            return
+        client_msg_id = client_msg_id.strip()
+        role_key = str(row.role)
+        entry = state["submissions"].get(role_key)
+        if not isinstance(entry, dict):
+            await self._send_error(participant.id, room.id, "invalid_state", "请先提交选择后再修改")
+            return
+        applied_ids = _submission_msg_ids(entry)
+        if client_msg_id not in applied_ids:
+            entry["editing"] = True
+            entry["clientMsgIds"] = [*applied_ids, client_msg_id]
+            _save_state(room, state)
+            await db.commit()
+        await self._send_json(
+            room.id,
+            participant.id,
+            {
+                "type": "selection_edit_started",
+                "roomId": room.id,
+                "trialIndex": state["trial_index"],
+                "round": state["round"],
+                "clientMsgId": client_msg_id,
+                "selectionEditing": _submission_editing(state, role_key),
+            },
+        )
 
     async def _handle_rest_ready(self, db: AsyncSession, room: Room, participant) -> None:
         if room.status != ROOM_PLAYING or _state(room)["phase"] != PHASE_REST:
@@ -1600,7 +1681,11 @@ class RuntimeManager:
         _save_state(room, state)
         await db.flush()
 
-    async def _resolve_current_round(self, db: AsyncSession, room: Room, state: dict) -> dict:
+    async def _resolve_current_round(
+        self, db: AsyncSession, room: Room, state: dict, *, allow_editing: bool = False
+    ) -> dict:
+        if not allow_editing and _any_editing(state):
+            raise RuntimeError("回合仍在编辑中，拒绝结算")
         map_group = self._map_group(room)
         rules = _rules_for(map_group)
         presentation = _presentation_for(map_group, rules)
@@ -1678,6 +1763,7 @@ class RuntimeManager:
             or state.get("turn_generation") != generation
             or "1" not in state["submissions"]
             or "2" not in state["submissions"]
+            or (not allow_editing and _any_editing(state))
         ):
             raise RuntimeError("回合状态已变化，拒绝提交结算结果")
         existing_turn = await db.execute(
@@ -2137,6 +2223,7 @@ class RuntimeManager:
                     if (
                         state["phase"] == PHASE_TURN
                         and len(state["submissions"]) == 2
+                        and not _any_editing(state)
                         and not _result_display_unfinished(state, now)
                     ):
                         outcome = await self._resolve_current_round(db, room, state)
@@ -2148,7 +2235,9 @@ class RuntimeManager:
                         deadline = datetime.fromisoformat(state["turn_deadline"].replace("Z", "+00:00")).replace(tzinfo=None)
                         if now >= deadline:
                             await self._auto_select_missing(db, room, state)
-                            outcome = await self._resolve_current_round(db, room, state)
+                            outcome = await self._resolve_current_round(
+                                db, room, state, allow_editing=True
+                            )
                             _save_state(room, state)
                             await db.commit()
                             await self._broadcast_resolution(db, room, state, outcome)
@@ -2217,6 +2306,7 @@ class RuntimeManager:
                 "source": SELECTION_TIMEOUT,
                 "clientMsgId": client_msg_id,
                 "clientMsgIds": [client_msg_id],
+                "editing": False,
                 "at": isoformat_utc(utcnow()),
             }
         _save_state(room, state)
@@ -2980,6 +3070,7 @@ class RuntimeManager:
             "submitted": str(role_row.role) in state["submissions"],
             "submittedCells": _submitted_cells(state, str(role_row.role)),
             "submittedSegments": _submitted_segments(state, str(role_row.role)),
+            "selectionEditing": _submission_editing(state, str(role_row.role)),
             "restReady": state["rest_ready"],
             "finalSoldiers": self._final_soldiers(state) if state["phase"] == PHASE_REST else None,
         }
@@ -3023,6 +3114,7 @@ class RuntimeManager:
         for row in rows:
             if row.participant_id not in self.connections.get(room.id, {}):
                 continue
+            role_key = str(row.role)
             other_role = "2" if row.role == 1 else "1"
             payload = {
                 "type": "turn",
@@ -3033,10 +3125,11 @@ class RuntimeManager:
                 "turnSeconds": turn_seconds,
                 "deadline": state["turn_deadline"],
                 "board": state["board"],
-                "submitted": str(row.role) in state["submissions"],
-                "submittedCells": _submitted_cells(state, str(row.role)),
-                "submittedSegments": _submitted_segments(state, str(row.role)),
+                "submitted": role_key in state["submissions"],
+                "submittedCells": _submitted_cells(state, role_key),
+                "submittedSegments": _submitted_segments(state, role_key),
                 "partnerSubmitted": other_role in state["submissions"],
+                "selectionEditing": _submission_editing(state, role_key),
             }
             if rules is not None:
                 payload.update(
@@ -3091,6 +3184,7 @@ class RuntimeManager:
                     "submittedCells": None,
                     "submittedSegments": None,
                     "partnerSubmitted": False,
+                    "selectionEditing": False,
                     "selectionMode": rules["selectionMode"],
                     "selectionLimit": rules["selectionLimit"],
                     "weightMode": rules["weightMode"],

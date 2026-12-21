@@ -154,6 +154,7 @@ function mergeTurn(current: GameState | null, message: TurnMessage): GameState {
     submittedSegments:
       message.submittedSegments ??
       (message.submitted ? current?.submittedSegments ?? null : null),
+    selectionEditing: message.selectionEditing ?? current?.selectionEditing ?? false,
     partnerSubmitted: message.partnerSubmitted,
     restReady: {},
     finalSoldiers: null,
@@ -208,6 +209,7 @@ function gameFromTrialStart(
     submitted: false,
     submittedCells: null,
     submittedSegments: null,
+    selectionEditing: false,
     partnerSubmitted: false,
     restReady: {},
     finalSoldiers: null,
@@ -471,6 +473,7 @@ export default function RoomPage() {
                   presentation: message.presentation ?? current.presentation,
                   resultEndsAt: message.resultEndsAt ?? current.resultEndsAt,
                   submitted: true,
+                  selectionEditing: false,
                   partnerSubmitted: true,
                   turnDeadline: message.deadline ?? current.turnDeadline,
                 },
@@ -875,6 +878,28 @@ export default function RoomPage() {
     return true;
   };
 
+  const handleBeginSelectionEdit = (): boolean => {
+    if (game === null || exitPending) return false;
+    const clientMsgId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `edit-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const sent = sentSubmit({
+      type: "begin_selection_edit",
+      roomId,
+      trialIndex: game.trialIndex,
+      round: game.round,
+      clientMsgId,
+    });
+    if (!sent) {
+      setError({
+        code: "connection",
+        message: "连接中断，正在重新连接。请稍后重试。",
+      });
+    }
+    return sent;
+  };
+
   const handleRestReady = () => {
     if (exitPending) return;
     if (sentSubmit({ type: "rest_ready", roomId })) {
@@ -1068,10 +1093,12 @@ export default function RoomPage() {
           serverOffsetMs={serverOffsetMs}
           submitted={submittedLocal || game.submitted}
           submittedCells={game.submittedCells}
+          selectionEditing={game.selectionEditing === true}
           selectionSyncKey={selectionSyncKey}
           exitPending={exitPending}
           canExit={canExit}
           onSubmit={handleSubmitSelection}
+          onBeginSelectionEdit={handleBeginSelectionEdit}
           onExit={handleExitRoom}
         />
       ) : phaseKind === "rest" && restVisible !== null && role !== null ? (

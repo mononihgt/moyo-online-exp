@@ -1629,7 +1629,36 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       expect(playerPageOne.getByRole("spinbutton")).toHaveCount(2),
       expect(playerPageTwo.getByRole("spinbutton")).toHaveCount(2),
     ]);
-    await Promise.all([clickConfirm(playerPageOne), clickConfirm(playerPageTwo)]);
+    if (round === 2 || round === 3) {
+      // 在对方确认前，分别修改权重和仅选中新集合区起点。
+      await clickConfirm(playerPageOne);
+      const confirmed = CROSS_SEGMENTS.map((segment) => ({ ...segment, weight: 50 }));
+      await waitForPendingSubmission(request, baseURL, playerRoom.id, playerKeys.keyOne, confirmed);
+      if (round === 2) {
+        await fillWeights(playerPageOne, [4, 4]);
+        await expect(playerButtonOne).toBeEnabled();
+      } else {
+        await clickBoardCell(playerPageOne, 0, ROWS, COLS);
+        await expect(playerPageOne.locator(".exp-hint")).toContainText("终点");
+        await expect(playerButtonOne).toBeDisabled();
+      }
+      await clickConfirm(playerPageTwo);
+      await waitForPendingSubmission(request, baseURL, playerRoom.id, playerKeys.keyTwo, confirmed);
+      const pendingTrial = firstTrial(await fetchRoomExport(request, baseURL, playerRoom.id));
+      expect(latestResolvedTurn(pendingTrial).round).toBe(round - 1);
+      expect(pendingTrial.pendingTurn?.submissions?.[playerKeys.keyOne]?.segments).toEqual(confirmed);
+      if (round === 2) {
+        await expect(playerInputs.nth(0)).toHaveValue("4");
+        await expect(playerInputs.nth(1)).toHaveValue("4");
+      } else {
+        await playerPageOne.keyboard.press("Escape");
+        await expectSelectionCount(playerPageOne, 2, 3);
+      }
+      await expect(playerButtonOne).toHaveText("确认修改");
+      await clickConfirm(playerPageOne);
+    } else {
+      await Promise.all([clickConfirm(playerPageOne), clickConfirm(playerPageTwo)]);
+    }
     const result = await resolveRoundAndCheck({
       request,
       baseURL,
@@ -1642,6 +1671,11 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     });
     expect(result.turn.selections[playerKeys.keyOne]).toEqual(CROSS_CELLS);
     expect(result.turn.selections[playerKeys.keyTwo]).toEqual(CROSS_CELLS);
+    if (round === 2 || round === 3) {
+      expect(result.turn.segments[playerKeys.keyOne]).toEqual(
+        CROSS_SEGMENTS.map((segment) => ({ ...segment, weight: round === 2 ? 4 : 50 })),
+      );
+    }
     if (result.hasCombat) {
       expect(result.hasLoss).toBe(true);
       expect(result.expectedMs).toBe(5800);

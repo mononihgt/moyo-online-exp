@@ -719,6 +719,7 @@ export interface GameState extends TrialParameters {
   submitted: boolean;
   submittedCells: number[] | null;
   submittedSegments?: SelectionSegment[] | null;
+  selectionEditing?: boolean;
   partnerSubmitted: boolean;
   restReady: Record<string, boolean>;
   finalSoldiers: TrialScores | null;
@@ -775,6 +776,7 @@ export interface TurnMessage {
   submitted: boolean;
   submittedCells: number[] | null;
   submittedSegments?: SelectionSegment[] | null;
+  selectionEditing?: boolean;
   partnerSubmitted: boolean;
   gameRuleProfile?: GameRuleProfile;
   presentation?: BoardPresentation;
@@ -867,6 +869,14 @@ export interface TrialStartMessage extends TrialParameters {
 export type ServerMessage =
   | RoomStateMessage
   | TurnMessage
+  | {
+      type: "selection_edit_started";
+      roomId: string;
+      trialIndex: number;
+      round: number;
+      clientMsgId: string;
+      selectionEditing: boolean;
+    }
   | TurnResultMessage
   | RestMessage
   | TrialStartMessage
