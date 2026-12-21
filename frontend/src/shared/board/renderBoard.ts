@@ -280,6 +280,16 @@ export function expandSegment(
   return cells;
 }
 
+export function ownedTerritoryCells(
+  postCombatBoard: BoardState,
+  finalBoard: BoardState,
+  role: 1 | 2,
+): boolean[] {
+  return postCombatBoard.owners.map(
+    (owner, index) => owner === role && finalBoard.owners[index] === role,
+  );
+}
+
 export function filterPlayerLogisticsByCell(
   logisticsByCell: number[],
   postCombatBoard: BoardState,
@@ -306,6 +316,7 @@ export interface BoardResultAnimation {
   postCombatBoard: BoardState;
   finalBoard: BoardState;
   logisticsByCell: number[];
+  ownedCells: boolean[];
   peak: number;
 }
 
@@ -673,7 +684,8 @@ export function drawBoard(context: CanvasRenderingContext2D, options: DrawBoardO
 
       if (lossActive && animation !== null) {
         const lossAmount = animation.logisticsByCell[index] ?? 0;
-        if (lossAmount > 0) {
+        const ownedCell = animation.ownedCells[index] === true;
+        if (ownedCell) {
           const unit = cellSize / 100;
           const fadeIn = Math.min(1, lossT / 0.12);
           const opacity = fadeIn * Math.min(1, (1 - lossT) / 0.18);

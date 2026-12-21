@@ -129,8 +129,13 @@ export function battleFire(
   context.restore();
 }
 
+const ZERO_LOSS_RADIUS = 3;
+
 // 同一回合使用同一尺度。按人数平方根缩放，使图标面积与耗损人数成正比。
+// 无耗损的己方格使用更小的固定半径，仍保持小于任何正耗损的图标。
 export function iconRadius(amount: number, peak: number): number {
+  const unitRadius = 40 * Math.sqrt(1 / Math.max(16, peak));
+  if (amount <= 0) return Math.min(ZERO_LOSS_RADIUS, unitRadius * 0.5);
   return 40 * Math.sqrt(amount / Math.max(16, peak));
 }
 

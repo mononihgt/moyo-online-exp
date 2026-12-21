@@ -1,4 +1,4 @@
-from app.services.runtime import _submission_msg_ids, _timeout_cell_index
+from app.services.runtime import _remaining_ms, _submission_msg_ids, _timeout_cell_index
 
 
 def test_submission_msg_ids_reads_legacy_entry():
@@ -33,3 +33,23 @@ def test_timeout_cell_index_is_deterministic_and_bounded():
 
 def test_timeout_cell_index_covers_the_whole_board():
     assert {_timeout_cell_index(seed, 4) for seed in range(256)} == {0, 1, 2, 3}
+
+
+def test_remaining_ms_converts_only_legacy_seconds():
+    assert _remaining_ms({"turn_paused_remaining": 3.0}, "turn_paused_remaining") == 3000.0
+    assert (
+        _remaining_ms(
+            {"clock_unit": "ms", "turn_paused_remaining": 500.0},
+            "turn_paused_remaining",
+        )
+        == 500.0
+    )
+    assert (
+        _remaining_ms(
+            {"clock_unit": "ms", "turn_paused_remaining": 25000.0},
+            "turn_paused_remaining",
+        )
+        == 25000.0
+    )
+    assert _remaining_ms({"turn_paused_remaining_ms": 450}, "turn_paused_remaining") == 450.0
+    assert _remaining_ms({"clock_unit": "ms"}, "turn_paused_remaining") is None

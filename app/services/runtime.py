@@ -142,7 +142,7 @@ def _remaining_ms(state: dict, key: str) -> float | None:
     if number != number or number in (float("inf"), float("-inf")):
         return None
     # 旧版本把暂停剩余时间按秒写入 runtime_state，新版本统一保存毫秒。
-    if abs(number) < 1000 and (unit != "ms" or float(number).is_integer()):
+    if unit != "ms" and abs(number) < 1000:
         number *= 1000.0
     return max(0.0, number)
 

@@ -10,6 +10,7 @@ import {
 import {
   expandSegment,
   filterPlayerLogisticsByCell,
+  ownedTerritoryCells,
   type BoardResultAnimation,
   type SegmentRenderMark,
 } from "../shared/board/renderBoard";
@@ -457,6 +458,7 @@ export function TurnView({
       postCombatBoard,
       finalBoard,
       logisticsByCell,
+      ownedCells: ownedTerritoryCells(postCombatBoard, finalBoard, role),
       peak: logisticsByCell.reduce((peak, value) => Math.max(peak, value), 0),
     };
   }, [result, presentation, serverOffsetMs, role]);
