@@ -1387,6 +1387,34 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await addSegments(playerPageOne, [CROSS_SEGMENTS[1]]);
   await expectSelectionCount(playerPageOne, 2, 3);
+  const indices = segmentPanel.locator(".exp-segment-index");
+  await expect(indices).toHaveText(["1", "2"]);
+  // 交叉选区的起始格仅边框使用卡片的纯色，格内左上角应透出地表。
+  const colors = await indices.evaluateAll((items) =>
+    items.map((item) => getComputedStyle(item).backgroundColor),
+  );
+  await expect.poll(() =>
+    playerPageOne.getByTestId("game-canvas").evaluate(
+      (element, { segments, rows, cols }) => {
+        const canvas = element as HTMLCanvasElement;
+        const ctx = canvas.getContext("2d")!;
+        const w = canvas.width / cols;
+        const h = canvas.height / rows;
+        return segments.map(({ start }) => {
+          const x = (start % cols) * w;
+          const y = Math.floor(start / cols) * h;
+          const pixel = (dx: number, dy: number) => {
+            const [r, g, b] = ctx.getImageData(x + dx, y + dy, 1, 1).data;
+            return `rgb(${r}, ${g}, ${b})`;
+          };
+          const border = pixel(w / 2, 2 * window.devicePixelRatio);
+          const corner = pixel(w * 0.1, h * 0.17);
+          return { border, cornerMatchesBorder: corner === border };
+        });
+      },
+      { segments: CROSS_SEGMENTS, rows: ROWS, cols: COLS },
+    ),
+  ).toEqual(colors.map((border) => ({ border, cornerMatchesBorder: false })));
   await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
     "归一化后的权重：50%",
   );

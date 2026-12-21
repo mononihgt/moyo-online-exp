@@ -238,7 +238,6 @@ export function retryStalledBoardImages(): void {
 export interface SegmentRenderMark {
   cells: number[];
   color: string;
-  label: string;
   highlighted?: boolean;
 }
 
@@ -430,7 +429,6 @@ function drawSelection(
 ): void {
   const { rows, cols, selected = [], hovered, disabled } = options;
   const segments = options.segments ?? [];
-  const cellSize = Math.min(cellWidth, cellHeight);
 
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
@@ -457,7 +455,6 @@ function drawSelection(
         const rightWeight = right.segment.highlighted ? 1 : 0;
         return leftWeight - rightWeight || left.index - right.index;
       });
-    const badgeRadius = Math.max(7, Math.min(14, cellSize * 0.13));
     for (const { segment } of ordered) {
       const width = segment.highlighted ? 6 : 4;
       for (const index of segment.cells) {
@@ -478,25 +475,6 @@ function drawSelection(
         );
         context.restore();
       }
-    }
-    for (const { segment } of ordered) {
-      if (segment.cells.length === 0) continue;
-      const startIndex = segment.cells[0];
-      const row = Math.floor(startIndex / cols);
-      const col = startIndex % cols;
-      const cx = col * cellWidth + badgeRadius + 4;
-      const cy = row * cellHeight + badgeRadius + 4;
-      context.save();
-      context.beginPath();
-      context.arc(cx, cy, badgeRadius, 0, Math.PI * 2);
-      context.fillStyle = segment.color;
-      context.fill();
-      context.fillStyle = "#ffffff";
-      context.font = `700 ${Math.max(10, badgeRadius * 1.25)}px Arial, sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillText(segment.label, cx, cy + 0.5);
-      context.restore();
     }
   }
 

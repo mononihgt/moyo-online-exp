@@ -384,7 +384,6 @@ export function TurnView({
     return segments.map((segment, index) => ({
       cells: expandSegment(segment.start, segment.end, rows, cols),
       color: segmentColor(index),
-      label: String(index + 1),
       highlighted: highlighted === index,
     }));
   }, [continuous, result, segments, rows, cols, highlighted]);
