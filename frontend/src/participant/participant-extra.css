@@ -326,37 +326,9 @@
   font-size: 0.875rem;
 }
 
-.exp-segments-head {
+.exp-segments-title {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.exp-segments-count {
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.exp-undo-button {
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--participant-primary);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.exp-undo-button:hover:enabled {
-  background: #e8f0ff;
-}
-
-.exp-undo-button:disabled {
-  color: var(--participant-disabled-text);
-  cursor: default;
 }
 
 .exp-segments-empty {

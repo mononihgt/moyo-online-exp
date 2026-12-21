@@ -706,9 +706,6 @@ export function TurnView({
     "--segment-slot-rows": String(reservedRows),
   };
 
-  const undoDisabled =
-    locked || (segments.length === 0 && pendingStart === null);
-
   const legacyWarCells =
     presentation.combat === "red_border" ? warCells : [];
   const boardSelected = result !== null || continuous ? [] : selected;
@@ -810,24 +807,12 @@ export function TurnView({
                 aria-label="集合区列表"
                 data-testid="segments-panel"
               >
-                <div className="exp-segments-head">
-                  <span
-                    className="exp-segments-count"
-                    data-testid="segments-count"
-                    role="status"
-                  >
-                    {continuousCountText}
-                  </span>
-                  <button
-                    type="button"
-                    className="exp-undo-button"
-                    data-testid="undo-selection"
-                    disabled={undoDisabled}
-                    onClick={undoSelection}
-                  >
-                    撤销
-                  </button>
-                </div>
+                <span
+                  className="exp-segments-title"
+                  data-testid="segments-title"
+                >
+                  集合区权重
+                </span>
                 {segments.length === 0 ? (
                   <p className="exp-segments-empty">
                     {pendingStart !== null

@@ -831,8 +831,12 @@ async function expectSelectionCount(
   count: number,
   limit: number,
 ): Promise<void> {
-  await expect(page.locator(".exp-root")).toContainText(
-    new RegExp(`已选择\\s*${count}\\s*/\\s*${limit}\\s*条`),
+  const panel = page.getByTestId("segments-panel");
+  await expect(panel).not.toContainText("已选择");
+  await expect(panel.getByRole("listitem")).toHaveCount(count);
+  await expect(page.getByTestId("game-canvas")).toHaveAttribute(
+    "aria-label",
+    new RegExp(`已选择 ${count} 条，本回合最多选择 ${limit} 条`),
   );
 }
 
@@ -1349,6 +1353,13 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await expectFreshTurn(playerPageTwo);
 
   const segmentPanel = playerPageOne.getByTestId("segments-panel");
+  await expect(segmentPanel.getByTestId("segments-title")).toHaveText(
+    "集合区权重",
+  );
+  await expect(playerPageOne.getByTestId("undo-selection")).toHaveCount(0);
+  await expect(playerPageOne.getByRole("button", { name: "撤销" })).toHaveCount(
+    0,
+  );
   await expectSelectionCount(playerPageOne, 0, 3);
   const layoutZero = await measureGameLayout(playerPageOne);
   expect(
@@ -1357,12 +1368,17 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await addSegments(playerPageOne, [CROSS_SEGMENTS[0]]);
   await expectSelectionCount(playerPageOne, 1, 3);
+  await expect(segmentPanel.getByTestId("segments-title")).toHaveText(
+    "集合区权重",
+  );
+  await expect(playerPageOne.getByTestId("undo-selection")).toHaveCount(0);
   await expect(segmentPanel).toContainText("集合区权重");
   await expect(segmentPanel).not.toContainText("→");
   await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
     "归一化后的权重：100%",
   );
   const layoutOne = await measureGameLayout(playerPageOne);
+  await expect(playerPageOne.locator(".exp-hint")).toContainText("已选择 1 / 3 条");
   expect(Math.abs(layoutOne.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
   expect(layoutOne.panelHeight).toBeGreaterThan(layoutZero.panelHeight);
   expect(
@@ -1698,6 +1714,10 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await expect(equalPageOne.getByTestId("segments-panel")).toContainText(
     "集合区权重",
   );
+  await expect(
+    equalPageOne.getByTestId("segments-panel").getByTestId("segments-title"),
+  ).toHaveText("集合区权重");
+  await expect(equalPageOne.getByTestId("undo-selection")).toHaveCount(0);
   await expectEqualShares(equalPageOne, 3);
 
   await addSegments(equalPageOne, [{ start: 0, end: 6 }]);
