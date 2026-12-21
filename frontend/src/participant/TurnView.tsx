@@ -40,7 +40,6 @@ import type { GameBoardLayout } from "./GameBoard";
 import type { SocketStatus } from "./RoomSocket";
 import { formatClock, secondsLeft, useNow } from "./time";
 import {
-  TRIAL_INFO_MIN_SCALE,
   trialInfoPlacement,
   type TrialInfoPlacement,
 } from "./trialInfo";
@@ -222,7 +221,6 @@ export function TurnView({
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [trialInfo, setTrialInfo] = useState<TrialInfoPlacement | null>(null);
-  const inHudRef = useRef(false);
   const socketActive = socketStatus === "open";
   const clockActive = socketActive && partner.online;
   const roundKey = `${game.trialIndex}:${game.round}`;
@@ -471,9 +469,7 @@ export function TurnView({
       : latestBoard;
 
   const handleBoardLayout = useCallback((layout: GameBoardLayout) => {
-    const placement = trialInfoPlacement(layout, inHudRef.current);
-    inHudRef.current = placement.inHud;
-    setTrialInfo(placement);
+    setTrialInfo(trialInfoPlacement(layout));
   }, []);
   const beginSelectionEditIfNeeded = useCallback((): boolean => {
     if (!hasSubmitted) return true;
@@ -495,7 +491,7 @@ export function TurnView({
         initialSoldiersB={game.initialSoldiersB}
         reinforcementA={game.reinforcementA}
         reinforcementB={game.reinforcementB}
-        scale={trialInfo.inHud ? TRIAL_INFO_MIN_SCALE : trialInfo.scale}
+        scale={trialInfo.scale}
         className="exp-trial-info"
       />
     );
@@ -793,13 +789,7 @@ export function TurnView({
             </span>
           </span>
         </div>
-        <div
-          className={
-            trialInfo?.inHud === true
-              ? "exp-hud-right exp-hud-has-trial-info"
-              : "exp-hud-right"
-          }
-        >
+        <div className="exp-hud-right">
           <span className="exp-hud-role">你是玩家 {role === 1 ? "○" : "◇"}</span>
           <span className="exp-hud-partner" data-testid="hud-partner">
             <span
@@ -812,9 +802,6 @@ export function TurnView({
           </span>
           {canExit ? (
             <ExitControl onConfirm={onExit} disabled={exitPending} />
-          ) : null}
-          {trialInfo?.inHud === true ? (
-            <div className="exp-hud-trial-info">{trialInfoBadge}</div>
           ) : null}
         </div>
       </div>
@@ -844,9 +831,7 @@ export function TurnView({
               warCells={legacyWarCells}
               flashKey={flashKey}
               disabled={result !== null || snapshotDisplayLocked || !socketActive || exitPending}
-              topRightOverlay={
-                trialInfo !== null && !trialInfo.inHud ? trialInfoBadge : null
-              }
+              topRightOverlay={trialInfoBadge}
               resultAnimation={resultAnimation}
               animationPaused={result !== null && !clockActive}
               ariaLabel={boardAriaLabel}

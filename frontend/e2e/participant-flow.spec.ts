@@ -140,7 +140,10 @@ async function expectBadge(page: Page, a: number, b: number): Promise<void> {
   }
   const badgeText = await badge.evaluate((element) => element.textContent?.trim());
   expect(badgeText).toBe(`+${a}+${b}`);
-
+  await expect(page.locator(".exp-hud [data-testid='trial-info-badge']")).toHaveCount(0);
+  await expect(
+    page.locator(".exp-board-top-right [data-testid='trial-info-badge']"),
+  ).toHaveCount(1);
   const badgeBox = await badge.boundingBox();
   const boardBox = await page.getByTestId("game-canvas").boundingBox();
   if (badgeBox === null || boardBox === null) {

@@ -296,6 +296,7 @@
 }
 
 .exp-game-main .exp-board-wrap {
+  position: static;
   min-width: 0;
 }
 
@@ -505,22 +506,6 @@
 
 .exp-trial-info {
   flex: 0 0 auto;
-}
-
-.exp-hud-trial-info {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-}
-
-.exp-hud-has-trial-info {
-  flex-wrap: wrap;
-}
-
-@media (max-width: 720px) {
-  .exp-hud-trial-info {
-    margin-left: auto;
-  }
 }
 
 .exp-war-cell {
