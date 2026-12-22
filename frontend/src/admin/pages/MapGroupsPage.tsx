@@ -809,44 +809,10 @@ function latestBalancedPublishedProfileEntry(
   return entries[0] ?? null;
 }
 
-function latestExperimentRuleEntry(
-  profiles: GameRuleProfileGroup[],
-): RuleEntry | null {
-  const entries = profiles.flatMap((profile) =>
-    profile.versions
-      .filter(
-        (version) =>
-          version.status === "published" &&
-          version.selectionMode === "continuous" &&
-          version.selectionLimit === 3 &&
-          version.weightMode === "player" &&
-          version.logisticsMode === "dynamic6",
-      )
-      .map((version) => ({ profile, version })),
-  );
-  entries.sort((left, right) => {
-    const byTime = publishedTime(right.version).localeCompare(
-      publishedTime(left.version),
-    );
-    if (byTime !== 0) return byTime;
-    if (left.profile.name !== right.profile.name) {
-      return left.profile.name.localeCompare(right.profile.name, "zh-CN");
-    }
-    return right.version.version - left.version.version;
-  });
-  return entries[0] ?? null;
-}
-
 function experimentPresetMissingMessages(
   profileEntry: ProfileEntry | null,
-  ruleEntry: RuleEntry | null,
 ): string[] {
   const messages: string[] = [];
-  if (ruleEntry === null) {
-    messages.push(
-      "缺少已发布的连续集合区、每回合最多 3 条、玩家调整权重、动态耗损（距离常数 6）的游戏规则方案，请先在“游戏规则”页创建并发布。",
-    );
-  }
   if (profileEntry === null) {
     messages.push(
       "缺少已发布且所有行均为 A/B 10:10 的兵力配置方案，请先在“兵力方案”页创建并发布方案。",
@@ -987,14 +953,7 @@ export function MapGroupsPage() {
     () => latestBalancedPublishedProfileEntry(profiles),
     [profiles],
   );
-  const presetRuleEntry = useMemo(
-    () => latestExperimentRuleEntry(gameRuleProfiles),
-    [gameRuleProfiles],
-  );
-  const presetMissingMessages = experimentPresetMissingMessages(
-    presetProfileEntry,
-    presetRuleEntry,
-  );
+  const presetMissingMessages = experimentPresetMissingMessages(presetProfileEntry);
 
   const applyVersion = useCallback((version: MapGroupVersion) => {
     editSessionRef.current += 1;
@@ -1555,13 +1514,19 @@ export function MapGroupsPage() {
   function applyExperimentPreset(preset: ExperimentMapPreset) {
     if (readOnly || !isNew) return;
     const profileEntry = presetProfileEntry;
-    const ruleEntry = presetRuleEntry;
-    if (profileEntry === null || ruleEntry === null) {
-      const messages = experimentPresetMissingMessages(profileEntry, ruleEntry);
+    if (profileEntry === null) {
+      const messages = experimentPresetMissingMessages(profileEntry);
       setValidationErrors(messages);
-      notify(messages[0] ?? "缺少已发布的规则方案或兵力方案", "error");
+      notify(messages[0] ?? "缺少已发布的兵力方案", "error");
       return;
     }
+    const ruleEntry = ruleBound
+      ? selectedRuleEntry
+      : preferredRuleEntry(gameRuleProfiles);
+    const ruleVersionId = ruleBound
+      ? form.ruleVersionId
+      : ruleEntry?.version.id ?? "";
+    const rule = ruleEntry ? ruleFromEntry(ruleEntry.version) : null;
     const total = EXPERIMENT_ROWS * EXPERIMENT_COLS;
     const divider: DividerDraft =
       preset.river === "none"
@@ -1582,8 +1547,8 @@ export function MapGroupsPage() {
       ...newFormState(
         profileEntry.version.id,
         profileEntry.version.formalTrials,
-        ruleEntry.version.id,
-        ruleFromEntry(ruleEntry.version),
+        ruleVersionId,
+        rule,
       ),
       mode: "both",
       rowsText: String(EXPERIMENT_ROWS),

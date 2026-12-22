@@ -79,7 +79,7 @@ interface SavedMapGroup {
   }[];
 }
 
-test("三个 7×7 草地预设只填入可编辑配置并绑定同一规则与均势兵力方案", async ({
+test("三个 7×7 草地预设只填入背景配置并沿用当前规则与均势兵力方案", async ({
   page,
   request,
   baseURL,
@@ -90,7 +90,7 @@ test("三个 7×7 草地预设只填入可编辑配置并绑定同一规则与�
   const rule = await createGameRuleProfile(request, baseURL, {
     name: `预设绑定规则-${Date.now()}`,
     selectionMode: "continuous",
-    selectionLimit: 3,
+    selectionLimit: 2,
     weightMode: "player",
     logisticsMode: "dynamic6",
   });
@@ -130,6 +130,8 @@ test("三个 7×7 草地预设只填入可编辑配置并绑定同一规则与�
     await expect(
       page.getByTestId("map-group-experiment-presets"),
     ).toBeVisible();
+    await page.getByTestId("map-group-game-rule").selectOption(rule.id);
+    await expect(page.getByTestId("map-group-game-rule")).toHaveValue(rule.id);
 
     const postsBeforePreset = mapGroupPostCount;
     await page
@@ -183,7 +185,7 @@ test("三个 7×7 草地预设只填入可编辑配置并绑定同一规则与�
     );
     const ruleSummary = page.getByTestId("map-group-rule-summary");
     await expect(ruleSummary).toContainText("连续集合区");
-    await expect(ruleSummary).toContainText("每回合最多 3 条");
+    await expect(ruleSummary).toContainText("每回合最多 2 条");
     await expect(ruleSummary).toContainText("玩家调整权重");
     await expect(ruleSummary).toContainText("动态耗损（距离常数 6）");
     await expect(page.getByTestId("map-group-game-rule")).toHaveValue(rule.id);
@@ -273,7 +275,7 @@ test("三个 7×7 草地预设只填入可编辑配置并绑定同一规则与�
     expect(group.gameRuleProfile).toMatchObject({
       versionId: rule.id,
       selectionMode: "continuous",
-      selectionLimit: 3,
+      selectionLimit: 2,
       weightMode: "player",
       logisticsMode: "dynamic6",
     });
