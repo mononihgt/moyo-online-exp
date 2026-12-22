@@ -15,21 +15,22 @@
     },
     {
       "id": "q2",
-      "prompt": "如何选择和取消一个集合区？",
+      "prompt": "如何设置一个连续集合区？",
       "options": [
-        {"value": "right_right", "label": "鼠标右键选择，鼠标右键取消"},
-        {"value": "right_left", "label": "鼠标右键选择，鼠标左键取消"},
-        {"value": "left_left", "label": "鼠标左键选择，鼠标左键取消"},
-        {"value": "left_right", "label": "鼠标左键选择，鼠标右键取消"}
+        {"value": "same_line", "label": "鼠标左键依次点击起点和终点，两点在同一行或同一列"},
+        {"value": "any_two", "label": "鼠标左键依次点击起点和终点，两点可以在地图任意位置"},
+        {"value": "right_click", "label": "鼠标右键依次点击起点和终点，两点在同一行或同一列"},
+        {"value": "single_click", "label": "鼠标左键单击一个格子即可"}
       ],
-      "correctValue": "left_left"
+      "correctValue": "same_line",
+      "explanation": "先左键点击起点，再点击同一行或同一列的格子作为终点；两次点击同一格可选单格集合区。鼠标右键可取消未完成的起点或删除最后一条集合区。"
     },
     {
       "id": "q3",
       "prompt": "回合内，如果自己已经点击确认选择，对方还没提交，自己想修改选择，此时应该：",
       "options": [
         {"value": "wait", "label": "无法修改，等待对方确认，回合结算"},
-        {"value": "direct", "label": "直接在地图上进行操作，操作完后重新点击确认选择"},
+        {"value": "direct", "label": "直接在地图上进行操作，操作完后点击确认修改"},
         {"value": "button", "label": "点击某个按钮后开始修改"}
       ],
       "correctValue": "direct"
@@ -55,18 +56,18 @@
         {"value": "five", "label": "5个"},
         {"value": "unlimited", "label": "没有限制，整个地图都可以选择"}
       ],
-      "correctValue": "unlimited",
-      "explanation": "单个回合内集合区的数量和位置没有限制，已占领、未占领和对方占领的格子都可以选择。"
+      "correctValue": "two",
+      "explanation": "每回合最多选择2个连续集合区；每个集合区是同一行或同一列的一段连续格子。"
     },
     {
       "id": "q6",
-      "prompt": "地图上不同的领地（有树/没树）在兵力增长、战争、集合区选择上有区别吗？",
+      "prompt": "地图上的河流在兵力增长、战争、集合区选择上有区别吗？",
       "options": [
         {"value": "no_difference", "label": "没区别"},
         {"value": "difference", "label": "有区别"}
       ],
       "correctValue": "no_difference",
-      "explanation": "地图由程序随机生成，草地和树的格子完全等价，规则相同。"
+      "explanation": "河流只作为地图背景，不参与移动、选择、交战、损耗或收益，所有格子的规则相同。"
     },
     {
       "id": "q7",
