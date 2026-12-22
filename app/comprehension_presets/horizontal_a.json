@@ -1,6 +1,6 @@
 {
   "key": "horizontal_a",
-  "label": "横向边界 A 版理解测验",
+  "label": "连续集合区理解测验",
   "questions": [
     {
       "id": "q1",
@@ -12,28 +12,6 @@
       ],
       "correctValue": "max_soldiers",
       "explanation": "游戏目的是合理分配士兵、减少战争损耗，使对局结束时己方士兵总量最多；双方收益独立计算，进攻和防守只是手段。"
-    },
-    {
-      "id": "q2",
-      "prompt": "如何设置一个连续集合区？",
-      "options": [
-        {"value": "same_line", "label": "鼠标左键依次点击起点和终点，两点在同一行或同一列"},
-        {"value": "any_two", "label": "鼠标左键依次点击起点和终点，两点可以在地图任意位置"},
-        {"value": "right_click", "label": "鼠标右键依次点击起点和终点，两点在同一行或同一列"},
-        {"value": "single_click", "label": "鼠标左键单击一个格子即可"}
-      ],
-      "correctValue": "same_line",
-      "explanation": "先左键点击起点，再点击同一行或同一列的格子作为终点；两次点击同一格可选单格集合区。鼠标右键可取消未完成的起点或删除最后一条集合区。"
-    },
-    {
-      "id": "q3",
-      "prompt": "回合内，如果自己已经点击确认选择，对方还没提交，自己想修改选择，此时应该：",
-      "options": [
-        {"value": "wait", "label": "无法修改，等待对方确认，回合结算"},
-        {"value": "direct", "label": "直接在地图上进行操作，操作完后点击确认修改"},
-        {"value": "button", "label": "点击某个按钮后开始修改"}
-      ],
-      "correctValue": "direct"
     },
     {
       "id": "q4",
@@ -61,13 +39,13 @@
     },
     {
       "id": "q6",
-      "prompt": "地图上的河流在兵力增长、战争、集合区选择上有区别吗？",
+      "prompt": "地图背景不同的格子，在兵力增长、战争和集合区选择上有区别吗？",
       "options": [
         {"value": "no_difference", "label": "没区别"},
         {"value": "difference", "label": "有区别"}
       ],
       "correctValue": "no_difference",
-      "explanation": "河流只作为地图背景，不参与移动、选择、交战、损耗或收益，所有格子的规则相同。"
+      "explanation": "所有格子的规则相同。地图背景不影响选择、移动、交战、耗损或收益。"
     },
     {
       "id": "q7",
@@ -79,7 +57,7 @@
       "correctValue": "circle",
       "imageFile": "q7.png",
       "hint": "比较双方进入战争格的兵力总数。",
-      "explanation": "○ 的左上 30 与左中 20 共 50 兵力进入战争格，◇ 只有 40；50 大于 40，○ 占领。"
+      "explanation": "○ 在左中格集结了 50 名士兵，◇ 有 40 名士兵进入该格，○ 占领该格的概率更大。"
     },
     {
       "id": "q8",
@@ -92,6 +70,28 @@
       "imageFile": "q8.png",
       "hint": "注意 ○ 把左中的兵力撤到了左上。",
       "explanation": "○ 将集合区设在左上，左中的 30 兵力撤到左上，左中只剩 ◇ 的 20 兵力进入，因此 ◇ 占领。"
+    },
+    {
+      "id": "q2",
+      "prompt": "如何设置一个连续集合区？",
+      "options": [
+        {"value": "same_line", "label": "鼠标左键依次点击起点和终点，两点在同一行或同一列"},
+        {"value": "any_two", "label": "鼠标左键依次点击起点和终点，两点可以在地图任意位置"},
+        {"value": "right_click", "label": "鼠标右键依次点击起点和终点，两点在同一行或同一列"},
+        {"value": "single_click", "label": "鼠标左键单击一个格子即可"}
+      ],
+      "correctValue": "same_line",
+      "explanation": "先左键点击起点，再点击同一行或同一列的格子作为终点；两次点击同一格可选单格集合区。鼠标右键可取消未完成的起点或删除最后一条集合区。"
+    },
+    {
+      "id": "q3",
+      "prompt": "回合内，如果自己已经点击确认选择，对方还没提交，自己想修改选择，此时应该：",
+      "options": [
+        {"value": "wait", "label": "无法修改，等待对方确认，回合结算"},
+        {"value": "direct", "label": "直接在地图上进行操作，操作完后点击确认修改"},
+        {"value": "button", "label": "点击某个按钮后开始修改"}
+      ],
+      "correctValue": "direct"
     },
     {
       "id": "q9",

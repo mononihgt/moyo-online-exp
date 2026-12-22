@@ -137,6 +137,7 @@ def test_builtin_comprehension_preset_resolves_role_answers():
         (preset_dir / "horizontal_a.json").read_text(encoding="utf-8")
     )
     assert len(payload["questions"]) == 9
+    assert [q.get("imageFile") for q in payload["questions"][4:6]] == ["q7.png", "q8.png"]
     for role, expected_shape in ((1, "circle"), (2, "diamond")):
         questions = copy.deepcopy(payload["questions"])
         for question in questions:

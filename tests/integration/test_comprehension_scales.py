@@ -305,8 +305,9 @@ def test_instruction_copy_and_preset_materialize(server):
     assert by_id_a["q7"]["imageAssetId"] == by_id_b["q7"]["imageAssetId"]
     assert (
         by_id_a["q7"]["imageAssetId"]
-        == role_a_repeat["questions"][6]["imageAssetId"]
+        == role_a_repeat["questions"][4]["imageAssetId"]
     )
+    assert by_id_a["q8"]["imageAssetId"] == role_a_repeat["questions"][5]["imageAssetId"]
     materialized = create_instruction(
         admin,
         map_group["id"],
