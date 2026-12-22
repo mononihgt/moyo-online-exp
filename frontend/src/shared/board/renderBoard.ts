@@ -391,7 +391,7 @@ function drawPiece(
   alpha: number,
 ): void {
   if (alpha <= 0) return;
-  const radius = cellSize * 0.31;
+  const radius = cellSize * 0.34;
   const fontSize = Math.max(10, cellSize * 0.19);
   context.save();
   context.globalAlpha *= alpha;
@@ -409,7 +409,7 @@ function drawPiece(
     context.lineTo(centerX - radius, centerY);
     context.closePath();
   }
-  context.lineWidth = 1.5;
+  context.lineWidth = 1.8;
   context.strokeStyle = ink;
   context.lineJoin = "round";
   context.stroke();
