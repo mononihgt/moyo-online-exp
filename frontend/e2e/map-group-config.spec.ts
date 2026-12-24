@@ -101,11 +101,14 @@ test("地图组绑定游戏规则、配置草地与分割图层并预览", async
   );
 
   await expect(page.getByTestId("map-group-preview-segments")).toBeVisible();
-  await page.getByTestId("map-group-preview-segment-weight-0").fill("70");
-  await page.getByTestId("map-group-preview-segment-weight-1").fill("30");
+  const firstWeight = page.getByTestId("map-group-preview-segment-weight-0");
+  const secondWeight = page.getByTestId("map-group-preview-segment-weight-1");
+  await firstWeight.fill("70");
+  await expect(secondWeight).toHaveValue("30");
+  await secondWeight.fill("100");
+  await expect(firstWeight).toHaveValue("0");
   const percentages = page.locator(".admin-map-preview-segment-percent");
-  await expect(percentages.nth(0)).toContainText("70%");
-  await expect(percentages.nth(1)).toContainText("30%");
+  await expect(percentages).toHaveText(["%", "%"]);
 
   await page.getByTestId("map-group-divider-type").selectOption("image");
   const badChooserPromise = page.waitForEvent("filechooser");

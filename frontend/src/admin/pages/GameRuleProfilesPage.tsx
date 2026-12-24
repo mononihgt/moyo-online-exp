@@ -847,7 +847,7 @@ export function GameRuleProfilesPage() {
                     <dd>
                       {draft.selectionMode === "continuous"
                         ? draft.weightMode === "player"
-                          ? "每条输入非负整数权重，至少一条大于零，按权重总和归一化"
+                          ? "直接输入整数百分比，其他集合区自动调整，合计为 100%"
                           : "每条等权，不显示权重输入"
                         : "逐格选择不使用权重"}
                     </dd>

@@ -311,26 +311,12 @@ function parsePositiveInteger(value: string): number | null {
   return parsed;
 }
 
-function parseNonNegativeInteger(value: string): number | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) return null;
-  return parsed;
-}
-
 function parseGrassSeed(value: string): number | null {
   const trimmed = value.trim();
   if (trimmed === "") return null;
   const parsed = Number(trimmed);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 2147483647) return null;
   return parsed;
-}
-
-function formatPercent(value: number | null): string {
-  if (value === null) return "—";
-  const rounded = (value * 100).toFixed(1).replace(/\.0$/, "");
-  return `${rounded}%`;
 }
 
 interface TimingCase {
@@ -1231,27 +1217,15 @@ export function MapGroupsPage() {
     return map;
   }, [previewSegments]);
 
-  const previewWeightNumbers = previewWeights.map(parseNonNegativeInteger);
   const previewWeightMode =
     ruleBound && activeRule && activeRule.selectionMode === "continuous"
       ? activeRule.weightMode
       : null;
-  const previewWeightSum = previewWeightNumbers.reduce<number>(
-    (sum, value) => sum + (value ?? 0),
-    0,
-  );
-  const previewWeightsValid =
-    previewWeightMode === "equal"
-      ? true
-      : previewWeightNumbers.every((value) => value !== null) &&
-        previewWeightSum > 0;
-  const previewNormalizedWeights = previewSegments.map((_, index) => {
-    if (previewWeightMode === "equal") {
-      return 1 / Math.max(1, previewSegments.length);
-    }
-    if (!previewWeightsValid || previewWeightSum <= 0) return null;
-    return (previewWeightNumbers[index] ?? 0) / previewWeightSum;
-  });
+  const updatePreviewWeight = (index: number, value: string) => {
+    if (value !== "" && (!/^\d+$/.test(value) || Number(value) > 100)) return;
+    const other = value === "" ? "" : String(100 - Number(value));
+    setPreviewWeights(index === 0 ? [value, other] : [other, value]);
+  };
   const timingCases = settlementTimingCases(
     form.presentation,
     activeRule?.logisticsMode ?? "off",
@@ -3486,27 +3460,21 @@ export function MapGroupsPage() {
                                   className="admin-input admin-num-input admin-map-segment-weight"
                                   type="number"
                                   min="0"
+                                  max="100"
                                   step="1"
                                   value={previewWeights[index]}
                                   onChange={(event) =>
-                                    setPreviewWeights((current) =>
-                                      index === 0
-                                        ? [event.target.value, current[1]]
-                                        : [current[0], event.target.value],
-                                    )
+                                    updatePreviewWeight(index, event.target.value)
                                   }
-                                  aria-label={`线段 ${index + 1} 权重`}
+                                  aria-label={`线段 ${index + 1} 权重百分比`}
                                   data-testid={`map-group-preview-segment-weight-${index}`}
                                 />
                               ) : null}
                               <span className="admin-map-preview-segment-percent">
-                                {formatPercent(previewNormalizedWeights[index] ?? null)}
+                                {previewWeightMode === "player" ? "%" : `${100 / previewSegments.length}%`}
                               </span>
                             </div>
                           ))}
-                          {previewWeightMode === "player" && !previewWeightsValid ? (
-                            <p className="admin-hint">至少一条线段权重大于零。</p>
-                          ) : null}
                         </div>
                       ) : null}
                       <div

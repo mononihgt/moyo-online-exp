@@ -833,6 +833,7 @@ async function expectSelectionCount(
 ): Promise<void> {
   const panel = page.getByTestId("segments-panel");
   await expect(panel).not.toContainText("已选择");
+  await expect(panel).not.toContainText("归一化");
   await expect(panel.getByText("集合区权重", { exact: true })).toHaveCount(1);
   await expect(panel.getByRole("listitem")).toHaveCount(count);
   await expect(page.getByTestId("game-canvas")).toHaveAttribute(
@@ -841,38 +842,30 @@ async function expectSelectionCount(
   );
 }
 
-async function fillWeights(page: Page, weights: number[]): Promise<void> {
-  const inputs = page.getByRole("spinbutton");
-  await expect(inputs).toHaveCount(weights.length, { timeout: 10000 });
-  for (let index = 0; index < weights.length; index += 1) {
-    await inputs.nth(index).fill(String(weights[index]));
+function weightInputs(page: Page) {
+  return page.getByRole("spinbutton");
+}
+
+async function expectWeightValues(
+  page: Page,
+  values: string[],
+): Promise<void> {
+  const inputs = weightInputs(page);
+  await expect(inputs).toHaveCount(values.length, { timeout: 10000 });
+  for (let index = 0; index < values.length; index += 1) {
+    await expect(inputs.nth(index)).toHaveValue(values[index]);
   }
 }
 
-async function expectPercentages(page: Page, percentages: number[]): Promise<void> {
+async function expectEqualPercentages(
+  page: Page,
+  percentages: (string | RegExp)[],
+): Promise<void> {
   const ratios = page.locator('[data-testid^="segment-ratio-"]');
   await expect(ratios).toHaveCount(percentages.length, { timeout: 10000 });
   for (let index = 0; index < percentages.length; index += 1) {
-    await expect(ratios.nth(index)).toHaveText(
-      `归一化后的权重：${percentages[index]}%`,
-    );
+    await expect(ratios.nth(index)).toHaveText(percentages[index]);
   }
-}
-
-async function expectEqualShares(page: Page, count: number): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const ratios = await page
-          .locator('[data-testid^="segment-ratio-"]')
-          .allInnerTexts();
-        return ratios.filter((text) =>
-          /^归一化后的权重：\s*33(?:\.\d+)?\s*%$/.test(text.trim()),
-        ).length;
-      },
-      { timeout: 10000 },
-    )
-    .toBeGreaterThanOrEqual(count);
 }
 
 async function measureGameLayout(page: Page): Promise<{
@@ -907,7 +900,8 @@ async function expectFreshTurn(page: Page): Promise<void> {
   const button = page.getByTestId("confirm-selection");
   await expect(button).toHaveText("确认选择", { timeout: 10000 });
   await expect(button).toBeDisabled();
-  await expect(page.getByRole("spinbutton")).toHaveCount(0);
+  await expect(weightInputs(page)).toHaveCount(0);
+  await expect(page.locator('[data-testid^="segment-ratio-"]')).toHaveCount(0);
 }
 
 async function installRoundTiming(page: Page): Promise<void> {
@@ -1375,9 +1369,14 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   await expect(playerPageOne.getByTestId("undo-selection")).toHaveCount(0);
   await expect(segmentPanel).toContainText("集合区权重");
   await expect(segmentPanel).not.toContainText("→");
-  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
-    "归一化后的权重：100%",
-  );
+  await expect(segmentPanel).not.toContainText("归一化");
+  await expectWeightValues(playerPageOne, ["100"]);
+  await expect(weightInputs(playerPageOne).nth(0)).not.toBeEditable();
+  await expect(
+    segmentPanel.locator('[data-testid^="segment-ratio-"]'),
+  ).toHaveCount(0);
+  await expect(segmentPanel.locator(".exp-weight-unit")).toHaveCount(1);
+  await expect(segmentPanel.locator(".exp-weight-unit")).toHaveText("%");
   const layoutOne = await measureGameLayout(playerPageOne);
   await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择1个集合区");
   expect(Math.abs(layoutOne.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
@@ -1391,24 +1390,34 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   const indices = segmentPanel.locator(".exp-segment-index");
   await expect(indices).toHaveText(["1", "2"]);
   await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择2个集合区");
+  await expectWeightValues(playerPageOne, ["50", "50"]);
+  await expect(
+    segmentPanel.locator('[data-testid^="segment-ratio-"]'),
+  ).toHaveCount(0);
+  await expect(segmentPanel.locator(".exp-weight-unit")).toHaveCount(2);
+  await expect(segmentPanel.locator(".exp-weight-unit")).toHaveText(["%", "%"]);
+  const playerInputs = weightInputs(playerPageOne);
+  await expect(playerInputs.nth(0)).toHaveAccessibleName(/1/);
+  await expect(playerInputs.nth(1)).toHaveAccessibleName(/2/);
   for (const n of [1, 2]) {
     const controls = [
       indices.nth(n - 1),
       segmentPanel.getByTestId(`segment-weight-${n}`),
+      segmentPanel.locator(".exp-weight-unit").nth(n - 1),
       segmentPanel.getByRole("button", { name: `删除第 ${n} 条` }),
     ];
-    const ratio = segmentPanel.getByTestId(`segment-ratio-${n}`);
-    const boxes = await Promise.all([...controls, ratio].map(async (item) => {
+    const boxes = await Promise.all(controls.map(async (item) => {
       const box = await item.boundingBox();
       if (!box) throw new Error("集合区权重控件不可见");
       return box;
     }));
-    const [index, input, remove, share] = boxes;
+    const [index, input, unit, remove] = boxes;
     expect(index.x + index.width).toBeLessThanOrEqual(input.x);
-    expect(input.x + input.width).toBeLessThanOrEqual(remove.x);
-    for (const box of [index, input, remove]) {
-      expect(Math.abs(box.y + box.height / 2 - input.y - input.height / 2)).toBeLessThanOrEqual(1);
-      expect(share.y).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(input.x + input.width).toBeLessThanOrEqual(unit.x);
+    expect(unit.x + unit.width).toBeLessThanOrEqual(remove.x);
+    const centerY = input.y + input.height / 2;
+    for (const box of boxes) {
+      expect(Math.abs(box.y + box.height / 2 - centerY)).toBeLessThanOrEqual(1);
     }
   }
   // 交叉选区的起始格仅边框使用卡片的纯色，格内左上角应透出地表。
@@ -1437,12 +1446,22 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       { segments: CROSS_SEGMENTS, rows: ROWS, cols: COLS },
     ),
   ).toEqual(colors.map((border) => ({ border, cornerMatchesBorder: false })));
-  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
-    "归一化后的权重：50%",
-  );
-  await expect(playerPageOne.getByTestId("segment-ratio-2")).toHaveText(
-    "归一化后的权重：50%",
-  );
+  // 两条：修改任意一条，另一条立即补足 100；空值和非法输入禁止提交。
+  await playerInputs.nth(0).fill("70");
+  await expectWeightValues(playerPageOne, ["70", "30"]);
+  await playerInputs.nth(1).fill("20");
+  await expectWeightValues(playerPageOne, ["80", "20"]);
+  await playerInputs.nth(0).fill("70");
+  await expectWeightValues(playerPageOne, ["70", "30"]);
+  const playerButtonOne = playerPageOne.getByTestId("confirm-selection");
+  await expect(playerButtonOne).toBeEnabled();
+  for (const invalid of ["", "101", "-1", "1.5"]) {
+    await playerInputs.nth(0).fill(invalid);
+    await expect(playerButtonOne).toBeDisabled();
+  }
+  await playerInputs.nth(0).fill("70");
+  await expectWeightValues(playerPageOne, ["70", "30"]);
+  await expect(playerButtonOne).toBeEnabled();
   const layoutTwo = await measureGameLayout(playerPageOne);
   expect(Math.abs(layoutTwo.panelTop - layoutZero.panelTop)).toBeLessThanOrEqual(1);
   expect(layoutTwo.panelHeight).toBeGreaterThan(layoutOne.panelHeight);
@@ -1450,17 +1469,10 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     Math.abs(layoutTwo.boardCenter - layoutTwo.mainCenter),
   ).toBeLessThanOrEqual(1);
 
+  // 三条：均分余数按顺序给前几条；编辑时其余按原占比最大余数分配；其余全零时均分。
   await addSegments(playerPageOne, [{ start: 0, end: 6 }]);
   await expectSelectionCount(playerPageOne, 3, 3);
-  await expect(playerPageOne.getByTestId("segment-ratio-1")).toHaveText(
-    "归一化后的权重：33%",
-  );
-  await expect(playerPageOne.getByTestId("segment-ratio-2")).toHaveText(
-    "归一化后的权重：33%",
-  );
-  await expect(playerPageOne.getByTestId("segment-ratio-3")).toHaveText(
-    "归一化后的权重：33%",
-  );
+  await expectWeightValues(playerPageOne, ["34", "33", "33"]);
   const layoutThree = await measureGameLayout(playerPageOne);
   expect(
     Math.abs(layoutThree.panelTop - layoutZero.panelTop),
@@ -1469,18 +1481,48 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   expect(
     Math.abs(layoutThree.boardCenter - layoutThree.mainCenter),
   ).toBeLessThanOrEqual(1);
+  const playerInputsThree = weightInputs(playerPageOne);
+  await playerInputsThree.nth(0).fill("60");
+  await expectWeightValues(playerPageOne, ["60", "20", "20"]);
+  await playerInputsThree.nth(0).fill("100");
+  await expectWeightValues(playerPageOne, ["100", "0", "0"]);
+  await playerInputsThree.nth(1).focus();
+  await playerInputsThree.nth(0).focus();
+  await playerInputsThree.nth(0).fill("0");
+  await expectWeightValues(playerPageOne, ["0", "50", "50"]);
+  await expect(playerButtonOne).toBeEnabled();
+
+  // 删除后重新均分，三条为 34/33/33。
+  await playerPageOne
+    .getByRole("button", { name: "删除第 3 条" })
+    .click();
+  await expectSelectionCount(playerPageOne, 2, 3);
+  await expectWeightValues(playerPageOne, ["50", "50"]);
+  await addSegments(playerPageOne, [{ start: 0, end: 6 }]);
+  await expectSelectionCount(playerPageOne, 3, 3);
+  await expectWeightValues(playerPageOne, ["34", "33", "33"]);
+
+  // 逐个键入多位数时，其余比例按聚焦时的 34/33 计算，不随中间结果漂移。
+  const thirdInput = weightInputs(playerPageOne).nth(2);
+  await thirdInput.focus();
+  await thirdInput.fill("");
+  await expect(playerButtonOne).toBeDisabled();
+  await thirdInput.press("1");
+  await expectWeightValues(playerPageOne, ["50", "49", "1"]);
+  await expect(playerButtonOne).toBeEnabled();
+  await thirdInput.press("0");
+  await expectWeightValues(playerPageOne, ["46", "44", "10"]);
 
   await playerPageOne
     .getByRole("button", { name: "删除第 3 条" })
     .click();
   await expectSelectionCount(playerPageOne, 2, 3);
-  const playerInputs = playerPageOne.getByRole("spinbutton");
-  await expect(playerInputs).toHaveCount(2, { timeout: 10000 });
-  await expect(playerInputs.nth(0)).toHaveAccessibleName(/1/);
-  await expect(playerInputs.nth(1)).toHaveAccessibleName(/2/);
-  await fillWeights(playerPageOne, [7, 3]);
-  await expectPercentages(playerPageOne, [70, 30]);
-  const playerButtonOne = playerPageOne.getByTestId("confirm-selection");
+  await expectWeightValues(playerPageOne, ["50", "50"]);
+  const playerInputsTwo = weightInputs(playerPageOne);
+  await expect(playerInputsTwo.nth(0)).toHaveAccessibleName(/1/);
+  await expect(playerInputsTwo.nth(1)).toHaveAccessibleName(/2/);
+  await playerInputsTwo.nth(0).fill("70");
+  await expectWeightValues(playerPageOne, ["70", "30"]);
   await expect(playerButtonOne).toBeEnabled();
   await playerButtonOne.click();
   await expect(playerButtonOne).toHaveText("若要修改，请直接操作地图");
@@ -1492,8 +1534,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     playerRoom.id,
     playerKeys.keyOne,
     [
-      { start: 22, end: 26, weight: 7 },
-      { start: 10, end: 38, weight: 3 },
+      { start: 22, end: 26, weight: 70 },
+      { start: 10, end: 38, weight: 30 },
     ],
   );
   expect(initialPending.selections).toEqual(CROSS_CELLS);
@@ -1506,13 +1548,10 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     timeout: 30000,
   });
   await expect(playerButtonOne).toBeDisabled();
-  await expect(playerInputs).toHaveCount(2, { timeout: 10000 });
-  await expect(playerInputs.nth(0)).toHaveValue("7");
-  await expect(playerInputs.nth(1)).toHaveValue("3");
-  await expectPercentages(playerPageOne, [70, 30]);
+  await expectWeightValues(playerPageOne, ["70", "30"]);
 
-  await fillWeights(playerPageOne, [6, 4]);
-  await expectPercentages(playerPageOne, [60, 40]);
+  await weightInputs(playerPageOne).nth(0).fill("60");
+  await expectWeightValues(playerPageOne, ["60", "40"]);
   await expect(playerPageOne.locator(".exp-hint")).toHaveText("已选择2个集合区");
   await expect(playerButtonOne).toHaveText("确认修改");
   await expect(playerButtonOne).toBeEnabled();
@@ -1526,8 +1565,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     playerRoom.id,
     playerKeys.keyOne,
     [
-      { start: 22, end: 26, weight: 6 },
-      { start: 10, end: 38, weight: 4 },
+      { start: 22, end: 26, weight: 60 },
+      { start: 10, end: 38, weight: 40 },
     ],
   );
   expect(modifiedPending.normalizedWeights?.[0]).toBeCloseTo(0.6, 10);
@@ -1543,12 +1582,11 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     timeout: 30000,
   });
   await expect(playerButtonOne).toBeDisabled();
-  await expect(playerInputs).toHaveCount(2, { timeout: 10000 });
-  await expect(playerInputs.nth(0)).toHaveValue("6");
-  await expect(playerInputs.nth(1)).toHaveValue("4");
-  await expectPercentages(playerPageOne, [60, 40]);
+  await expectWeightValues(playerPageOne, ["60", "40"]);
+  await expect(segmentPanel.locator(".exp-weight-unit")).toHaveCount(2);
+  await expect(segmentPanel).not.toContainText("归一化");
 
-  await expect(playerPageTwo.getByRole("spinbutton")).toHaveCount(0);
+  await expect(weightInputs(playerPageTwo)).toHaveCount(0);
   await expect(playerPageTwo.getByTestId("confirm-selection")).toHaveText(
     "确认选择",
   );
@@ -1558,10 +1596,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await addSegments(playerPageTwo, CROSS_SEGMENTS);
   await expectSelectionCount(playerPageTwo, 2, 3);
-  const partnerInputs = playerPageTwo.getByRole("spinbutton");
-  await expect(partnerInputs).toHaveCount(2, { timeout: 10000 });
-  await fillWeights(playerPageTwo, [1, 1]);
-  await expectPercentages(playerPageTwo, [50, 50]);
+  await expectWeightValues(playerPageTwo, ["50", "50"]);
+  await expect(playerPageTwo.locator(".exp-weight-unit")).toHaveCount(2);
   await clickConfirm(playerPageTwo);
   const playerButtonTwo = playerPageTwo.getByTestId("confirm-selection");
   await expect(playerButtonTwo).toHaveText("若要修改，请直接操作地图");
@@ -1581,12 +1617,12 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   expect(playerRoundOne.hasLoss).toBe(true);
   expect(playerRoundOne.expectedMs).toBe(4300);
   expect(playerRoundOne.turn.segments[playerKeys.keyOne]).toEqual([
-    { start: 22, end: 26, weight: 6 },
-    { start: 10, end: 38, weight: 4 },
+    { start: 22, end: 26, weight: 60 },
+    { start: 10, end: 38, weight: 40 },
   ]);
   expect(playerRoundOne.turn.segments[playerKeys.keyTwo]).toEqual([
-    { start: 22, end: 26, weight: 1 },
-    { start: 10, end: 38, weight: 1 },
+    { start: 22, end: 26, weight: 50 },
+    { start: 10, end: 38, weight: 50 },
   ]);
   expect(playerRoundOne.turn.normalizedWeights[playerKeys.keyOne]?.[0]).toBeCloseTo(
     0.6,
@@ -1626,8 +1662,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       expectSelectionCount(playerPageTwo, 2, 3),
     ]);
     await Promise.all([
-      expect(playerPageOne.getByRole("spinbutton")).toHaveCount(2),
-      expect(playerPageTwo.getByRole("spinbutton")).toHaveCount(2),
+      expectWeightValues(playerPageOne, ["50", "50"]),
+      expectWeightValues(playerPageTwo, ["50", "50"]),
     ]);
     if (round === 2 || round === 3) {
       // 在对方确认前，分别修改权重和仅选中新集合区起点。
@@ -1635,7 +1671,13 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       const confirmed = CROSS_SEGMENTS.map((segment) => ({ ...segment, weight: 50 }));
       await waitForPendingSubmission(request, baseURL, playerRoom.id, playerKeys.keyOne, confirmed);
       if (round === 2) {
-        await fillWeights(playerPageOne, [4, 4]);
+        // 先修改再恢复 50/50，保留“确认修改”状态并保持兵力一致。
+        const inputs = weightInputs(playerPageOne);
+        await inputs.nth(0).fill("40");
+        await expectWeightValues(playerPageOne, ["40", "60"]);
+        await expect(playerButtonOne).toBeEnabled();
+        await inputs.nth(0).fill("50");
+        await expectWeightValues(playerPageOne, ["50", "50"]);
         await expect(playerButtonOne).toBeEnabled();
       } else {
         await clickBoardCell(playerPageOne, 0, ROWS, COLS);
@@ -1648,8 +1690,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       expect(latestResolvedTurn(pendingTrial).round).toBe(round - 1);
       expect(pendingTrial.pendingTurn?.submissions?.[playerKeys.keyOne]?.segments).toEqual(confirmed);
       if (round === 2) {
-        await expect(playerInputs.nth(0)).toHaveValue("4");
-        await expect(playerInputs.nth(1)).toHaveValue("4");
+        await expectWeightValues(playerPageOne, ["50", "50"]);
       } else {
         await playerPageOne.keyboard.press("Escape");
         await expectSelectionCount(playerPageOne, 2, 3);
@@ -1673,7 +1714,7 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     expect(result.turn.selections[playerKeys.keyTwo]).toEqual(CROSS_CELLS);
     if (round === 2 || round === 3) {
       expect(result.turn.segments[playerKeys.keyOne]).toEqual(
-        CROSS_SEGMENTS.map((segment) => ({ ...segment, weight: round === 2 ? 4 : 50 })),
+        CROSS_SEGMENTS.map((segment) => ({ ...segment, weight: 50 })),
       );
     }
     if (result.hasCombat) {
@@ -1708,8 +1749,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
   );
   const exportedPlayerRoundOne = roundTurn(playerTrial, 1);
   expect(exportedPlayerRoundOne.segments[playerKeys.keyOne]).toEqual([
-    { start: 22, end: 26, weight: 6 },
-    { start: 10, end: 38, weight: 4 },
+    { start: 22, end: 26, weight: 60 },
+    { start: 10, end: 38, weight: 40 },
   ]);
   expectSubmissionTimeWithin(
     exportedPlayerRoundOne.submittedAt[playerKeys.keyOne],
@@ -1790,13 +1831,13 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await expectFreshTurn(equalPageOne);
   await expectFreshTurn(equalPageTwo);
-  await expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0);
-  await expect(equalPageTwo.getByRole("spinbutton")).toHaveCount(0);
+  await expect(weightInputs(equalPageOne)).toHaveCount(0);
+  await expect(weightInputs(equalPageTwo)).toHaveCount(0);
 
   await addSegments(equalPageOne, THREE_SEGMENTS);
   await expectSelectionCount(equalPageOne, 3, 3);
   await expect(equalPageOne.locator(".exp-hint")).toHaveText("已选择3个集合区");
-  await expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0);
+  await expect(weightInputs(equalPageOne)).toHaveCount(0);
   await expect(equalPageOne.getByTestId("segments-panel")).toContainText(
     "集合区权重",
   );
@@ -1804,11 +1845,18 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
     equalPageOne.getByTestId("segments-panel").getByTestId("segments-title"),
   ).toHaveText("集合区权重");
   await expect(equalPageOne.getByTestId("undo-selection")).toHaveCount(0);
-  await expectEqualShares(equalPageOne, 3);
+  await expectEqualPercentages(equalPageOne, [
+    "33.33%",
+    "33.33%",
+    "33.33%",
+  ]);
+  await expect(
+    equalPageOne.getByTestId("segments-panel"),
+  ).not.toContainText("归一化");
 
   await addSegments(equalPageOne, [{ start: 0, end: 6 }]);
   await expectSelectionCount(equalPageOne, 3, 3);
-  await expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0);
+  await expect(weightInputs(equalPageOne)).toHaveCount(0);
   const equalButtonOne = equalPageOne.getByTestId("confirm-selection");
   await expect(equalButtonOne).toBeEnabled();
   await equalButtonOne.click();
@@ -1817,8 +1865,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
 
   await addSegments(equalPageTwo, CROSS_SEGMENTS);
   await expectSelectionCount(equalPageTwo, 2, 3);
-  await expect(equalPageTwo.getByRole("spinbutton")).toHaveCount(0);
-  await expectPercentages(equalPageTwo, [50, 50]);
+  await expect(weightInputs(equalPageTwo)).toHaveCount(0);
+  await expectEqualPercentages(equalPageTwo, [/^50(?:\.00)?%$/, /^50(?:\.00)?%$/]);
   await clickConfirm(equalPageTwo);
   const equalButtonTwo = equalPageTwo.getByTestId("confirm-selection");
   await expect(equalButtonTwo).toHaveText("若要修改，请直接操作地图");
@@ -1883,8 +1931,8 @@ test("三个 7×7 河流条件下完成真实双人连续集合区验收", async
       expectSelectionCount(equalPageTwo, 2, 3),
     ]);
     await Promise.all([
-      expect(equalPageOne.getByRole("spinbutton")).toHaveCount(0),
-      expect(equalPageTwo.getByRole("spinbutton")).toHaveCount(0),
+      expect(weightInputs(equalPageOne)).toHaveCount(0),
+      expect(weightInputs(equalPageTwo)).toHaveCount(0),
     ]);
     await Promise.all([clickConfirm(equalPageOne), clickConfirm(equalPageTwo)]);
     const result = await resolveRoundAndCheck({

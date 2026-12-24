@@ -516,15 +516,14 @@
 
 .admin-map-preview-segment-row .admin-map-segment-weight {
   flex: 0 0 auto;
-  width: 56px;
-  max-width: 56px;
+  width: 72px;
+  max-width: 72px;
   padding-left: 8px;
   padding-right: 8px;
 }
 
 .admin-map-preview-segment-percent {
   flex: 0 0 auto;
-  min-width: 2.5rem;
   color: var(--admin-text);
   font-size: 0.75rem;
   font-weight: 600;

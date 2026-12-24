@@ -38,6 +38,13 @@ import { TURN_SELF_DISCONNECTED } from "./flowCopy";
 import { GameBoard } from "./GameBoard";
 import type { GameBoardLayout } from "./GameBoard";
 import type { SocketStatus } from "./RoomSocket";
+import {
+  evenWeightPercentages,
+  formatEvenSharePercent,
+  parseWeightPercent,
+  percentagesFromServerWeights,
+  redistributionForWeightEdit,
+} from "./segmentWeights";
 import { formatClock, secondsLeft, useNow } from "./time";
 import {
   trialInfoPlacement,
@@ -61,20 +68,6 @@ function sameCells(left: number[], right: number[]): boolean {
   );
 }
 
-function parseWeightInput(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed)) return null;
-  return parsed;
-}
-
-function defaultWeightString(count: number): string {
-  if (count <= 1) return "100";
-  if (count === 2) return "50";
-  if (count === 3) return "33";
-  return String(Math.max(1, Math.floor(100 / count)));
-}
-
 function rebalanceSegments(
   segments: SegmentDraft[],
   weightMode: WeightMode | null,
@@ -82,8 +75,11 @@ function rebalanceSegments(
   if (weightMode !== "player") {
     return segments.map((segment) => ({ ...segment, weight: "" }));
   }
-  const value = defaultWeightString(segments.length);
-  return segments.map((segment) => ({ ...segment, weight: value }));
+  const percentages = evenWeightPercentages(segments.length);
+  return segments.map((segment, index) => ({
+    ...segment,
+    weight: String(percentages[index]),
+  }));
 }
 
 function draftsFromSubmitted(
@@ -91,18 +87,28 @@ function draftsFromSubmitted(
   weightMode: WeightMode | null,
 ): SegmentDraft[] | null {
   if (segments === null || segments === undefined) return null;
-  return segments.map((segment) => ({
+  const percentages =
+    weightMode === "player"
+      ? percentagesFromServerWeights(
+          segments.map((segment) => segment.weight ?? 0),
+        )
+      : [];
+  return segments.map((segment, index) => ({
     start: segment.start,
     end: segment.end,
-    weight: weightMode === "player" ? String(segment.weight ?? 0) : "",
+    weight: weightMode === "player" ? String(percentages[index]) : "",
   }));
 }
 
 function weightsMatch(left: string, right: string): boolean {
-  const leftNumber = parseWeightInput(left);
-  const rightNumber = parseWeightInput(right);
+  const leftNumber = parseWeightPercent(left);
+  const rightNumber = parseWeightPercent(right);
   if (leftNumber === null || rightNumber === null) return left === right;
   return leftNumber === rightNumber;
+}
+
+function draftWeightValues(segments: SegmentDraft[]): number[] {
+  return segments.map((segment) => parseWeightPercent(segment.weight) ?? 0);
 }
 
 function sameDraftSegments(
@@ -116,24 +122,6 @@ function sameDraftSegments(
     if (segment.start !== other.start || segment.end !== other.end) return false;
     if (weightMode === "player") {
       return weightsMatch(segment.weight, other.weight);
-    }
-    return true;
-  });
-}
-
-function submittedMatchesDrafts(
-  submitted: SelectionSegment[],
-  drafts: SegmentDraft[],
-  weightMode: WeightMode | null,
-): boolean {
-  if (submitted.length !== drafts.length) return false;
-  return drafts.every((draft, index) => {
-    const server = submitted[index];
-    if (draft.start !== server.start || draft.end !== server.end) return false;
-    if (weightMode === "player") {
-      const draftWeight = parseWeightInput(draft.weight);
-      if (draftWeight === null || server.weight === undefined) return false;
-      return draftWeight === server.weight;
     }
     return true;
   });
@@ -231,6 +219,9 @@ export function TurnView({
   const fallbackResultKeyRef = useRef("");
   const fallbackResultStartRef = useRef(0);
   const editingLocalRef = useRef<boolean | null>(null);
+  const weightFocusRef = useRef<{ index: number; weights: number[] } | null>(
+    null,
+  );
   const applyEditingLocal = useCallback((value: boolean | null) => {
     editingLocalRef.current = value;
     setEditingLocal(value);
@@ -241,6 +232,7 @@ export function TurnView({
       syncRef.current = selectionSyncKey;
       roundRef.current = roundKey;
       applyEditingLocal(null);
+      weightFocusRef.current = null;
       if (continuous) {
         setSegments(draftsFromSubmitted(serverSubmittedSegments, weightMode) ?? []);
         setOptimisticSegments(null);
@@ -256,6 +248,7 @@ export function TurnView({
     if (roundRef.current !== roundKey) {
       roundRef.current = roundKey;
       applyEditingLocal(null);
+      weightFocusRef.current = null;
       if (continuous) {
         setSegments([]);
         setOptimisticSegments(null);
@@ -285,6 +278,7 @@ export function TurnView({
       setOptimisticSegments(null);
       setPendingStart(null);
       applyEditingLocal(null);
+      weightFocusRef.current = null;
       setHighlighted(null);
       setSelectionNotice(null);
     }
@@ -301,16 +295,20 @@ export function TurnView({
     }
   }, [continuous, optimistic, submittedCells]);
 
+  const serverDrafts = useMemo(
+    () => draftsFromSubmitted(serverSubmittedSegments, weightMode),
+    [serverSubmittedSegments, weightMode],
+  );
   useEffect(() => {
     if (
       continuous &&
       optimisticSegments !== null &&
-      serverSubmittedSegments !== null &&
-      submittedMatchesDrafts(serverSubmittedSegments, optimisticSegments, weightMode)
+      serverDrafts !== null &&
+      sameDraftSegments(serverDrafts, optimisticSegments, weightMode)
     ) {
       setOptimisticSegments(null);
     }
-  }, [continuous, optimisticSegments, serverSubmittedSegments, weightMode]);
+  }, [continuous, optimisticSegments, serverDrafts, weightMode]);
 
   const latestBoard: BoardState | null =
     result?.board ?? game.board ?? turn?.board ?? null;
@@ -346,7 +344,7 @@ export function TurnView({
     result !== null && result.autoSelected?.[roleKey] === true;
 
   const parsedWeights = useMemo(
-    () => segments.map((segment) => parseWeightInput(segment.weight)),
+    () => segments.map((segment) => parseWeightPercent(segment.weight)),
     [segments],
   );
   const weightErrors = parsedWeights.map((value) => value === null);
@@ -355,16 +353,9 @@ export function TurnView({
     (sum, value) => sum + (value ?? 0),
     0,
   );
-  const zeroSumError =
-    continuous &&
-    weightMode === "player" &&
-    segments.length > 0 &&
-    allWeightsValid &&
-    weightSum === 0;
   const playerWeightsValid =
-    weightMode !== "player" || (allWeightsValid && weightSum > 0);
+    weightMode !== "player" || (allWeightsValid && weightSum === 100);
 
-  const serverDrafts = draftsFromSubmitted(serverSubmittedSegments, weightMode);
   const baselineDrafts = optimisticSegments ?? serverDrafts;
   const hasSubmitted = continuous
     ? submitted || optimisticSegments !== null || serverSubmittedSegments !== null
@@ -530,6 +521,7 @@ export function TurnView({
     }
     if (selectionLimit !== null && segments.length >= selectionLimit) return;
     if (!beginSelectionEditIfNeeded()) return;
+    weightFocusRef.current = null;
     setSegments((current) =>
       rebalanceSegments(
         [...current, { start, end: index, weight: "" }],
@@ -557,6 +549,7 @@ export function TurnView({
     }
     if (segments.length === 0) return;
     if (!beginSelectionEditIfNeeded()) return;
+    weightFocusRef.current = null;
     setSegments((current) =>
       current.length === 0
         ? current
@@ -581,6 +574,7 @@ export function TurnView({
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
     if (segments[index] === undefined) return;
     if (!beginSelectionEditIfNeeded()) return;
+    weightFocusRef.current = null;
     setSegments((current) =>
       rebalanceSegments(
         current.filter((_, position) => position !== index),
@@ -591,15 +585,51 @@ export function TurnView({
     setSelectionNotice(null);
   };
 
+  const handleWeightFocus = (index: number) => {
+    weightFocusRef.current = {
+      index,
+      weights: draftWeightValues(segments),
+    };
+  };
+
+  const handleWeightBlur = (index: number) => {
+    if (weightFocusRef.current?.index === index) {
+      weightFocusRef.current = null;
+    }
+  };
+
   const updateWeight = (index: number, value: string) => {
     if (result !== null || snapshotDisplayLocked || !socketActive || exitPending) return;
-    if (segments[index]?.weight === value) return;
+    if (segments.length <= 1 || !segments[index] || segments[index].weight === value) return;
     if (!beginSelectionEditIfNeeded()) return;
-    setSegments((current) =>
-      current.map((segment, position) =>
-        position === index ? { ...segment, weight: value } : segment,
-      ),
+    const parsed = parseWeightPercent(value);
+    const baseline =
+      weightFocusRef.current !== null &&
+      weightFocusRef.current.index === index &&
+      weightFocusRef.current.weights.length === segments.length
+        ? weightFocusRef.current
+        : { index, weights: draftWeightValues(segments) };
+    weightFocusRef.current = baseline;
+    if (parsed === null) {
+      setSegments((current) =>
+        current.map((segment, position) =>
+          position === index ? { ...segment, weight: value } : segment,
+        ),
+      );
+      return;
+    }
+    const nextWeights = redistributionForWeightEdit(
+      baseline.weights,
+      index,
+      parsed,
     );
+    setSegments((current) => {
+      if (current.length !== nextWeights.length) return current;
+      return current.map((segment, position) => ({
+        ...segment,
+        weight: position === index ? value : String(nextWeights[position]),
+      }));
+    });
   };
 
   const withinSelectionLimit =
@@ -635,7 +665,7 @@ export function TurnView({
     const payload: SelectionSegment[] = [];
     for (const segment of segments) {
       if (weightMode === "player") {
-        const weight = parseWeightInput(segment.weight);
+        const weight = parseWeightPercent(segment.weight);
         if (weight === null) return;
         payload.push({ start: segment.start, end: segment.end, weight });
       } else {
@@ -738,18 +768,6 @@ export function TurnView({
   const boardAriaLabel = continuous
     ? `棋盘，共 ${rows} 行 ${cols} 列，连续集合区，已选择 ${segments.length} 条${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 条`}。依次点击同一行或同一列的起点和终点，右键取消起点或撤销上一条。`
     : `棋盘，共 ${rows} 行 ${cols} 列，已选择 ${selected.length} 个格子${selectionLimit === null ? "" : `，本回合最多选择 ${selectionLimit} 个格子`}。左键切换选择，右键清除选择，空格键提交。`;
-
-  const ratioText = (index: number): string => {
-    if (weightMode === "equal") {
-      if (segments.length === 0) return "";
-      return `归一化后的权重：${Math.round(100 / segments.length)}%`;
-    }
-    const value = parsedWeights[index];
-    if (value === null || value === undefined || weightSum <= 0) {
-      return "归一化后的权重：—";
-    }
-    return `归一化后的权重：${Math.round((value / weightSum) * 100)}%`;
-  };
 
   const reservedRows = selectionLimit ?? 4;
   const slotStyle: CSSProperties & { "--segment-slot-rows": string } = {
@@ -903,31 +921,50 @@ export function TurnView({
                               {index + 1}
                             </span>
                             {weightMode === "player" ? (
-                              <input
-                                type="number"
-                                min={0}
-                                step={1}
-                                inputMode="numeric"
-                                className={
-                                  invalid
-                                    ? "exp-weight-input exp-weight-input-invalid"
-                                    : "exp-weight-input"
-                                }
-                                aria-label={`第 ${index + 1} 条权重`}
-                                aria-invalid={invalid}
-                                aria-describedby={
-                                  invalid
-                                    ? `segment-weight-error-${index}`
-                                    : undefined
-                                }
-                                data-testid={`segment-weight-${index + 1}`}
-                                value={segment.weight}
-                                disabled={locked}
-                                onChange={(event) =>
-                                  updateWeight(index, event.target.value)
-                                }
-                              />
-                            ) : null}
+                              <>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step={1}
+                                  inputMode="numeric"
+                                  className={
+                                    invalid
+                                      ? "exp-weight-input exp-weight-input-invalid"
+                                      : "exp-weight-input"
+                                  }
+                                  aria-label={`第 ${index + 1} 条权重百分比`}
+                                  aria-invalid={invalid}
+                                  aria-describedby={
+                                    invalid
+                                      ? `segment-weight-error-${index}`
+                                      : undefined
+                                  }
+                                  data-testid={`segment-weight-${index + 1}`}
+                                  value={segment.weight}
+                                  readOnly={segments.length <= 1}
+                                  disabled={locked}
+                                  onFocus={() => handleWeightFocus(index)}
+                                  onBlur={() => handleWeightBlur(index)}
+                                  onChange={(event) =>
+                                    updateWeight(index, event.target.value)
+                                  }
+                                />
+                                <span
+                                  className="exp-weight-unit"
+                                  aria-hidden="true"
+                                >
+                                  %
+                                </span>
+                              </>
+                            ) : (
+                              <span
+                                className="exp-segment-ratio"
+                                data-testid={`segment-ratio-${index + 1}`}
+                              >
+                                {formatEvenSharePercent(segments.length)}
+                              </span>
+                            )}
                             <button
                               type="button"
                               className="exp-segment-remove"
@@ -939,30 +976,19 @@ export function TurnView({
                             </button>
                           </div>
                           {invalid ? (
-                            <p
+                            <span
                               id={`segment-weight-error-${index}`}
-                              className="exp-weight-error"
+                              className="exp-sr-only"
                               role="alert"
                             >
-                              权重必须是非负整数
-                            </p>
+                              请输入 0 至 100 的整数
+                            </span>
                           ) : null}
-                          <span
-                            className="exp-segment-ratio"
-                            data-testid={`segment-ratio-${index + 1}`}
-                          >
-                            {ratioText(index)}
-                          </span>
                         </li>
                       );
                     })}
                   </ol>
                 )}
-                {zeroSumError ? (
-                  <p className="exp-weight-error" role="alert">
-                    至少一条权重必须大于零
-                  </p>
-                ) : null}
               </aside>
               </div>
             ) : null}

@@ -306,7 +306,7 @@
   bottom: 12px;
   width: 248px;
   height: min(
-    calc(78px + var(--segment-slot-rows, 3) * 72px),
+    calc(60px + var(--segment-slot-rows, 3) * 52px),
     calc(100% - 24px),
     480px
   );
@@ -353,9 +353,6 @@
 
 .exp-segment-row {
   flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: 10px;
@@ -413,19 +410,25 @@
   opacity: 0.6;
 }
 
+.exp-weight-input:read-only {
+  background: var(--participant-bg);
+  color: var(--participant-muted);
+}
+
+.exp-weight-unit {
+  flex: 0 0 auto;
+  margin-left: -4px;
+  color: var(--participant-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .exp-segment-ratio {
   color: var(--participant-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.exp-weight-error {
-  margin: 0;
-  color: var(--participant-error);
-  font-size: 0.75rem;
-  line-height: 1.4;
 }
 
 .exp-segment-remove {
@@ -753,7 +756,7 @@
     align-self: flex-start;
     width: min(100%, 248px);
     flex: 0 0 auto;
-    height: min(calc(78px + var(--segment-slot-rows, 3) * 72px), 26dvh, 190px);
+    height: min(calc(60px + var(--segment-slot-rows, 3) * 52px), 26dvh, 190px);
     min-height: 0;
   }
 
