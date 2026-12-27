@@ -94,6 +94,7 @@ def _create_rule(
             "selectionLimit": selection_limit,
             "weightMode": weight_mode,
             "logisticsMode": logistics_mode,
+            "logisticsConstant": 7,
         },
     )["gameRuleProfile"]
     return admin.json(
@@ -417,6 +418,7 @@ def test_continuous_player_submissions_restore_isolation_and_timing(server):
     assert game.start_a["selectionLimit"] == 3
     assert game.start_a["weightMode"] == "player"
     assert game.start_a["logisticsMode"] == "dynamic6"
+    assert game.start_a["logisticsConstant"] == 7
     assert game.start_a["gameRuleProfile"]["selectionMode"] == "continuous"
     assert game.start_a["presentation"]["selection"]["type"] == "segments"
     assert game.start_a["presentation"]["combat"]["type"] == "fire"
@@ -627,6 +629,7 @@ def test_continuous_player_submissions_restore_isolation_and_timing(server):
     )
     mechanics = _json_value(trial_row["mechanics_json"])
     assert mechanics["rules"] == {
+        "logisticsConstant": 7,
         "selectionMode": "continuous",
         "selectionLimit": 3,
         "weightMode": "player",
@@ -634,6 +637,7 @@ def test_continuous_player_submissions_restore_isolation_and_timing(server):
     }
     assert mechanics["selectionMode"] == "continuous"
     assert mechanics["logisticsMode"] == "dynamic6"
+    assert mechanics["logisticsConstant"] == 7
     assert mechanics["frontAllocation"] == "player"
     assert mechanics["solver"] == "scipy.optimize.linprog/simplex"
     assert mechanics["solverMethod"] == "simplex"

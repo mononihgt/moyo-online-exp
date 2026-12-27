@@ -115,6 +115,7 @@ export interface GameRuleProfileVersion {
   selectionLimit: number | null;
   weightMode: WeightMode | null;
   logisticsMode: LogisticsMode;
+  logisticsConstant: number;
   status: VersionStatus;
   contentHash: string | null;
   publishedAt: string | null;

@@ -139,6 +139,7 @@ def test_game_rule_profile_versions_and_references(server):
     assert first["selectionLimit"] == 3
     assert first["weightMode"] == "player"
     assert first["logisticsMode"] == "dynamic6"
+    assert first["logisticsConstant"] == 6
     assert first["status"] == "draft"
 
     unlimited = _create_rule(
@@ -235,7 +236,12 @@ def test_game_rule_profile_versions_and_references(server):
         },
     )
     assert second["version"] == 2
+    admin.json(
+        "PATCH", f"/admin/api/game-rule-profiles/{second['versionId']}",
+        json={"logisticsConstant": 8},
+    )
     published_second = _publish_rule(admin, second["versionId"])
+    assert published_second["logisticsConstant"] == 8
 
     detail_first = admin.json(
         "GET", f"/admin/api/game-rule-profiles/{first['versionId']}"
@@ -261,6 +267,7 @@ def test_game_rule_profile_versions_and_references(server):
     assert copied["selectionLimit"] == 3
     assert copied["weightMode"] == "player"
     assert copied["logisticsMode"] == "dynamic6"
+    assert copied["logisticsConstant"] == 8
 
     duplicate_copy = admin.request(
         "POST",

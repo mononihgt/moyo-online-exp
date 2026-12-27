@@ -51,6 +51,7 @@ export interface GameRuleProfile {
   selectionLimit: number | null;
   weightMode: WeightMode | null;
   logisticsMode: LogisticsMode;
+  logisticsConstant: number;
 }
 
 export interface MapSurface {

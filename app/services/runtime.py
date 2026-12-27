@@ -318,12 +318,14 @@ def _rules_for(map_group: dict) -> dict:
             "selectionLimit": profile["selectionLimit"],
             "weightMode": profile["weightMode"],
             "logisticsMode": profile["logisticsMode"],
+            "logisticsConstant": profile.get("logisticsConstant", 6),
         }
     return {
         "selectionMode": SELECTION_MODE_DISCRETE,
         "selectionLimit": map_group.get("maxSelectionCells"),
         "weightMode": None,
         "logisticsMode": LOGISTICS_MODE_OFF,
+        "logisticsConstant": 6,
     }
 
 
@@ -342,6 +344,7 @@ def _rule_payload(map_group: dict, rules: dict) -> dict:
             "selectionLimit": profile["selectionLimit"],
             "weightMode": profile["weightMode"],
             "logisticsMode": profile["logisticsMode"],
+            "logisticsConstant": profile.get("logisticsConstant", 6),
         }
     return dict(rules)
 
@@ -2974,6 +2977,7 @@ class RuntimeManager:
             "selectionLimit": rules["selectionLimit"],
             "weightMode": rules["weightMode"],
             "logisticsMode": rules["logisticsMode"],
+            "logisticsConstant": rules["logisticsConstant"],
             "gameRuleProfile": rule_payload,
             "presentation": presentation,
         }
@@ -3039,6 +3043,7 @@ class RuntimeManager:
             "selectionLimit": rules["selectionLimit"],
             "weightMode": rules["weightMode"],
             "logisticsMode": rules["logisticsMode"],
+            "logisticsConstant": rules["logisticsConstant"],
             "gameRuleProfile": rule_payload,
             "presentation": presentation,
             "surface": map_display["surface"],
@@ -3138,6 +3143,7 @@ class RuntimeManager:
                         "selectionLimit": rules["selectionLimit"],
                         "weightMode": rules["weightMode"],
                         "logisticsMode": rules["logisticsMode"],
+                        "logisticsConstant": rules["logisticsConstant"],
                         "gameRuleProfile": rule_payload,
                         "presentation": presentation,
                     }
@@ -3189,6 +3195,7 @@ class RuntimeManager:
                     "selectionLimit": rules["selectionLimit"],
                     "weightMode": rules["weightMode"],
                     "logisticsMode": rules["logisticsMode"],
+                    "logisticsConstant": rules["logisticsConstant"],
                     "gameRuleProfile": rule_payload,
                     "presentation": presentation,
                 }
@@ -3287,6 +3294,7 @@ class RuntimeManager:
                     "selectionLimit": rules["selectionLimit"],
                     "weightMode": rules["weightMode"],
                     "logisticsMode": rules["logisticsMode"],
+                    "logisticsConstant": rules["logisticsConstant"],
                     "gameRuleProfile": rule_payload,
                     "presentation": presentation,
                     "surface": row_map_display["surface"],

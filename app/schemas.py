@@ -93,6 +93,7 @@ class GameRuleProfileCreate(ApiModel):
     selection_limit: Any = None
     weight_mode: Any = None
     logistics_mode: Any
+    logistics_constant: Any = 6
 
 
 class GameRuleProfilePatch(ApiModel):
@@ -101,6 +102,7 @@ class GameRuleProfilePatch(ApiModel):
     selection_limit: Any = None
     weight_mode: Any = None
     logistics_mode: Any = None
+    logistics_constant: Any = None
 
 
 class GameRuleProfileCopy(ApiModel):

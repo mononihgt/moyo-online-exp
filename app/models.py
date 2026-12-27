@@ -122,6 +122,7 @@ class GameRuleProfileVersion(Base):
     selection_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weight_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     logistics_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    logistics_constant: Mapped[int] = mapped_column(Integer, nullable=False, server_default="6")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     content_hash: Mapped[str | None] = mapped_column(String(80), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

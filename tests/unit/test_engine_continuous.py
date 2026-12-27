@@ -475,6 +475,16 @@ def test_legacy_discrete_off_matches_explicit_discrete_rules():
     }
 
 
+def test_march_uses_logistics_constant_even_with_deduction_off():
+    board = _single_owner_board(3, 3, {5: 10, 7: 10, 8: 10})
+    segments = [{"start": 5, "end": 5, "weight": 1}]
+    default = _single_owner_turn(board, segments, _continuous_rules())
+    flat = _single_owner_turn(board, segments, {**_continuous_rules(), "logisticsConstant": 2})
+    assert {"from": 7, "to": 8, "soldiers": 9} in default.movements_p1
+    assert {"from": 7, "to": 8, "soldiers": 1} in flat.movements_p1
+    assert default.logistics_p1 == flat.logistics_p1 == 0
+
+
 def test_discrete_dynamic6_applies_per_cell_deduction():
     board = Board(
         rows=3,
@@ -506,6 +516,13 @@ def test_discrete_dynamic6_applies_per_cell_deduction():
     assert on.resolution_details["logisticsCenters"]["player1"]["postCombat"] == 1
     assert on.resolution_details["logisticsByCell"]["player1"][1] == 3
     assert on.board.soldiers[1] == 15
+    custom = resolve_turn(
+        board, [2], [8],
+        rules={**_discrete_rules(logistics_mode="dynamic6"), "logisticsConstant": 9},
+        **kwargs,
+    )
+    assert custom.logistics_p1 == 2
+    assert custom.board.soldiers[1] == 16
 
 
 def test_forced_dynamic6_matches_documented_example():
@@ -529,6 +546,13 @@ def test_forced_dynamic6_matches_documented_example():
     details = result.resolution_details
     assert result.logistics_p1 == 6
     assert result.board.soldiers[0] == 22
+    custom = resolve_forced_turn(
+        board,
+        rules={**_discrete_rules(logistics_mode="dynamic6"), "logisticsConstant": 9},
+        **kwargs,
+    )
+    assert custom.logistics_p1 == 3
+    assert custom.board.soldiers[0] == 25
     assert details["postCombatBoard"]["soldiers"][0] == 18
     assert details["logisticsByCell"]["player1"][0] == 6
     assert details["logisticsCenters"] == {

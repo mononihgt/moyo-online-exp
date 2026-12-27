@@ -15,7 +15,7 @@ RIGHT = 4
 _MAX_WAR_PART_SIZE = 6
 _WEIGHT_TOLERANCE = 0.05
 _MAX_SAFE_INTEGER = 2 ** 53 - 1
-_LOGISTICS_CONSTANT = 6
+_DEFAULT_LOGISTICS_CONSTANT = 6
 _LOGISTICS_MIN_DIVISOR = 2
 
 SELECTION_MODE_DISCRETE = "discrete"
@@ -100,6 +100,7 @@ def _normalize_rules(rules, max_selection_cells=None):
             "selectionLimit": selection_limit,
             "weightMode": None,
             "logisticsMode": LOGISTICS_MODE_OFF,
+            "logisticsConstant": _DEFAULT_LOGISTICS_CONSTANT,
         }
     if not isinstance(rules, dict):
         raise ValueError("rules 必须是对象")
@@ -119,6 +120,9 @@ def _normalize_rules(rules, max_selection_cells=None):
     elif weight_mode not in (WEIGHT_MODE_PLAYER, WEIGHT_MODE_EQUAL):
         raise ValueError("连续模式 weightMode 只能是 player 或 equal")
     logistics_mode = rules["logisticsMode"]
+    constant = rules.get("logisticsConstant", _DEFAULT_LOGISTICS_CONSTANT)
+    if type(constant) is not int or not 2 <= constant <= 2147483647:
+        raise ValueError("logisticsConstant 必须为 2 至 2147483647 的整数")
     if logistics_mode not in (LOGISTICS_MODE_OFF, LOGISTICS_MODE_DYNAMIC6):
         raise ValueError("logisticsMode 只能是 off 或 dynamic6")
     if max_selection_cells is not None:
@@ -130,6 +134,7 @@ def _normalize_rules(rules, max_selection_cells=None):
         "selectionLimit": selection_limit,
         "weightMode": weight_mode,
         "logisticsMode": logistics_mode,
+        "logisticsConstant": constant,
     }
 
 
@@ -269,10 +274,10 @@ def resolve_turn(
         normalized_weights_b = [item["normalizedWeight"] for item in parsed_b]
 
         solved_a = _solve_continuous_player(
-            parsed_a, owners, soldiers, board.rows, board.cols, 1
+            parsed_a, owners, soldiers, board.rows, board.cols, 1, normalized_rules["logisticsConstant"]
         )
         solved_b = _solve_continuous_player(
-            parsed_b, owners, soldiers, board.rows, board.cols, 2
+            parsed_b, owners, soldiers, board.rows, board.cols, 2, normalized_rules["logisticsConstant"]
         )
         pre_combat_policy_a = solved_a["pre_combat_policy"]
         pre_combat_policy_b = solved_b["pre_combat_policy"]
@@ -326,6 +331,7 @@ def resolve_turn(
         movements_a=movements_a,
         movements_b=movements_b,
         logistics_mode=normalized_rules["logisticsMode"],
+        logistics_constant=normalized_rules["logisticsConstant"],
         selections_a=pos_list_a,
         selections_b=pos_list_b,
         segments_a=segments_raw_a,
@@ -388,6 +394,7 @@ def resolve_forced_turn(
         movements_a=(),
         movements_b=(),
         logistics_mode=normalized_rules["logisticsMode"],
+        logistics_constant=normalized_rules["logisticsConstant"],
         segments_a=[],
         segments_b=[],
         normalized_weights_a=[],
@@ -675,11 +682,11 @@ def _find_current_base_index(owners, cols, player):
     return best
 
 
-def _calculate_dynamic6_rate(index, center, cols):
+def _calculate_dynamic6_rate(index, center, cols, constant=_DEFAULT_LOGISTICS_CONSTANT):
     if center is None:
         return 0.0
     distance = _calculate_2d_distance(index, center, cols)
-    return 1 / max(_LOGISTICS_CONSTANT - distance, _LOGISTICS_MIN_DIVISOR)
+    return 1 / max(constant - distance, _LOGISTICS_MIN_DIVISOR)
 
 
 def _find_nearest_in_segment(index, segment_cells, cols):
@@ -737,12 +744,13 @@ def _linear_programing_continuous(
     center,
     cols,
     player,
+    logistics_constant,
 ):
     move_length = len(toward_list)
     target_cells = sorted(set(toward_list))
     objective = [0.0] * move_length
     for cell in target_cells:
-        objective.append(_calculate_dynamic6_rate(cell, center, cols))
+        objective.append(_calculate_dynamic6_rate(cell, center, cols, logistics_constant))
 
     lhs_ineq = []
     rhs_ineq = []
@@ -827,7 +835,9 @@ def _rounding_delta_records(soldiers, index_list, soldiers_move):
     return records
 
 
-def _solve_continuous_player(parsed_segments, owners, soldiers, rows, cols, player):
+def _solve_continuous_player(
+    parsed_segments, owners, soldiers, rows, cols, player, logistics_constant
+):
     total = rows * cols
     if not any(owner == player for owner in owners):
         return {
@@ -851,6 +861,7 @@ def _solve_continuous_player(parsed_segments, owners, soldiers, rows, cols, play
         center,
         cols,
         player,
+        logistics_constant,
     )
     pre_combat_policy = _move_soldiers(soldiers_move, toward_list, owners)
     movements = _build_movements(index_list, toward_list, soldiers_move)
@@ -1137,6 +1148,7 @@ def _forward_next_step(
     movements_a,
     movements_b,
     logistics_mode=LOGISTICS_MODE_OFF,
+    logistics_constant=_DEFAULT_LOGISTICS_CONSTANT,
     selections_a=None,
     selections_b=None,
     segments_a=(),
@@ -1181,7 +1193,7 @@ def _forward_next_step(
             int(
                 round(
                     post_combat_a[i]
-                    * _calculate_dynamic6_rate(i, center_after_combat_a, cols)
+                    * _calculate_dynamic6_rate(i, center_after_combat_a, cols, logistics_constant)
                 )
             )
             for i in range(total)
@@ -1190,7 +1202,7 @@ def _forward_next_step(
             int(
                 round(
                     post_combat_b[i]
-                    * _calculate_dynamic6_rate(i, center_after_combat_b, cols)
+                    * _calculate_dynamic6_rate(i, center_after_combat_b, cols, logistics_constant)
                 )
             )
             for i in range(total)

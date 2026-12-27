@@ -51,6 +51,7 @@ interface RuleDraft {
   selectionMode: SelectionMode;
   weightMode: WeightMode;
   logisticsMode: LogisticsMode;
+  logisticsConstant: string;
   discreteLimitText: string;
   discreteUnlimited: boolean;
   continuousLimitText: string;
@@ -63,6 +64,7 @@ function emptyDraft(): RuleDraft {
     selectionMode: "discrete",
     weightMode: "player",
     logisticsMode: "off",
+    logisticsConstant: "6",
     discreteLimitText: "",
     discreteUnlimited: true,
     continuousLimitText: "",
@@ -82,6 +84,7 @@ function draftFromVersion(version: GameRuleProfileVersion): RuleDraft {
         ? version.weightMode ?? "player"
         : "player",
     logisticsMode: version.logisticsMode,
+    logisticsConstant: String(version.logisticsConstant),
     discreteLimitText: limitText,
     discreteUnlimited: unlimited,
     continuousLimitText: limitText,
@@ -112,6 +115,7 @@ function buildPayload(draft: RuleDraft): {
     selectionLimit: number | null;
     weightMode: WeightMode | null;
     logisticsMode: LogisticsMode;
+    logisticsConstant: number;
   } | null;
   errors: string[];
 } {
@@ -134,6 +138,12 @@ function buildPayload(draft: RuleDraft): {
   if (draft.logisticsMode !== "off" && draft.logisticsMode !== "dynamic6") {
     errors.push("请选择后勤模式");
   }
+  const logisticsConstant = draft.selectionMode === "discrete" && draft.logisticsMode === "off"
+    ? 6
+    : Number(draft.logisticsConstant);
+  if (!Number.isInteger(logisticsConstant) || logisticsConstant < 2 || logisticsConstant > 2147483647) {
+    errors.push("后勤耗损常数必须为 2 至 2147483647 的整数");
+  }
   if (errors.length > 0) return { payload: null, errors };
   return {
     payload: {
@@ -143,6 +153,7 @@ function buildPayload(draft: RuleDraft): {
       weightMode:
         draft.selectionMode === "continuous" ? draft.weightMode : null,
       logisticsMode: draft.logisticsMode,
+      logisticsConstant,
     },
     errors: [],
   };
@@ -519,6 +530,8 @@ export function GameRuleProfilesPage() {
                               : "权重方式未知"
                             : "无权重"}{" "}
                           · {LOGISTICS_MODE_LABELS[version.logisticsMode]}
+                          {(version.selectionMode === "continuous" || version.logisticsMode === "dynamic6") &&
+                            ` · 耗损常数 ${version.logisticsConstant}`}
                         </div>
                         <div className="admin-version-item-meta">
                           {version.referencedMapGroups.length > 0
@@ -814,9 +827,24 @@ export function GameRuleProfilesPage() {
                     data-testid="game-rule-logistics-mode"
                   >
                     <option value="off">关闭战后耗损</option>
-                    <option value="dynamic6">动态耗损（距离常数 6）</option>
+                    <option value="dynamic6">动态耗损</option>
                   </select>
                 </Field>
+                {(draft.selectionMode === "continuous" || draft.logisticsMode === "dynamic6") && (
+                  <Field className="admin-col-6" label="后勤耗损常数" htmlFor="game-rule-logistics-constant">
+                    <input
+                      id="game-rule-logistics-constant"
+                      className="admin-input"
+                      type="number"
+                      min={2}
+                      max={2147483647}
+                      step={1}
+                      value={draft.logisticsConstant}
+                      onChange={(event) => updateDraft({ logisticsConstant: event.target.value })}
+                      disabled={readOnly}
+                    />
+                  </Field>
+                )}
               </div>
             </section>
 
@@ -855,9 +883,10 @@ export function GameRuleProfilesPage() {
                   <div>
                     <dt>战后耗损</dt>
                     <dd>
-                      {draft.logisticsMode === "dynamic6"
-                        ? "动态耗损（距离常数 6）：战后按距中心距离逐格扣减，0/1/2/3/4+ 格对应 1/6、1/5、1/4、1/3、1/2"
-                        : "关闭战后耗损：没有战后扣减；连续行军仍使用距离成本"}
+                      {draft.selectionMode === "continuous" && "连续行军按耗损率分配兵力。"}
+                      {draft.logisticsMode === "dynamic6" ? "战后按耗损率逐格扣减兵力。" : "关闭战后耗损。"}
+                      {(draft.selectionMode === "continuous" || draft.logisticsMode === "dynamic6") &&
+                        `耗损率为 1 / max(${draft.logisticsConstant || "常数"} − 距中心的格数, 2)。`}
                     </dd>
                   </div>
                 </dl>

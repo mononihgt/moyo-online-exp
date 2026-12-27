@@ -387,6 +387,7 @@ def _normalize_game_rule_profile(raw, max_selection_cells) -> dict:
     profile["selectionLimit"] = selection_limit
     profile["weightMode"] = weight_mode
     profile["logisticsMode"] = logistics_mode
+    profile["logisticsConstant"] = _rule_value(data, nested, "logisticsConstant", 6)
     return profile
 
 

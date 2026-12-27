@@ -10,6 +10,7 @@ interface RuleVersion {
   selectionLimit: number | null;
   weightMode: string | null;
   logisticsMode: string;
+  logisticsConstant: number;
   status: string;
   referencedMapGroups: { id: string; name: string; version: number; status: string }[];
 }
@@ -45,6 +46,9 @@ test("游戏规则方案支持连续模式默认上限、复制、发布与新�
   await limitInput.fill("5");
   await page.getByTestId("game-rule-weight-mode").selectOption("equal");
   await page.getByTestId("game-rule-logistics-mode").selectOption("dynamic6");
+  const constant = page.getByLabel("后勤耗损常数");
+  await expect(constant).toHaveValue("6");
+  await constant.fill("8");
 
   await page.getByTestId("game-rule-mode-discrete").check();
   await expect(limitInput).toHaveValue("4");
@@ -67,6 +71,7 @@ test("游戏规则方案支持连续模式默认上限、复制、发布与新�
   expect(created.gameRuleProfile.selectionLimit).toBe(5);
   expect(created.gameRuleProfile.weightMode).toBe("equal");
   expect(created.gameRuleProfile.logisticsMode).toBe("dynamic6");
+  expect(created.gameRuleProfile.logisticsConstant).toBe(8);
 
   const publishedResponse = page.waitForResponse(
     (response) =>
@@ -80,7 +85,7 @@ test("游戏规则方案支持连续模式默认上限、复制、发布与新�
   await publishedResponse;
   await expect(page.getByTestId("game-rule-name")).toBeDisabled();
   await expect(page.getByTestId("game-rule-preview")).toContainText(
-    "动态耗损（距离常数 6）",
+    "战后按耗损率逐格扣减兵力。耗损率为 1 / max(8 − 距中心的格数, 2)",
   );
 
   const firstVersion = await adminApi<{ gameRuleProfile: RuleVersion }>(
@@ -110,6 +115,7 @@ test("游戏规则方案支持连续模式默认上限、复制、发布与新�
   expect(copied.gameRuleProfile.selectionLimit).toBe(5);
   expect(copied.gameRuleProfile.weightMode).toBe("equal");
   expect(copied.gameRuleProfile.logisticsMode).toBe("dynamic6");
+  expect(copied.gameRuleProfile.logisticsConstant).toBe(8);
   expect(copied.gameRuleProfile.status).toBe("draft");
   await expect(page.getByTestId("game-rule-delete")).toBeVisible();
 

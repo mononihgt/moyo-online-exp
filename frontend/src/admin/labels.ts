@@ -233,7 +233,7 @@ export const WEIGHT_MODE_LABELS: Record<WeightMode, string> = {
 
 export const LOGISTICS_MODE_LABELS: Record<LogisticsMode, string> = {
   off: "关闭战后耗损",
-  dynamic6: "动态耗损（距离常数 6）",
+  dynamic6: "动态耗损",
 };
 
 export function selectionUnitLabel(mode: SelectionMode): string {

@@ -471,6 +471,7 @@ function ruleInfoOf(version: MapGroupVersion | null): RuleInfoWithMeta | null {
       selectionLimit: version.maxSelectionCells ?? null,
       weightMode: null,
       logisticsMode: "off",
+      logisticsConstant: 6,
     };
   }
   const selectionMode: SelectionMode =
@@ -491,6 +492,7 @@ function ruleInfoOf(version: MapGroupVersion | null): RuleInfoWithMeta | null {
     selectionLimit,
     weightMode,
     logisticsMode: raw.logisticsMode === "dynamic6" ? "dynamic6" : "off",
+    logisticsConstant: typeof raw.logisticsConstant === "number" ? raw.logisticsConstant : 6,
     profileId: typeof raw.profileId === "string" ? raw.profileId : null,
     versionId: typeof raw.versionId === "string" ? raw.versionId : null,
     name: typeof raw.name === "string" ? raw.name : null,
@@ -517,6 +519,7 @@ function ruleFromEntry(version: GameRuleProfileVersion): GameRuleProfile {
     selectionLimit: version.selectionLimit,
     weightMode: version.weightMode,
     logisticsMode: version.logisticsMode,
+    logisticsConstant: version.logisticsConstant,
   };
 }
 
@@ -677,6 +680,7 @@ function formFromVersion(version: MapGroupVersion): MapGroupFormState {
         selectionLimit: ruleInfo.selectionLimit,
         weightMode: ruleInfo.weightMode,
         logisticsMode: ruleInfo.logisticsMode,
+        logisticsConstant: ruleInfo.logisticsConstant,
       }
     : null;
   const presentation = normalizePresentation(
@@ -919,6 +923,7 @@ export function MapGroupsPage() {
         selectionLimit: parsePositiveInteger(form.legacyLimitText),
         weightMode: null,
         logisticsMode: "off",
+        logisticsConstant: 6,
       };
   const originalRuleVersionId = ruleVersionIdOf(selectedVersion);
   const ruleOptions = useMemo(() => {
@@ -2610,7 +2615,7 @@ export function MapGroupsPage() {
                           activeRule.selectionMode === "continuous"
                             ? ` · ${WEIGHT_MODE_LABELS[activeRule.weightMode ?? "player"]}`
                             : ""
-                        } · ${LOGISTICS_MODE_LABELS[activeRule.logisticsMode]}`
+                        } · ${LOGISTICS_MODE_LABELS[activeRule.logisticsMode]}${activeRule.selectionMode === "continuous" || activeRule.logisticsMode === "dynamic6" ? ` · 耗损常数 ${activeRule.logisticsConstant}` : ""}`
                       : `旧版逐格选择 · ${selectionLimitLabel(
                           "discrete",
                           parsePositiveInteger(form.legacyLimitText),

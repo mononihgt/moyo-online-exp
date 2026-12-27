@@ -47,7 +47,10 @@ def validate_game_rule_values(
     selection_limit: Any,
     weight_mode: Any,
     logistics_mode: Any,
+    logistics_constant: Any = 6,
 ) -> dict:
+    if type(logistics_constant) is not int or not 2 <= logistics_constant <= 2147483647:
+        raise GameRuleValidationError("后勤耗损常数必须为 2 至 2147483647 的整数")
     if selection_mode not in SELECTION_MODES:
         raise GameRuleValidationError("选择模式必须为 discrete 或 continuous")
     if logistics_mode not in LOGISTICS_MODES:
@@ -64,6 +67,7 @@ def validate_game_rule_values(
         "selection_limit": limit,
         "weight_mode": weight_mode,
         "logistics_mode": logistics_mode,
+        "logistics_constant": logistics_constant,
     }
 
 
@@ -73,6 +77,7 @@ def game_rule_content_hash(
     selection_limit: int | None,
     weight_mode: str | None,
     logistics_mode: str,
+    logistics_constant: int = 6,
 ) -> str:
     canonical = {
         "name": name,
@@ -81,6 +86,8 @@ def game_rule_content_hash(
         "weightMode": weight_mode,
         "logisticsMode": logistics_mode,
     }
+    if logistics_constant != 6:
+        canonical["logisticsConstant"] = logistics_constant
     encoded = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
@@ -91,6 +98,7 @@ def rule_values_payload(version: GameRuleProfileVersion) -> dict:
         "selection_limit": version.selection_limit,
         "weight_mode": version.weight_mode,
         "logistics_mode": version.logistics_mode,
+        "logistics_constant": version.logistics_constant,
     }
 
 
@@ -109,6 +117,7 @@ def serialize_game_rule_profile_version(
         "selectionLimit": version.selection_limit,
         "weightMode": version.weight_mode,
         "logisticsMode": version.logistics_mode,
+        "logisticsConstant": version.logistics_constant,
         "status": version.status,
         "contentHash": version.content_hash,
         "publishedAt": isoformat_utc(version.published_at),
@@ -233,7 +242,8 @@ async def create_game_rule_profile(
     weight_mode = payload.get("weight_mode")
     logistics_mode = payload.get("logistics_mode")
     values = validate_game_rule_values(
-        selection_mode, selection_limit, weight_mode, logistics_mode
+        selection_mode, selection_limit, weight_mode, logistics_mode,
+        payload.get("logistics_constant", 6),
     )
     profile = await _find_profile(db, normalized_name)
     if profile is None:
@@ -247,6 +257,7 @@ async def create_game_rule_profile(
         selection_limit=values["selection_limit"],
         weight_mode=values["weight_mode"],
         logistics_mode=values["logistics_mode"],
+        logistics_constant=values["logistics_constant"],
         status=VERSION_DRAFT,
         content_hash=game_rule_content_hash(
             normalized_name,
@@ -254,6 +265,7 @@ async def create_game_rule_profile(
             values["selection_limit"],
             values["weight_mode"],
             values["logistics_mode"],
+            values["logistics_constant"],
         ),
     )
     db.add(version)
@@ -287,18 +299,21 @@ async def update_game_rule_profile(
         patch["logistics_mode"] if "logistics_mode" in patch else version.logistics_mode
     )
     values = validate_game_rule_values(
-        selection_mode, selection_limit, weight_mode, logistics_mode
+        selection_mode, selection_limit, weight_mode, logistics_mode,
+        patch.get("logistics_constant", version.logistics_constant),
     )
     version.selection_mode = values["selection_mode"]
     version.selection_limit = values["selection_limit"]
     version.weight_mode = values["weight_mode"]
     version.logistics_mode = values["logistics_mode"]
+    version.logistics_constant = values["logistics_constant"]
     version.content_hash = game_rule_content_hash(
         new_name,
         values["selection_mode"],
         values["selection_limit"],
         values["weight_mode"],
         values["logistics_mode"],
+        values["logistics_constant"],
     )
     await db.flush()
     return version
@@ -314,6 +329,7 @@ async def publish_game_rule_profile(
         version.selection_limit,
         version.weight_mode,
         version.logistics_mode,
+        version.logistics_constant,
     )
     previous = await db.execute(
         select(GameRuleProfileVersion).where(
@@ -336,6 +352,7 @@ async def publish_game_rule_profile(
         values["selection_limit"],
         values["weight_mode"],
         values["logistics_mode"],
+        values["logistics_constant"],
     )
     await db.flush()
     return version
@@ -358,6 +375,7 @@ async def copy_game_rule_profile(
         selection_limit=version.selection_limit,
         weight_mode=version.weight_mode,
         logistics_mode=version.logistics_mode,
+        logistics_constant=version.logistics_constant,
         status=VERSION_DRAFT,
         content_hash=game_rule_content_hash(
             normalized_name,
@@ -365,6 +383,7 @@ async def copy_game_rule_profile(
             version.selection_limit,
             version.weight_mode,
             version.logistics_mode,
+            version.logistics_constant,
         ),
     )
     db.add(copied)

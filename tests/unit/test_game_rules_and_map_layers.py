@@ -76,6 +76,7 @@ def _rule(**overrides) -> dict:
 def test_validate_game_rule_values_accepts_continuous_modes():
     player = validate_game_rule_values("continuous", 3, "player", "dynamic6")
     assert player == {
+        "logistics_constant": 6,
         "selection_mode": "continuous",
         "selection_limit": 3,
         "weight_mode": "player",
@@ -98,6 +99,9 @@ def test_validate_game_rule_values_accepts_continuous_modes():
         (("continuous", True, "player", "off"), "每回合选择上限必须是正整数"),
         (("continuous", 1.5, "player", "off"), "每回合选择上限必须是正整数"),
         (("continuous", 3, "player", "dynamic5"), "后勤模式必须为 off 或 dynamic6"),
+        (("continuous", 3, "player", "dynamic6", 1), "后勤耗损常数"),
+        (("continuous", 3, "player", "off", 3.5), "后勤耗损常数"),
+        (("continuous", 3, "player", "off", None), "后勤耗损常数"),
         (("unknown", 3, "player", "off"), "选择模式必须为 discrete 或 continuous"),
     ],
 )
@@ -108,6 +112,7 @@ def test_validate_game_rule_values_rejects_invalid_combinations(args, message):
 
 def test_game_rule_content_hash_covers_all_rule_values():
     base = game_rule_content_hash("方案", "continuous", 3, "player", "dynamic6")
+    assert game_rule_content_hash("方案", "continuous", 3, "player", "dynamic6", 8) != base
     assert game_rule_content_hash("方案2", "continuous", 3, "player", "dynamic6") != base
     assert game_rule_content_hash("方案", "continuous", None, "player", "dynamic6") != base
     assert game_rule_content_hash("方案", "continuous", 3, "equal", "dynamic6") != base
@@ -132,6 +137,7 @@ def test_validate_continuous_rule_map_group_defaults_presentation_and_layers():
     assert data["game_rule_profile_version_id"] == "rule-version-1"
     assert data["max_selection_cells"] is None
     assert data["game_rule_profile"] == {
+        "logistics_constant": 6,
         "selection_mode": "continuous",
         "selection_limit": 3,
         "weight_mode": "player",
@@ -423,6 +429,7 @@ def test_map_group_rule_payload_contains_direct_rule_fields():
         selection_limit=3,
         weight_mode="equal",
         logistics_mode="dynamic6",
+        logistics_constant=8,
         game_rule_profile=profile,
     )
     bound = MapGroupVersion(
@@ -435,4 +442,5 @@ def test_map_group_rule_payload_contains_direct_rule_fields():
     assert bound_payload["selectionLimit"] == 3
     assert bound_payload["weightMode"] == "equal"
     assert bound_payload["logisticsMode"] == "dynamic6"
+    assert bound_payload["logisticsConstant"] == 8
     assert bound_payload["versionId"] == "rule-version-1"

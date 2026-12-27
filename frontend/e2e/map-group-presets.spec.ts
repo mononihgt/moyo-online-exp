@@ -187,7 +187,7 @@ test("三个 7×7 草地预设只填入背景配置并沿用当前规则与均�
     await expect(ruleSummary).toContainText("连续集合区");
     await expect(ruleSummary).toContainText("每回合最多 2 条");
     await expect(ruleSummary).toContainText("玩家调整权重");
-    await expect(ruleSummary).toContainText("动态耗损（距离常数 6）");
+    await expect(ruleSummary).toContainText("动态耗损 · 耗损常数 6");
     await expect(page.getByTestId("map-group-game-rule")).toHaveValue(rule.id);
     await expect(page.getByTestId("map-group-profile")).toHaveValue(
       profileVersionId,

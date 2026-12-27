@@ -399,6 +399,7 @@ def _rule_values_for_validation(
             "selection_limit": getattr(rule_profile, "selection_limit", None),
             "weight_mode": getattr(rule_profile, "weight_mode", None),
             "logistics_mode": getattr(rule_profile, "logistics_mode", None),
+            "logistics_constant": rule_profile.logistics_constant,
         }
     if payload.get("max_selection_cells") is not None:
         raise MapGroupValidationError("已绑定游戏规则方案，不能同时设置每回合选择上限")
@@ -418,7 +419,8 @@ def _rule_values_for_validation(
         raise MapGroupValidationError("缺少游戏规则方案版本信息")
     try:
         values = validate_game_rule_values(
-            selection_mode, selection_limit, weight_mode, logistics_mode
+            selection_mode, selection_limit, weight_mode, logistics_mode,
+            rule_profile.get("logistics_constant", rule_profile.get("logisticsConstant", 6)),
         )
     except GameRuleValidationError as exc:
         raise MapGroupValidationError(str(exc)) from exc
@@ -625,6 +627,11 @@ def validate_map_group_payload(
 
 
 def map_group_content_hash(data: dict) -> str:
+    rule = data.get("game_rule_profile")
+    # 默认值沿用既有版本的哈希输入。
+    if rule and rule.get("logistics_constant") == 6:
+        rule = dict(rule)
+        del rule["logistics_constant"]
     canonical = {
         "name": data["name"],
         "mode": data["mode"],
@@ -633,7 +640,7 @@ def map_group_content_hash(data: dict) -> str:
         "spawns": {"A": data["spawn_a_index"], "B": data["spawn_b_index"]},
         "troopProfileVersionId": data["troop_profile_version_id"],
         "gameRuleProfileVersionId": data.get("game_rule_profile_version_id"),
-        "gameRuleProfile": data.get("game_rule_profile"),
+        "gameRuleProfile": rule,
         "presentation": data.get("presentation"),
         "practiceTrials": 1,
         "formalTrials": data["formal_trials"],
@@ -778,6 +785,7 @@ def map_group_rule_payload(version: MapGroupVersion) -> dict:
             "selectionLimit": rule_version.selection_limit,
             "weightMode": rule_version.weight_mode,
             "logisticsMode": rule_version.logistics_mode,
+            "logisticsConstant": rule_version.logistics_constant,
         }
     return {
         "profileId": None,
@@ -789,6 +797,7 @@ def map_group_rule_payload(version: MapGroupVersion) -> dict:
         "selectionLimit": getattr(version, "max_selection_cells", None),
         "weightMode": None,
         "logisticsMode": "off",
+        "logisticsConstant": 6,
     }
 
 
@@ -972,6 +981,7 @@ def _rule_profile_info(version: GameRuleProfileVersion) -> dict:
         "selection_limit": version.selection_limit,
         "weight_mode": version.weight_mode,
         "logistics_mode": version.logistics_mode,
+        "logistics_constant": version.logistics_constant,
     }
 
 

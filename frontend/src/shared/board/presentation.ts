@@ -124,6 +124,7 @@ export function normalizeGameRuleProfile(game: GameState | null): GameRuleProfil
       selectionLimit,
       weightMode,
       logisticsMode: raw.logisticsMode === "dynamic6" ? "dynamic6" : "off",
+      logisticsConstant: typeof raw.logisticsConstant === "number" ? raw.logisticsConstant : 6,
     };
   }
   const fallbackPresentation = normalizePresentation(
@@ -137,6 +138,7 @@ export function normalizeGameRuleProfile(game: GameState | null): GameRuleProfil
     selectionLimit: game?.maxSelectionCells ?? null,
     weightMode: inferredMode === "continuous" ? "equal" : null,
     logisticsMode: fallbackPresentation.loss === "grain" ? "dynamic6" : "off",
+    logisticsConstant: 6,
   };
 }
 
