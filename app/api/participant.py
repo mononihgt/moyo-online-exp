@@ -30,6 +30,7 @@ from ..models import (
 from ..schemas import ConsentRequest, ParticipantQuestionnaireCompleteRequest
 from ..services.instructions import render_markdown
 from ..services.jatos import build_questionnaire_url
+from ..services.locking import room_lock
 from ..services.participants import current_consent_version, participant_me
 from ..services.payments import serialize_payment
 from ..services.questionnaire_flow import complete_with_participant
@@ -135,19 +136,14 @@ async def bookable_rooms(participant: ParticipantDep, db: DbSession):
 
 @router.post("/api/rooms/{room_id}/book", dependencies=[Depends(require_csrf)])
 async def create_booking(room_id: str, participant: ParticipantDep, db: DbSession):
-    room = await db.get(Room, room_id)
-    if room is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "实验不存在")
-    booking = await book_room(db, room, participant)
+    # 等待房间锁前释放登录验证占用的连接，预约事务从最新数据开始。
     await db.commit()
-    count = await db.execute(
-        select(func.count(Booking.id)).where(
-            Booking.room_id == room.id, Booking.status.in_((BOOKING_BOOKED, BOOKING_ATTENDED))
-        )
-    )
+    async with room_lock(room_id):
+        room, booking, count = await book_room(db, room_id, participant.id)
+        await db.commit()
     return {
         "booking": {"id": booking.id, "roomId": room.id, "status": booking.status},
-        "bookedCount": count.scalar_one(),
+        "bookedCount": count,
         "capacity": 2,
         "roomStatus": room.status,
     }

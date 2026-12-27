@@ -488,14 +488,10 @@ async def _validate_archive_reason(db, room: Room, reason: str) -> None:
 
 @router.post("/rooms/{room_id}/bookings", dependencies=[Depends(require_csrf)])
 async def add_booking(room_id: str, payload: BookingCreate, admin: AdminDep, db: DbSession):
+    await db.commit()
     async with room_lock(room_id):
-        await db.commit()
-        room = await _get_room(db, room_id)
-        participant = await db.get(Participant, payload.participant_id)
-        if participant is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "参与者不存在")
-        booking = await book_room(db, room, participant, allow_after_start=True)
-        audit(db, admin, "booking_added", "room", room.id, {"participantId": participant.id})
+        room, booking, _ = await book_room(db, room_id, payload.participant_id, allow_after_start=True)
+        audit(db, admin, "booking_added", "room", room.id, {"participantId": booking.participant_id})
         await db.commit()
     return {"bookingId": booking.id}
 

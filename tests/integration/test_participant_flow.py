@@ -4,7 +4,9 @@ import json
 import time
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
@@ -22,6 +24,7 @@ from conftest import (
     create_room,
     create_troop_profile,
     execute_sql,
+    fetch_all,
     questionnaire_answers,
     valid_identity_answers,
     wait_until,
@@ -233,6 +236,79 @@ def _assert_counts(admin, **expected):
     assert set(counts) == {"draft", "open", "in_progress", "unpaid", "archived"}
     for key, value in expected.items():
         assert counts[key] == value, f"分区 {key} 期望 {value}，实际 {counts[key]}"
+
+
+def _simultaneous_bookings(requests):
+    barrier = Barrier(len(requests))
+
+    def send(request):
+        client, path, payload = request
+        barrier.wait(timeout=10)
+        return client.request("POST", path, json=payload)
+
+    with ThreadPoolExecutor(max_workers=len(requests)) as pool:
+        return list(pool.map(send, requests))
+
+
+@pytest.mark.integration
+def test_concurrent_bookings_across_rooms(server):
+    setup = Setup(server)
+    clients = _login(server, setup.admin, [(f"并发预约{i}", f"1380011{i:04d}") for i in range(12)])
+    try:
+        rooms = [setup.room(starts_in_seconds=300, label=f"并发{i}") for i in range(6)]
+        requests = [
+            (client, f"/api/rooms/{rooms[i // 2]['id']}/book", None)
+            for i, client in enumerate(clients)
+        ]
+        for _ in range(3):
+            responses = _simultaneous_bookings(requests)
+            assert [r.status_code for r in responses] == [200] * len(clients)
+            for i, room in enumerate(rooms):
+                pair = [r.json() for r in responses[2 * i : 2 * i + 2]]
+                assert sorted((r["bookedCount"], r["roomStatus"]) for r in pair) == [
+                    (1, "open"), (2, "full")
+                ]
+                assert all(r["booking"]["roomId"] == room["id"] for r in pair)
+            counts = fetch_all(
+                "SELECT r.status, COUNT(*) AS n FROM rooms r JOIN bookings b ON r.id=b.room_id "
+                "WHERE b.status='booked' GROUP BY r.id, r.status"
+            )
+            assert counts == [{"status": "full", "n": 2}] * len(rooms)
+            for client, response in zip(clients, responses, strict=True):
+                booking_id = response.json()["booking"]["id"]
+                client.json("POST", f"/api/bookings/{booking_id}/cancel")
+    finally:
+        for client in clients:
+            client.close()
+        setup.close()
+
+
+@pytest.mark.integration
+def test_concurrent_booking_capacity_and_duplicate_participant(server):
+    setup = Setup(server)
+    clients = _login(server, setup.admin, [(f"预约竞争{i}", f"1380012{i:04d}") for i in range(25)])
+    try:
+        rooms = [setup.room(starts_in_seconds=300, label=f"竞争{i}") for i in range(5)]
+        first = rooms[0]["id"]
+        requests = [(client, f"/api/rooms/{first}/book", None) for client in clients[:-1]]
+        responses = _simultaneous_bookings(requests)
+        assert sorted(r.status_code for r in responses) == [200, 200] + [409] * 22
+        participant = clients[-1]
+        participant_id = participant.json("GET", "/api/me")["me"]["id"]
+        requests = [(participant, f"/api/rooms/{r['id']}/book", None) for r in rooms[1:4]]
+        requests.append(
+            (setup.admin, f"/admin/api/rooms/{rooms[4]['id']}/bookings", {"participantId": participant_id})
+        )
+        responses = _simultaneous_bookings(requests)
+        assert sorted(r.status_code for r in responses) == [200, 409, 409, 409]
+        active = fetch_all("SELECT room_id, participant_id FROM bookings WHERE status='booked'")
+        assert len(active) == len({b["participant_id"] for b in active}) == 3
+        assert sum(b["room_id"] == first for b in active) == 2
+        assert sum(b["participant_id"] == participant_id for b in active) == 1
+    finally:
+        for client in clients:
+            client.close()
+        setup.close()
 
 
 @pytest.mark.integration

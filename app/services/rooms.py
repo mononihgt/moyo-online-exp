@@ -729,8 +729,15 @@ async def can_rebook_for_participant(db: AsyncSession, room: Room, participant_i
 
 
 async def book_room(
-    db: AsyncSession, room: Room, participant, *, allow_after_start: bool = False
-) -> Booking:
+    db: AsyncSession, room_id: str, participant_id: str, *, allow_after_start: bool = False
+) -> tuple[Room, Booking, int]:
+    # 新事务先按固定顺序锁定主键，再读取预约快照。对空名额做范围加锁会阻塞其他房间插入。
+    participant = await db.get(Participant, participant_id, with_for_update=True, populate_existing=True)
+    if participant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "参与者不存在")
+    room = await db.get(Room, room_id, with_for_update=True)
+    if room is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "房间不存在" if allow_after_start else "实验不存在")
     lock = await one_time_experiment_lock(db, participant.id)
     if lock.locked:
         raise HTTPException(status.HTTP_409_CONFLICT, booking_lock_message(lock))
@@ -741,42 +748,17 @@ async def book_room(
         raise HTTPException(status.HTTP_409_CONFLICT, "平台尚未发布知情同意书")
     if participant.consent_version_id != consent.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "请先阅读并同意当前版本的知情同意书")
-    now = utcnow()
     allowed_statuses = (ROOM_OPEN, ROOM_FULL) + ((ROOM_WAITING,) if allow_after_start else ())
     if room.status not in allowed_statuses:
         raise HTTPException(status.HTTP_409_CONFLICT, "该场次当前不可报名")
-    if now >= room.starts_at and not allow_after_start:
-        raise HTTPException(status.HTTP_409_CONFLICT, "该场次已过报名截止时间")
     active = await blocking_booking_for_participant(db, participant.id)
     if active is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "你已有有效预约，请先取消当前预约")
-    await db.refresh(room, with_for_update=True)
-    if room.status not in allowed_statuses:
-        raise HTTPException(status.HTTP_409_CONFLICT, "该场次当前不可报名")
+    count = await booked_count(db, room.id)
     if utcnow() >= room.starts_at and not allow_after_start:
         raise HTTPException(status.HTTP_409_CONFLICT, "该场次已过报名截止时间")
-    count_result = await db.execute(
-        select(Booking.id)
-        .where(
-            Booking.room_id == room.id,
-            Booking.status.in_((BOOKING_BOOKED, BOOKING_ATTENDED)),
-        )
-        .with_for_update()
-    )
-    count = len(count_result.scalars().all())
     if count >= CAPACITY:
         raise HTTPException(status.HTTP_409_CONFLICT, "该场次已满")
-    existing = await db.execute(
-        select(Booking)
-        .where(
-            Booking.room_id == room.id,
-            Booking.participant_id == participant.id,
-            Booking.status.in_((BOOKING_BOOKED, BOOKING_ATTENDED)),
-        )
-        .with_for_update()
-    )
-    if existing.scalars().first() is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "你已预约该场次")
     booking = Booking(room_id=room.id, participant_id=participant.id, status=BOOKING_BOOKED)
     db.add(booking)
     try:
@@ -787,7 +769,7 @@ async def book_room(
     if room.status in (ROOM_OPEN, ROOM_FULL):
         room.status = ROOM_FULL if count >= CAPACITY else ROOM_OPEN
     add_event(db, room, "booking_created", participant.id)
-    return booking
+    return room, booking, count
 
 
 async def cancel_booking(db: AsyncSession, room: Room, booking: Booking) -> None:
