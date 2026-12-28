@@ -1,3 +1,6 @@
+from datetime import timedelta
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
@@ -24,6 +27,7 @@ from ..constants import (
     ROOM_PLAYING,
     ROOM_QUESTIONNAIRE,
     ROOM_WAITING,
+    TIMEZONE,
 )
 from ..models import (
     Booking,
@@ -48,7 +52,7 @@ from ..schemas import (
 )
 from ..security import decrypt_phone, mask_phone
 from ..services.events import add_event
-from ..services.export import build_all_analysis_zip, build_analysis_zip, build_room_export
+from ..services.export import build_all_analysis_zip, build_analysis_zip, build_room_export, room_export_names
 from ..services.identities import get_identity, upsert_identity_values
 from ..services.jatos import build_questionnaire_url, jatos_config
 from ..services.locking import room_lock
@@ -74,7 +78,7 @@ from ..services.rooms import (
     update_room,
 )
 from ..services.runtime import runtime_manager
-from ..timeutil import isoformat_utc, utcnow
+from ..timeutil import isoformat_utc, localize, utcnow
 from .admin_common import audit
 from .deps import AdminDep, DbSession, require_csrf
 
@@ -96,26 +100,35 @@ async def list_rooms(
     }
 
 
+def _download_headers(filename: str) -> dict[str, str]:
+    encoded = quote(filename, safe="")
+    return {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+        "X-Export-Filename": encoded,
+    }
+
+
+async def _room_export_name(db: DbSession, room: Room) -> str:
+    # 所有导出入口按相同范围分配序号，包括同一分钟的草稿。
+    start = room.starts_at.replace(second=0, microsecond=0)
+    peers = await db.scalars(
+        select(Room).where(Room.starts_at >= start, Room.starts_at < start + timedelta(minutes=1))
+    )
+    return room_export_names(list(peers))[room.id]
+
+
 @router.get("/rooms/export-all.zip")
 async def export_all_rooms_zip(admin: AdminDep, db: DbSession):
-    rooms = list(
-        (
-            await db.execute(
-                select(Room)
-                .where(Room.status != ROOM_DRAFT)
-                .order_by(Room.starts_at, Room.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    data = await build_all_analysis_zip(db, rooms)
+    all_rooms = list(await db.scalars(select(Room).order_by(Room.starts_at, Room.id)))
+    rooms = [room for room in all_rooms if room.status != ROOM_DRAFT]
+    data = await build_all_analysis_zip(db, rooms, room_export_names(all_rooms))
+    date = localize(utcnow(), TIMEZONE).strftime("%Y%m%d")
     audit(db, admin, "rooms_export_all", "room", "all", {"roomCount": len(rooms)})
     await db.commit()
     return Response(
         data,
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="moyo-all-rooms.zip"'},
+        headers=_download_headers(f"Moyo_全部房间_{len(rooms)}间_{date}.zip"),
     )
 
 
@@ -881,20 +894,22 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
 @router.get("/rooms/{room_id}/export.json")
 async def export_room_json(room_id: str, admin: AdminDep, db: DbSession):
     room = await _get_room(db, room_id)
+    name = await _room_export_name(db, room)
     data = await build_room_export(db, room)
     audit(db, admin, "room_export_json", "room", room.id)
     await db.commit()
-    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="room-{room.id}.json"'})
+    return JSONResponse(data, headers=_download_headers(f"{name}.json"))
 
 
 @router.get("/rooms/{room_id}/analysis.zip")
 async def export_room_zip(room_id: str, admin: AdminDep, db: DbSession):
     room = await _get_room(db, room_id)
+    name = await _room_export_name(db, room)
     data = await build_analysis_zip(db, room)
     audit(db, admin, "room_export_zip", "room", room.id)
     await db.commit()
     return Response(
         data,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="analysis-{room.id}.zip"'},
+        headers=_download_headers(f"{name}.zip"),
     )

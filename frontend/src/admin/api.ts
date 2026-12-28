@@ -51,7 +51,7 @@ export const adminApi = {
   },
 };
 
-export async function adminDownload(path: string, filename: string): Promise<void> {
+export async function adminDownload(path: string, filename?: string): Promise<void> {
   try {
     await download(`/admin/api${path}`, filename);
   } catch (error) {

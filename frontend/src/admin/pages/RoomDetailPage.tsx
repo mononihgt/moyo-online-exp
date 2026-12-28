@@ -42,6 +42,7 @@ import {
   secondsUntil,
 } from "../../shared/format";
 import { adminApi, adminDownload, errorMessage } from "../api";
+import { downloadAnalysis } from "../roomExport";
 import type {
   IdentityRecord,
   IdentityResponse,
@@ -1058,7 +1059,7 @@ export function RoomDetailPage() {
   async function downloadRoomJson() {
     if (!detail) return;
     try {
-      await adminDownload(`/rooms/${detail.room.id}/export.json`, `room-${detail.room.id}.json`);
+      await adminDownload(`/rooms/${detail.room.id}/export.json`);
     } catch (err) {
       notify(errorMessage(err), "error");
     }
@@ -1067,7 +1068,7 @@ export function RoomDetailPage() {
   async function downloadAnalysisZip() {
     if (!detail) return;
     try {
-      await adminDownload(`/rooms/${detail.room.id}/analysis.zip`, `analysis-${detail.room.id}.zip`);
+      await downloadAnalysis(detail.room);
     } catch (err) {
       notify(errorMessage(err), "error");
     }

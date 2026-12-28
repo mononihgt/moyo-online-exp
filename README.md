@@ -221,10 +221,12 @@ CHROME_PATH（Node Playwright）
 
 ## 数据与导出
 
-- 统一 `schemaVersion = 6`。
+- 统一 `schemaVersion = 7`。
 - 完整 Room JSON：`GET /admin/api/rooms/{id}/export.json`。
 - 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和媒体快照。`payment.csv` 保留全部 Payment 记录。
-- 全部 Room 分析 ZIP：`GET /admin/api/rooms/export-all.zip`，把每个非草稿 Room 的分析文件放在 `rooms/<内部名称>-<Room ID>/` 下，顶层 `manifest.json` 列出 Room 清单与行数。
+- 管理端单个 JSON、单个分析 ZIP 与房间目录共用名称，例如 `纵向河流_20261222_1610_01`。依次使用地图因素水平、北京时间的开始日期和时间、房间名称。双图因素水平不同时按 A、B 顺序用 `+` 连接。重名时按创建顺序追加 `_02`、`_03`，所有入口都计入同一分钟的草稿。
+- 管理端下载的分析 ZIP 均将房间文件放在 `rooms/<房间目录名>/`，顶层 `manifest.json` 保存房间 ID、目录和行数。直接调用单房间分析接口时，`room.json` 等仍在压缩包根目录。
+- `GET /admin/api/rooms/export-all.zip` 包含所有非草稿房间。批量下载以北京时间的导出日期命名，例如 `Moyo_全部房间_86间_20261228.zip` 和 `Moyo_所选房间_12间_20261228.zip`。
 - 在房间列表勾选当前页的房间，点击“导出所选分析 ZIP”即可下载包含所选房间的压缩包。切换分区或翻页会清空勾选。草稿房间可以批量开放预约，未完全支付的房间可以核对待支付明细并标记为已支付。标记操作记录支付时间和审计日志，系统不会转账。
 - 地图组导出包含 `factors`、`maxSelectionCells` 和每张地图的 `landmarkCells`；回合导出包含 `preCombatPolicies`、`movements` 和 `submittedAt`；trial 导出包含 `engineVersion` 和 `mechanics`。
 - 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含提前结束到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。

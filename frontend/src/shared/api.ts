@@ -43,13 +43,22 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return payload as T;
 }
 
-export async function download(path: string, filename: string): Promise<void> {
+export function exportFilename(response: Response): string {
+  const name = response.headers.get("X-Export-Filename");
+  if (!name) throw new Error("服务器未返回导出文件名");
+  return decodeURIComponent(name);
+}
+
+export async function download(path: string, filename?: string): Promise<void> {
   const response = await fetch(path, { credentials: "same-origin" });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new ApiError(payload?.detail ?? "下载失败", response.status);
   }
-  const blob = await response.blob();
+  saveDownload(await response.blob(), filename ?? exportFilename(response));
+}
+
+export function saveDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

@@ -2,7 +2,9 @@ import json
 import os
 import re
 import zipfile
+from datetime import datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -641,11 +643,18 @@ def test_admin_selected_room_export_and_publish(ui_server):
             page.get_by_label("选择房间 " + room["internalLabel"], exact=True).check()
         with page.expect_download() as result:
             page.get_by_role("button", name="导出所选分析 ZIP").click()
+        zone = ZoneInfo("Asia/Shanghai")
+        date = datetime.now(zone).strftime("%Y%m%d")
+        assert result.value.suggested_filename == f"Moyo_所选房间_2间_{date}.zip"
+        stamp = datetime.fromisoformat(rooms[0]["startsAt"]).astimezone(zone).strftime("%Y%m%d_%H%M")
+        name = f"标准_{stamp}_{prefix}_房间_0"
         with zipfile.ZipFile(result.value.path()) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             assert manifest["roomCount"] == 2
             assert {item["roomId"] for item in manifest["rooms"]} == {r["id"] for r in rooms[:2]}
-            assert not any(rooms[2]["id"] in path for path in archive.namelist())
+            assert not any(r["id"] in path for r in rooms for path in archive.namelist())
+            assert not any(f"{prefix}_房间_2/" in path for path in archive.namelist())
+            assert archive.read(f"rooms/{name}/room.json")
             for item in manifest["rooms"]:
                 folder = item["folder"]
                 single = json.loads(archive.read(f"{folder}/manifest.json"))
@@ -658,6 +667,27 @@ def test_admin_selected_room_export_and_publish(ui_server):
         expect(page.locator(".room-bulk")).to_have_count(0)
         states = [admin.json("GET", f"/admin/api/rooms/{r['id']}")["room"]["status"] for r in rooms]
         assert states == ["open", "open", "draft"]
+        with page.expect_download() as combined:
+            page.get_by_test_id("room-export-all").click()
+        with zipfile.ZipFile(combined.value.path()) as archive:
+            summary = json.loads(archive.read("manifest.json"))
+            count = summary["roomCount"]
+            assert combined.value.suggested_filename == f"Moyo_全部房间_{count}间_{date}.zip"
+            assert json.loads(archive.read(f"rooms/{name}/room.json"))["room"]["id"] == rooms[0]["id"]
+            assert rooms[2]["id"] not in {item["roomId"] for item in summary["rooms"]}
+        page.get_by_test_id("room-section-open").click()
+        row = page.get_by_role("row").filter(has_text=rooms[0]["internalLabel"])
+        row.locator("summary").click()
+        with page.expect_download() as single:
+            row.get_by_test_id("room-export-analysis").click()
+        assert single.value.suggested_filename == name + ".zip"
+        with zipfile.ZipFile(single.value.path()) as archive:
+            assert json.loads(archive.read("manifest.json"))["rooms"][0]["folder"] == f"rooms/{name}"
+            assert json.loads(archive.read(f"rooms/{name}/room.json"))["room"]["id"] == rooms[0]["id"]
+        with page.expect_download() as document:
+            row.get_by_test_id("room-export-json").click()
+        assert document.value.suggested_filename == name + ".json"
+        page.get_by_test_id("room-section-draft").click()
         page.get_by_role("link", name=rooms[2]["internalLabel"], exact=True).click()
         expect(page.get_by_test_id("room-map-preview-canvas")).to_be_visible()
         card = page.locator(".overview-config")
@@ -729,7 +759,8 @@ def test_admin_archived_cards_scroll_to_oldest_version(ui_server):
         with page.expect_download() as download_info:
             page.get_by_test_id("room-export-all").click()
         download = download_info.value
-        assert download.suggested_filename == "moyo-all-rooms.zip"
+        date = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d")
+        assert download.suggested_filename == f"Moyo_全部房间_0间_{date}.zip"
         target = ARTIFACTS / "e2e-all-rooms.zip"
         download.save_as(target)
         try:

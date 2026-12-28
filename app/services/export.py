@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from ..models import (
     Turn,
     TurnSubmission,
 )
-from ..timeutil import isoformat_utc, utcnow
+from ..timeutil import isoformat_utc, localize, utcnow
 from .map_groups import serialize_map_group_snapshot
 from .media import media_absolute_path
 from .payments import serialize_payment
@@ -1145,21 +1146,47 @@ async def build_analysis_zip(db: AsyncSession, room: Room) -> bytes:
     return _zip_files(files)
 
 
-_ROOM_FOLDER_UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_ROOM_FOLDER_UNSAFE = re.compile(r'[\\/:*?"<>|\s\x00-\x1f\x7f]+')
 
 
-def _room_export_folder(room: Room) -> str:
-    label = _ROOM_FOLDER_UNSAFE.sub("_", room.internal_label).strip().strip(".")
-    label = re.sub(r"\s+", "_", label)[:80] or "room"
-    return f"rooms/{label}-{room.id}"
+def _export_component(value: str, default: str) -> str:
+    value = unicodedata.normalize("NFC", value)
+    value = _ROOM_FOLDER_UNSAFE.sub("_", value).strip("._")
+    # 为日期、序号和扩展名预留空间，避免截断多字节字符。
+    while len(value.encode("utf-8")) > 100:
+        value = value[:-1]
+    return value.rstrip("._") or default
 
 
-async def build_all_analysis_zip(db: AsyncSession, rooms: list[Room]) -> bytes:
+def room_export_names(rooms: list[Room]) -> dict[str, str]:
+    names = {}
+    used = set()
+    for room in sorted(rooms, key=lambda item: (item.created_at, item.id)):
+        snapshot = (room.archive_snapshot_json or {}).get("mapGroup") or (room.config_snapshot or {}).get("mapGroup")
+        if snapshot:
+            levels = [m["factorLevel"] for m in sorted(snapshot["maps"], key=lambda m: m["slot"])]
+        else:
+            levels = [m.factor_level for m in sorted(room.map_group_version.maps, key=lambda m: m.slot)]
+        condition = _export_component("+".join(dict.fromkeys(levels)), "未分组")
+        stamp = localize(room.starts_at, TIMEZONE).strftime("%Y%m%d_%H%M")
+        label = _export_component(room.internal_label, "房间")
+        base = f"{condition}_{stamp}_{label}"
+        name = base
+        number = 1
+        while name.casefold() in used:
+            number += 1
+            name = f"{base}_{number:02d}"
+        used.add(name.casefold())
+        names[room.id] = name
+    return names
+
+
+async def build_all_analysis_zip(db: AsyncSession, rooms: list[Room], names: dict[str, str]) -> bytes:
     files: dict[str, bytes] = {}
     entries = []
     for room in rooms:
         room_files, room_manifest = await _build_analysis_files(db, room)
-        folder = _room_export_folder(room)
+        folder = f"rooms/{names[room.id]}"
         for path, data in room_files.items():
             files[f"{folder}/{path}"] = data
         entries.append(

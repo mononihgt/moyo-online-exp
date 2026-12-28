@@ -1,5 +1,6 @@
 import "../admin-rooms.css";
 import { Thumbnail } from "../Library";
+import { downloadAnalysis } from "../roomExport";
 
 // 弹窗使用 shared Modal；Modal 内部通过 HTMLDialogElement.showModal() 渲染原生对话框。
 
@@ -60,40 +61,6 @@ const EMPTY_STATE_TITLES: Record<RoomSection, string> = {
 };
 
 const PAGE_SIZE = 100;
-
-async function downloadSelection(rooms: RoomSummary[]) {
-  const { unzipSync, zipSync, strFromU8, strToU8 } = await import("fflate");
-  const files: Record<string, Uint8Array> = {};
-  const entries = [];
-  let schemaVersion: number | undefined;
-  for (const { id, internalLabel, startsAt, status, archiveReason } of rooms) {
-    const response = await fetch("/admin/api/rooms/" + id + "/analysis.zip");
-    if (!response.ok) throw new Error(internalLabel + " 导出失败，HTTP " + response.status);
-    const data = unzipSync(new Uint8Array(await response.arrayBuffer()));
-    const manifest = JSON.parse(strFromU8(data["manifest.json"]));
-    if (manifest.roomId !== id || manifest.containsPII !== false || !manifest.mediaIncluded ||
-        (schemaVersion !== undefined && schemaVersion !== manifest.schemaVersion)) {
-      throw new Error(internalLabel + " 分析文件清单不匹配");
-    }
-    schemaVersion = manifest.schemaVersion;
-    const label = internalLabel.replace(/[\\/:*?"<>|\s\x00-\x1f]/g, "_").replace(/^\.+|\.+$/g, "").slice(0, 80);
-    const folder = "rooms/" + (label || "room") + "-" + id;
-    for (const [path, bytes] of Object.entries(data)) {
-      if (path.split(/[\\/]/).includes("..")) throw new Error("分析文件路径无效");
-      files[folder + "/" + path] = bytes;
-    }
-    entries.push({ roomId: id, internalLabel, startsAt, status, archiveReason, folder, rowCounts: manifest.rowCounts });
-  }
-  files["manifest.json"] = strToU8(JSON.stringify({
-    schemaVersion, exportedAt: new Date().toISOString(), containsPII: false, mediaIncluded: true,
-    roomCount: entries.length, rooms: entries,
-  }, null, 2));
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([zipSync(files, { level: 1 })], { type: "application/zip" }));
-  link.download = "moyo-selected-" + rooms.length + ".zip";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-}
 
 const EMPTY_COUNTS: Record<RoomSection, number> = {
   draft: 0,
@@ -449,9 +416,9 @@ export function RoomsPage() {
   async function exportRoom(room: RoomSummary, kind: "json" | "analysis") {
     try {
       if (kind === "json") {
-        await adminDownload(`/rooms/${room.id}/export.json`, `room-${room.id}.json`);
+        await adminDownload(`/rooms/${room.id}/export.json`);
       } else {
-        await adminDownload(`/rooms/${room.id}/analysis.zip`, `analysis-${room.id}.zip`);
+        await downloadAnalysis(room);
       }
     } catch (err) {
       notify(errorMessage(err), "error");
@@ -461,7 +428,7 @@ export function RoomsPage() {
   async function exportAllRooms() {
     setExportingAll(true);
     try {
-      await adminDownload("/rooms/export-all.zip", "moyo-all-rooms.zip");
+      await adminDownload("/rooms/export-all.zip");
     } catch (err) {
       notify(errorMessage(err), "error");
     } finally {
@@ -479,7 +446,7 @@ export function RoomsPage() {
     let published = 0;
     try {
       if (action === "export") {
-        await downloadSelection(selected);
+        await downloadAnalysis(selected);
       } else if (action === "publish") {
         const drafts = selected.filter(room => room.status === "draft" && !roomStarted(room));
         if (!drafts.length) throw new Error("请选择开始时间在未来的草稿房间");

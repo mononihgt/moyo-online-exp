@@ -7,11 +7,34 @@ from app.services.export import (
     _normalize_map_group_payload,
     _pending_turn_payload,
     _turn_payload,
+    room_export_names,
 )
 
 ASSET_A = "11111111-1111-4111-8111-111111111111"
 ASSET_B = "22222222-2222-4222-8222-222222222222"
 BOARD = {"rows": 2, "cols": 2, "owners": [1, 0, 0, 2], "soldiers": [10, 0, 0, 10]}
+
+
+def test_room_export_names_use_beijing_time_snapshot_and_creation_order():
+    rooms = [
+        Room(
+            id=str(index), internal_label=label, starts_at=datetime(2026, 12, 21, 16, 10, index),
+            created_at=datetime(2026, 12, 20, 0, index),
+            archive_snapshot_json={"mapGroup": {"maps": [
+                {"slot": "B", "factorLevel": "纵向河流"},
+                {"slot": "A", "factorLevel": "纵向河流"},
+            ]}},
+        )
+        for index, label in enumerate(["01", "01", "01_02", " 甲 / 乙 ", "甲" * 200])
+    ]
+    names = room_export_names(rooms[::-1])
+    assert names["0"] == "纵向河流_20261222_0010_01"
+    assert names["1"] == names["0"] + "_02"
+    assert len(set(names.values())) == len(rooms)
+    assert names["3"] == "纵向河流_20261222_0010_甲_乙"
+    assert len((names["4"] + ".json").encode()) <= 255
+    rooms[0].archive_snapshot_json["mapGroup"]["maps"][0]["factorLevel"] = "横向河流"
+    assert room_export_names(rooms)["0"] == "纵向河流+横向河流_20261222_0010_01"
 
 
 def make_turn(**overrides):
