@@ -16,10 +16,12 @@ import {
   useUi,
 } from "../ui";
 import "../admin-people.css";
+import { Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
 export function ConsentPage() {
+  const [showEditor, setShowEditor] = useState(false);
   const { notify, confirm } = useUi();
   const [versions, setVersions] = useState<ConsentVersionAdmin[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -197,6 +199,7 @@ export function ConsentPage() {
   }
 
   function startNew() {
+    setShowEditor(true);
     setSelection("new");
     setMarkdown("");
     setSavedMarkdown("");
@@ -235,7 +238,7 @@ export function ConsentPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns">
+        <Library title="知情同意" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <CardHeader
               title="版本"
@@ -251,8 +254,10 @@ export function ConsentPage() {
                     key={version.id}
                     className={`admin-version-item${selection === version.id ? " active" : ""}`}
                     aria-current={selection === version.id ? "true" : undefined}
-                    onClick={() => applySelection(version)}
+                    data-phase={version.status}
+                    onClick={() => { if (selection !== version.id) applySelection(version); setShowEditor(true); }}
                   >
+                    <Face name={"知情同意书 · 第 " + version.version + " 版"} status={version.status} version={version.version} />
                     <div className="admin-version-item-head">
                       <span>第 {version.version} 版</span>
                       <VersionStatusChip status={version.status} />
@@ -385,7 +390,7 @@ export function ConsentPage() {
               </div>
             )}
           </section>
-        </div>
+        </Library>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { MapChoice } from "./Library";
 import type { ReactNode } from "react";
 import type {
   InstructionVersion,
@@ -301,14 +302,17 @@ export function RoomConfigFields({
       </section>
 
       <section className="admin-form-section">
-        <SectionHeader index={sectionIndex(1)} title="比赛材料" />
+        <SectionHeader index={sectionIndex(1)} title="实验材料" />
         <div className="admin-form-grid">
           <Field
-            className="admin-col-6"
+            className="admin-col-12"
             label="地图组"
             htmlFor="room-map-group"
             error={errors.mapGroupVersionId}
           >
+            <MapChoice groups={options.mapGroups} value={form.mapGroupVersionId} choose={changeMapGroup} disabled={disabled}/>
+            <details className="map-select-by-name">
+            <summary>按名称和版本选择</summary>
             <select
               id="room-map-group"
               className="admin-select"
@@ -325,9 +329,10 @@ export function RoomConfigFields({
                 </option>
               ))}
             </select>
+            </details>
           </Field>
           <Field
-            className="admin-col-6"
+            className="admin-col-12"
             label="问卷版本"
             htmlFor="room-questionnaire"
             error={errors.questionnaireVersionId}

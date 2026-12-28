@@ -134,9 +134,14 @@ test("三个 7×7 草地预设只填入背景配置并沿用当前规则与均�
     await expect(page.getByTestId("map-group-game-rule")).toHaveValue(rule.id);
 
     const postsBeforePreset = mapGroupPostCount;
+    const presets = page.getByRole("button", { name: "地图预设（可选）" });
+    await expect(presets).toHaveAttribute("aria-expanded", "false");
+    await presets.click();
+    await expect(page.locator(".admin-map-preset-actions img")).toHaveCount(3);
     await page
       .getByRole("button", { name: preset.label, exact: true })
       .click();
+    await expect(presets).toHaveAttribute("aria-expanded", "false");
     expect(mapGroupPostCount).toBe(postsBeforePreset);
 
     await expect(page.getByTestId("map-group-description")).toHaveValue("草地");

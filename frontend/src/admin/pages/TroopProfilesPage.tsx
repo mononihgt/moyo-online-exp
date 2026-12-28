@@ -23,6 +23,7 @@ import {
   useUi,
 } from "../ui";
 import "../admin-materials.css";
+import { Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -100,6 +101,7 @@ function buildPayload(
 }
 
 export function TroopProfilesPage() {
+  const [showEditor, setShowEditor] = useState(false);
   const { notify, confirm } = useUi();
   const [profiles, setProfiles] = useState<TroopProfile[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -187,6 +189,7 @@ export function TroopProfilesPage() {
   }, [applyVersion]);
 
   function startNew() {
+    setShowEditor(true);
     setSelection("new");
     setName("");
     setRows(defaultRowDrafts());
@@ -415,7 +418,7 @@ export function TroopProfilesPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns">
+        <Library title="兵力方案" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">方案与版本</h2>
             {profiles.map((profile) => (
@@ -434,9 +437,16 @@ export function TroopProfilesPage() {
                         className={`admin-version-item${
                           selection === version.id ? " active" : ""
                         }`}
-                        onClick={() => applyVersion(version)}
+                        data-phase={version.status}
+                        onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                         data-testid={`troop-profile-version-${version.id}`}
                       >
+                        <Face name={profile.name} status={version.status} version={version.version}>
+                          <span className="troop-pair">
+                            <b>{version.rows[1]?.soldiersA ?? version.rows[0].soldiersA}</b>
+                            <b><span>{version.rows[1]?.soldiersB ?? version.rows[0].soldiersB}</span></b>
+                          </span>
+                        </Face>
                         <div className="admin-version-item-head">
                           <span>第 {version.version} 版</span>
                           <VersionStatusChip status={version.status} />
@@ -728,7 +738,7 @@ export function TroopProfilesPage() {
               ) : null}
             </section>
           </section>
-        </div>
+        </Library>
       )}
 
       {copySource ? (

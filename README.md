@@ -225,6 +225,7 @@ CHROME_PATH（Node Playwright）
 - 完整 Room JSON：`GET /admin/api/rooms/{id}/export.json`。
 - 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和媒体快照。`payment.csv` 保留全部 Payment 记录。
 - 全部 Room 分析 ZIP：`GET /admin/api/rooms/export-all.zip`，把每个非草稿 Room 的分析文件放在 `rooms/<内部名称>-<Room ID>/` 下，顶层 `manifest.json` 列出 Room 清单与行数。
+- 在房间列表勾选当前页的房间，点击“导出所选分析 ZIP”即可下载包含所选房间的压缩包。切换分区或翻页会清空勾选。草稿房间可以批量开放预约，未完全支付的房间可以核对待支付明细并标记为已支付。标记操作记录支付时间和审计日志，系统不会转账。
 - 地图组导出包含 `factors`、`maxSelectionCells` 和每张地图的 `landmarkCells`；回合导出包含 `preCombatPolicies`、`movements` 和 `submittedAt`；trial 导出包含 `engineVersion` 和 `mechanics`。
 - 支付名单：`GET /admin/api/payments/export-payment-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、待支付的记录，包含提前结束到场费，包含姓名和支付宝手机号，仅管理员可下载，并写入审计日志。
 - 报销清单：`GET /admin/api/payments/export-reimbursement-list.csv?from=YYYY-MM-DD&to=YYYY-MM-DD`，只包含问卷完成、已支付的记录，包含提前结束到场费，包含姓名、手机号和证件号码，仅管理员可下载，并写入审计日志。身份证列写成 `="..."` 的 Excel 文本公式，避免表格软件把 18 位号码按数字解析。

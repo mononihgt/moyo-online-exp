@@ -44,6 +44,7 @@ import {
 } from "../ui";
 import { MAP_GROUP_MODE_LABELS } from "../labels";
 import "../admin-materials.css";
+import { Face, Library, Thumbnail } from "../Library";
 
 type Selection = string | "new" | null;
 type Role = 1 | 2;
@@ -189,6 +190,7 @@ function mergeMedia(current: MediaAsset[], added: MediaAsset[]): MediaAsset[] {
 }
 
 export function InstructionsPage() {
+  const [showEditor, setShowEditor] = useState(false);
   const { notify, confirm } = useUi();
   const [versions, setVersions] = useState<InstructionVersion[]>([]);
   const [mapGroups, setMapGroups] = useState<MapGroupVersion[]>([]);
@@ -201,6 +203,7 @@ export function InstructionsPage() {
   const [publishing, setPublishing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [assetQuery, setAssetQuery] = useState("");
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
@@ -322,6 +325,7 @@ export function InstructionsPage() {
   );
 
   function startNew() {
+    setShowEditor(true);
     const firstGroup = publishedGroups[0] ?? null;
     setSelection("new");
     setDraft(emptyDraft(firstGroup?.versionId ?? ""));
@@ -777,7 +781,7 @@ export function InstructionsPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns">
+        <Library title="指导语" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             {versionGroups.map((group) => (
@@ -791,9 +795,13 @@ export function InstructionsPage() {
                       type="button"
                       key={version.id}
                       className={`admin-version-item${selection === version.id ? " active" : ""}`}
-                      onClick={() => applyVersion(version)}
+                      data-phase={version.status}
+                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                       data-testid={`instruction-version-${version.id}`}
                     >
+                      <Face name={version.mapGroupPrefix + (version.role === 1 ? " · ○ 玩家 1" : " · ◇ 玩家 2")} status={version.status} version={version.version} kind="guide">
+                        {mapGroups.filter(g => g.name === version.mapGroupPrefix && g.status === "published").slice(0, 1).map(g => <Thumbnail group={g} key={g.id} />)[0]}
+                      </Face>
                       <div className="admin-version-item-head">
                         <span>
                           第 {version.version} 版 · 玩家 {version.role === 1 ? "A" : "B"}
@@ -1460,27 +1468,33 @@ export function InstructionsPage() {
             )}
 
             {!readOnly ? (
-              <section className="admin-form-section">
-                <SectionHeader
-                  title="图片资产"
-                  meta={
-                    <span>{media.length} 张 · PNG、JPEG、WebP、GIF</span>
-                  }
-                />
+              <section className="asset-library">
                 {mediaError ? <InlineNotice tone="error">{mediaError}</InlineNotice> : null}
-                <div className="admin-media-strip">
                   <button
                     type="button"
-                    className="admin-media-upload"
+                    className="admin-btn admin-btn-secondary admin-btn-sm asset-upload"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
                   >
-                    <ImagePlus size={22} />
+                    <ImagePlus size={16} />
                     <span>{uploading ? "上传中" : "批量上传"}</span>
                   </button>
-                  {media.map((asset) => (
+                <details>
+                  <summary>
+                    图片资产 <span>{media.length} 张</span>
+                    {media.slice(0, 3).map(asset => <img key={asset.id} src={asset.url} alt=""
+                      onError={event => { event.currentTarget.hidden = true; }} />)}
+                  </summary>
+                  <div className="asset-tools">
+                    <input className="admin-input" type="search" aria-label="搜索图片文件名"
+                      placeholder="搜索图片文件名" value={assetQuery} onChange={e => setAssetQuery(e.target.value)} />
+                    <span>PNG、JPEG、WebP、GIF</span>
+                  </div>
+                <div className="admin-media-strip">
+                  {media.filter(asset => asset.filename.toLowerCase().includes(assetQuery.trim().toLowerCase())).map((asset) => (
                     <div key={asset.id} className="admin-media-card">
                       <img
+                        loading="lazy"
                         src={asset.url}
                         alt={asset.filename}
                         width={asset.width}
@@ -1516,10 +1530,11 @@ export function InstructionsPage() {
                     </div>
                   ))}
                 </div>
+                </details>
               </section>
             ) : null}
           </section>
-        </div>
+        </Library>
       )}
     </div>
   );

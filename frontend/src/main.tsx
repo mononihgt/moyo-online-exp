@@ -8,6 +8,7 @@ import "./styles/tokens.css";
 import "./styles/participant.css";
 import "./styles/experiment.css";
 import "./styles/admin.css";
+import "./styles/admin-library.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

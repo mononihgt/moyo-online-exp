@@ -2,11 +2,14 @@ import json
 import os
 import re
 import zipfile
+from uuid import uuid4
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from conftest import (
+    ADMIN_PASSWORD,
+    ADMIN_USERNAME,
     ARTIFACTS,
     ApiClient,
     ServerHandle,
@@ -366,6 +369,7 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
             "aria-label", "本局初始兵力与每格收益：玩家 A +7，玩家 B +7"
         )
 
+        admin_page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).click()
         _open_nav(admin_page, "nav-instructions", "指导语")
         expect(
             admin_page.get_by_test_id(
@@ -377,6 +381,7 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         ).click()
         expect(admin_page.get_by_text("已发布版本只读").first).to_be_visible()
 
+        admin_page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).click()
         _open_nav(admin_page, "nav-questionnaires", "问卷")
         admin_page.get_by_test_id("questionnaire-create").click()
         protected = admin_page.get_by_test_id("questionnaire-protected-status")
@@ -412,6 +417,7 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
         expect(duplicate).to_be_disabled()
         expect(duplicate).to_contain_text("已使用")
 
+        admin_page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).click()
         _open_nav(admin_page, "nav-rooms", "房间")
         section_filter = admin_page.get_by_test_id("room-section-filter")
         expect(admin_page.get_by_test_id("room-section-draft")).to_have_attribute(
@@ -607,7 +613,68 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
     admin.close()
 
 
-def test_admin_version_sidebar_scrolls_to_oldest_version(ui_server):
+def test_admin_selected_room_export_and_publish(ui_server):
+    server = ui_server
+    admin = ApiClient(server.base_url).login_admin()
+    prefix = uuid4().hex[:8]
+    profile = create_troop_profile(admin)
+    group = create_map_group(admin, profile["id"], rows=7, cols=7, description=prefix)
+    first = create_instruction(admin, group["id"], 1, "指导语甲")
+    second = create_instruction(admin, group["id"], 2, "指导语乙")
+    questionnaire = create_questionnaire(admin)
+    rooms = [
+        create_room(
+            admin, group["id"], first["id"], second["id"], questionnaire["id"],
+            starts_in_seconds=7200 + index, label=f"{prefix} 房间 {index}", publish=False,
+        )
+        for index in range(3)
+    ]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.environ.get("PLAYWRIGHT_CHANNEL", "chrome"))
+        page = browser.new_page(viewport={"width": 1215, "height": 824})
+        page.goto(f"{server.base_url}/admin/login")
+        page.get_by_test_id("admin-login-username").fill(ADMIN_USERNAME)
+        page.get_by_test_id("admin-login-password").fill(ADMIN_PASSWORD)
+        page.get_by_test_id("admin-login-submit").click()
+        _open_nav(page, "nav-rooms", "房间")
+        for room in rooms[:2]:
+            page.get_by_label("选择房间 " + room["internalLabel"], exact=True).check()
+        with page.expect_download() as result:
+            page.get_by_role("button", name="导出所选分析 ZIP").click()
+        with zipfile.ZipFile(result.value.path()) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            assert manifest["roomCount"] == 2
+            assert {item["roomId"] for item in manifest["rooms"]} == {r["id"] for r in rooms[:2]}
+            assert not any(rooms[2]["id"] in path for path in archive.namelist())
+            for item in manifest["rooms"]:
+                folder = item["folder"]
+                single = json.loads(archive.read(f"{folder}/manifest.json"))
+                assert single["roomId"] == item["roomId"]
+                assert single["rowCounts"] == item["rowCounts"]
+                assert single["containsPII"] is False
+                assert archive.read(f"{folder}/payment.csv")
+        page.get_by_role("button", name="批量开放预约").click()
+        page.get_by_role("button", name="确认开放预约").click()
+        expect(page.locator(".room-bulk")).to_have_count(0)
+        states = [admin.json("GET", f"/admin/api/rooms/{r['id']}")["room"]["status"] for r in rooms]
+        assert states == ["open", "open", "draft"]
+        page.get_by_role("link", name=rooms[2]["internalLabel"], exact=True).click()
+        expect(page.get_by_test_id("room-map-preview-canvas")).to_be_visible()
+        card = page.locator(".overview-config")
+        assert card.evaluate("node => node.scrollWidth <= node.clientWidth")
+        page.get_by_test_id("room-tab-monitor").click()
+        sections = page.locator(".room-console-grid > details")
+        expect(sections).to_have_count(2)
+        assert page.get_by_text("Trial 记录", exact=True).bounding_box()["y"] < sections.first.bounding_box()["y"]
+        for section in sections.all():
+            assert not section.evaluate("node => node.open")
+            section.locator("summary").first.click()
+            assert section.evaluate("node => node.open")
+        browser.close()
+    admin.close()
+
+
+def test_admin_archived_cards_scroll_to_oldest_version(ui_server):
     server = ui_server
     admin = ApiClient(server.base_url).login_admin()
     rows = [
@@ -635,28 +702,28 @@ def test_admin_version_sidebar_scrolls_to_oldest_version(ui_server):
         expect(page).to_have_url(f"{server.base_url}/admin", timeout=15000)
 
         _open_nav(page, "nav-troop-profiles", "兵力方案")
-        aside = page.locator(".admin-version-side")
-        expect(aside).to_be_visible()
-        page.evaluate("window.scrollTo(0, 240)")
-        expect(aside).to_be_in_viewport()
-        assert aside.evaluate("element => element.scrollHeight > element.clientHeight")
-        aside_box = aside.bounding_box()
-        assert aside_box is not None
-        assert aside_box["y"] + aside_box["height"] <= 720
-
         oldest = page.get_by_test_id(
             f"troop-profile-version-{oldest_version['id']}"
         )
+        expect(oldest).to_be_hidden()
+        page.get_by_role("button", name="已归档", exact=True).click()
+        page.get_by_role("searchbox", name="搜索兵力方案").fill("长列表方案")
+        expect(oldest).to_be_visible()
+        expect(page.locator(".admin-version-item:visible")).to_have_count(23)
+        expect(oldest).not_to_be_in_viewport()
         oldest.scroll_into_view_if_needed()
-        assert aside.evaluate("element => element.scrollTop > 0")
+        expect(oldest).to_be_in_viewport()
         oldest_box = oldest.bounding_box()
         assert oldest_box is not None
         assert oldest_box["y"] >= 0
         assert oldest_box["y"] + oldest_box["height"] <= 720
         oldest.click()
-        expect(page.locator(".admin-card-head .admin-card-title")).to_contain_text(
+        expect(page.locator(".material-panel .admin-card-head .admin-card-title").first).to_contain_text(
             "长列表方案 · 第 1 版"
         )
+        page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).click()
+        page.get_by_role("button", name="返回材料库").click()
+        expect(oldest).to_be_hidden()
 
         _open_nav(page, "nav-rooms", "房间")
         with page.expect_download() as download_info:

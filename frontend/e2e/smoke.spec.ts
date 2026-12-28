@@ -112,6 +112,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
     "40,55 61,76 40,97 19,76",
   );
 
+  await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByTestId("nav-instructions").click();
   await expect(page.locator("h1.admin-page-title")).toHaveText("指导语");
   await expect(page.getByTestId("instruction-create")).toBeVisible();
@@ -121,6 +122,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
   await page.getByTestId(`instruction-version-${world.instructionP1Id}`).click();
   await expect(page.getByText("已发布版本只读").first()).toBeVisible();
 
+  await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByTestId("nav-questionnaires").click();
   await expect(page.locator("h1.admin-page-title")).toHaveText("问卷");
   await page.getByTestId("questionnaire-create").click();
@@ -167,6 +169,7 @@ test("管理端页面、房间分区、地图组预览与问卷受保护字段",
   await expect(duplicateDocument).toContainText("已使用");
   await expect(firstType.locator('option[value="real_name"]')).toBeEnabled();
 
+  await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByTestId("nav-rooms").click();
   await expect(page.locator("h1.admin-page-title")).toHaveText("房间");
   await expect(page.getByTestId("room-section-draft")).toHaveAttribute(

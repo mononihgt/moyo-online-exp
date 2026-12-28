@@ -38,6 +38,7 @@ import {
 } from "../ui";
 import { QUESTION_TYPE_LABELS } from "../labels";
 import "../admin-questionnaire-builder.css";
+import { Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -696,6 +697,7 @@ function QuestionnairePreview({
 }
 
 export function QuestionnairesPage() {
+  const [showEditor, setShowEditor] = useState(false);
   const { notify, confirm } = useUi();
   const [versions, setVersions] = useState<QuestionnaireVersion[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -784,6 +786,7 @@ export function QuestionnairesPage() {
   }, []);
 
   function startNew() {
+    setShowEditor(true);
     setSelection("new");
     setDraft(emptyDraft());
     setValidationErrors([]);
@@ -1223,7 +1226,7 @@ export function QuestionnairesPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns">
+        <Library title="问卷" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <CardHeader title="版本" meta={<span>{versions.length} 个</span>} />
             {versionGroups.map((group) => (
@@ -1241,9 +1244,11 @@ export function QuestionnairesPage() {
                       key={version.id}
                       className={`admin-version-item${selection === version.id ? " active" : ""}`}
                       aria-current={selection === version.id ? "true" : undefined}
-                      onClick={() => applyVersion(version)}
+                      data-phase={version.status}
+                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                       data-testid={`questionnaire-version-${version.id}`}
                     >
+                      <Face name={version.name} kind="survey" status={version.status} version={version.version}/>
                       <div className="admin-version-item-head">
                         <span className="questionnaire-version-name">
                           第 {version.version} 版
@@ -2342,7 +2347,7 @@ export function QuestionnairesPage() {
               </div>
             )}
           </section>
-        </div>
+        </Library>
       )}
     </div>
   );

@@ -441,6 +441,7 @@ test("上传进行中切换版本会丢弃过期上传结果", async ({
   await uploadStarted;
 
   // 上传未完成时切回已发布版本并重新创建草稿，使旧编辑会话失效
+  await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
   await page.getByTestId(`map-group-version-${world.mapGroupVersionId}`).click();
   await page.getByTestId("map-group-new-version").click();
 

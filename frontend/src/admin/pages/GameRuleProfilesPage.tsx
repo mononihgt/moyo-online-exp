@@ -43,6 +43,7 @@ import {
   selectionUnitLabel,
 } from "../labels";
 import "../admin-materials.css";
+import { Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -160,6 +161,7 @@ function buildPayload(draft: RuleDraft): {
 }
 
 export function GameRuleProfilesPage() {
+  const [showEditor, setShowEditor] = useState(false);
   const { notify, confirm } = useUi();
   const [profiles, setProfiles] = useState<GameRuleProfile[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
@@ -247,6 +249,7 @@ export function GameRuleProfilesPage() {
   }, [applyVersion]);
 
   function startNew() {
+    setShowEditor(true);
     setSelection("new");
     setDraft(emptyDraft());
     setFreshNew(true);
@@ -491,7 +494,7 @@ export function GameRuleProfilesPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns">
+        <Library title="游戏规则" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">规则方案与版本</h2>
             {profiles.map((profile) => (
@@ -509,9 +512,16 @@ export function GameRuleProfilesPage() {
                         className={`admin-version-item${
                           selection === version.id ? " active" : ""
                         }`}
-                        onClick={() => applyVersion(version)}
+                        data-phase={version.status}
+                        onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                         data-testid={`game-rule-version-${version.id}`}
                       >
+                        <Face name={profile.name} status={version.status} version={version.version}>
+                          <span className="rule-preview">
+                            <strong>{SELECTION_MODE_LABELS[version.selectionMode]}</strong>
+                            {version.weightMode === "player" ? "玩家调整权重" : version.weightMode === "equal" ? "固定等权" : "逐格选择"}
+                          </span>
+                        </Face>
                         <div className="admin-version-item-head">
                           <span>第 {version.version} 版</span>
                           <VersionStatusChip status={version.status} />
@@ -893,7 +903,7 @@ export function GameRuleProfilesPage() {
               </div>
             </section>
           </section>
-        </div>
+        </Library>
       )}
 
       {copySource ? (

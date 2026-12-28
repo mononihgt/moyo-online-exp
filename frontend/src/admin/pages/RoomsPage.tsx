@@ -1,4 +1,5 @@
 import "../admin-rooms.css";
+import { Thumbnail } from "../Library";
 
 // 弹窗使用 shared Modal；Modal 内部通过 HTMLDialogElement.showModal() 渲染原生对话框。
 
@@ -6,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarDays, Download, Layers, Plus } from "lucide-react";
-import type { RoomSection, RoomSummary } from "../../shared/types";
-import { formatDateTime } from "../../shared/format";
+import type { RoomDetail, RoomSection, RoomSummary } from "../../shared/types";
+import { formatDateTime, formatMoney } from "../../shared/format";
+import type { BulkMarkPaidResponse } from "../types";
 import { adminApi, adminDownload, errorMessage } from "../api";
 import type { RoomListResponse, RoomResponse } from "../types";
 import {
@@ -58,6 +60,40 @@ const EMPTY_STATE_TITLES: Record<RoomSection, string> = {
 };
 
 const PAGE_SIZE = 100;
+
+async function downloadSelection(rooms: RoomSummary[]) {
+  const { unzipSync, zipSync, strFromU8, strToU8 } = await import("fflate");
+  const files: Record<string, Uint8Array> = {};
+  const entries = [];
+  let schemaVersion: number | undefined;
+  for (const { id, internalLabel, startsAt, status, archiveReason } of rooms) {
+    const response = await fetch("/admin/api/rooms/" + id + "/analysis.zip");
+    if (!response.ok) throw new Error(internalLabel + " 导出失败，HTTP " + response.status);
+    const data = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    const manifest = JSON.parse(strFromU8(data["manifest.json"]));
+    if (manifest.roomId !== id || manifest.containsPII !== false || !manifest.mediaIncluded ||
+        (schemaVersion !== undefined && schemaVersion !== manifest.schemaVersion)) {
+      throw new Error(internalLabel + " 分析文件清单不匹配");
+    }
+    schemaVersion = manifest.schemaVersion;
+    const label = internalLabel.replace(/[\\/:*?"<>|\s\x00-\x1f]/g, "_").replace(/^\.+|\.+$/g, "").slice(0, 80);
+    const folder = "rooms/" + (label || "room") + "-" + id;
+    for (const [path, bytes] of Object.entries(data)) {
+      if (path.split(/[\\/]/).includes("..")) throw new Error("分析文件路径无效");
+      files[folder + "/" + path] = bytes;
+    }
+    entries.push({ roomId: id, internalLabel, startsAt, status, archiveReason, folder, rowCounts: manifest.rowCounts });
+  }
+  files["manifest.json"] = strToU8(JSON.stringify({
+    schemaVersion, exportedAt: new Date().toISOString(), containsPII: false, mediaIncluded: true,
+    roomCount: entries.length, rooms: entries,
+  }, null, 2));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([zipSync(files, { level: 1 })], { type: "application/zip" }));
+  link.download = "moyo-selected-" + rooms.length + ".zip";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
 
 const EMPTY_COUNTS: Record<RoomSection, number> = {
   draft: 0,
@@ -118,6 +154,9 @@ export function RoomsPage() {
   const [copyStartsAt, setCopyStartsAt] = useState(defaultStartInput());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
+  const [checked, setChecked] = useState<string[]>([]);
+  const selected = rooms.filter(room => checked.includes(room.id));
+  const [processing, setProcessing] = useState(false);
   const now = useNow(30000);
   const { options, loading: optionsLoading, error: optionsError } = usePublishedOptions();
   const sectionTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -134,6 +173,7 @@ export function RoomsPage() {
       params.set("offset", String(offset));
       const response = await adminApi.get<RoomListResponse>(`/rooms?${params.toString()}`);
       setRooms(response.rooms);
+      setChecked([]);
       setCounts({ ...EMPTY_COUNTS, ...response.counts });
       const total = response.counts[section] ?? 0;
       if (total > 0 && offset >= total) {
@@ -235,6 +275,7 @@ export function RoomsPage() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const shouldOpen = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish";
     const result = buildRoomPayload(form);
     setFormErrors(result.errors);
     if (!result.payload) return;
@@ -245,6 +286,7 @@ export function RoomsPage() {
       notify("Room 已创建");
       setModal(null);
       refresh();
+      if (shouldOpen) await publishRoom(response.room);
       navigate(`/admin/rooms/${response.room.id}`);
     } catch (err) {
       setModalError(errorMessage(err));
@@ -431,6 +473,66 @@ export function RoomsPage() {
     return Date.parse(room.startsAt) <= now;
   }
 
+  async function runBatch(action: "publish" | "export" | "paid") {
+    setProcessing(true);
+    let changed = false;
+    let published = 0;
+    try {
+      if (action === "export") {
+        await downloadSelection(selected);
+      } else if (action === "publish") {
+        const drafts = selected.filter(room => room.status === "draft" && !roomStarted(room));
+        if (!drafts.length) throw new Error("请选择开始时间在未来的草稿房间");
+        const ok = await confirm({
+          title: "开放 " + drafts.length + " 个房间的预约",
+          message: [
+            ...drafts.map(room => room.internalLabel + " · " + formatDateTime(room.startsAt) + " · " + room.mapGroup.name),
+            ...(drafts.length === selected.length ? [] : ["已排除 " + (selected.length - drafts.length) + " 个已过开始时间的房间。"]),
+            "确认后，参与者可以预约这些房间。",
+          ].join("\n"),
+          confirmLabel: "确认开放预约",
+        });
+        if (!ok) return;
+        changed = true;
+        for (const room of drafts) {
+          await adminApi.post("/rooms/" + room.id + "/publish");
+          published++;
+        }
+        notify("已开放 " + published + " 个房间的预约");
+      } else {
+        const pending = [];
+        for (const room of selected) {
+          const { payments } = await adminApi.get<RoomDetail>("/rooms/" + room.id);
+          for (const payment of payments) {
+            if (payment.status !== "pending") continue;
+            if (!payment.id || !payment.name) throw new Error(room.internalLabel + " 付款记录不完整");
+            pending.push({ id: payment.id, cents: payment.totalCents,
+              line: [room.internalLabel, payment.name, payment.analysisCode, formatMoney(payment.totalCents)].filter(Boolean).join(" · ") });
+          }
+        }
+        if (!pending.length) throw new Error("所选房间没有待支付记录");
+        const sum = pending.reduce((total, item) => total + item.cents, 0);
+        const ok = await confirm({
+          title: "核对 " + pending.length + " 笔付款，共 " + formatMoney(sum),
+          message: [...pending.map(item => item.line),
+            "请确认以上款项均已实际支付。确认后将记录支付时间并写入审计日志，系统不会转账。"].join("\n"),
+          confirmLabel: "确认标记为已支付", danger: true,
+        });
+        if (!ok) return;
+        changed = true;
+        const result = await adminApi.post<BulkMarkPaidResponse>("/payments/bulk-mark-paid", {
+          paymentIds: pending.map(item => item.id),
+        });
+        notify("已更新 " + result.updated + " 笔，跳过 " + result.skipped + " 笔");
+      }
+    } catch (err) {
+      notify((published ? "已开放 " + published + " 个房间，后续操作停止。" : "") + errorMessage(err), "error");
+    } finally {
+      if (changed) refresh();
+      setProcessing(false);
+    }
+  }
+
   const canCloseBooking = (room: RoomSummary): boolean =>
     ["open", "full"].includes(room.status) && !roomStarted(room) && room.bookedCount === 0;
 
@@ -556,25 +658,53 @@ export function RoomsPage() {
             action={emptyAction}
           />
         ) : (
+          <div>
+            {selected.length > 0 && (
+              <div className="room-bulk">
+                <label className="room-select">
+                  <input type="checkbox" checked={selected.length === rooms.length} disabled={processing}
+                    ref={node => { if (node) node.indeterminate = selected.length < rooms.length; }}
+                    onChange={e => setChecked(e.target.checked ? rooms.map(room => room.id) : [])} />
+                  全选本页
+                </label>
+                <strong aria-live="polite">{processing ? "处理中" : "已选 " + selected.length + " 个房间"}</strong>
+                <button className="admin-link-button" disabled={processing} onClick={() => setChecked([])}>取消选择</button>
+                <button className="admin-btn admin-btn-sm admin-btn-secondary" disabled={processing}
+                  onClick={() => void runBatch("export")}><Download size={15} />导出所选分析 ZIP</button>
+                {section === "draft" && <button className="admin-btn admin-btn-sm admin-btn-primary"
+                  disabled={processing} onClick={() => void runBatch("publish")}>批量开放预约</button>}
+                {section === "unpaid" && <button className="admin-btn admin-btn-sm admin-btn-primary"
+                  disabled={processing} onClick={() => void runBatch("paid")}>标记为已支付</button>}
+              </div>
+            )}
           <div className="admin-table-wrap">
             <table className="admin-table admin-table--wide rooms-table">
               <thead>
                 <tr>
-                  <th>房间</th>
+                  <th><label className="room-select">
+                    <input type="checkbox" aria-label="选择本页全部房间" disabled={processing}
+                      checked={selected.length === rooms.length}
+                      ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < rooms.length; }}
+                      onChange={e => setChecked(e.target.checked ? rooms.map(room => room.id) : [])} />
+                    房间
+                  </label></th>
                   <th>状态</th>
                   <th className="admin-num">预约</th>
                   <th>地图组</th>
-                  <th>指导语</th>
-                  <th>问卷</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
                 {rooms.map((room) => {
                   const started = roomStarted(room);
+                  const map = options.mapGroups.find(g => g.versionId === room.mapGroup.versionId);
                   return (
                     <tr key={room.id}>
                       <td>
+                        <div className="room-select">
+                        <input type="checkbox" aria-label={"选择房间 " + room.internalLabel} disabled={processing}
+                          checked={checked.includes(room.id)}
+                          onChange={e => setChecked(e.target.checked ? [...checked, room.id] : checked.filter(id => id !== room.id))} />
                         <div className="admin-cell-stack">
                           <Link
                             className="admin-row-link admin-cell-truncate"
@@ -586,6 +716,7 @@ export function RoomsPage() {
                           <span className="admin-cell-sub rooms-time">
                             {formatDateTime(room.startsAt)}
                           </span>
+                        </div>
                         </div>
                       </td>
                       <td>
@@ -614,41 +745,10 @@ export function RoomsPage() {
                         </div>
                       </td>
                       <td>
-                        <div
-                          className="admin-cell-sub admin-cell-truncate"
-                          title={`${room.mapGroup.name} v${room.mapGroup.version}`}
-                        >
-                          {room.mapGroup.name} v{room.mapGroup.version}
+                        <div className="room-condition" title={room.mapGroup.name + " v" + room.mapGroup.version}>
+                          {map && <Thumbnail group={map} size={49}/>}
+                          <span>{room.mapGroup.maps.map(m => m.factorLevel || m.description).join(" / ") || room.mapGroup.name}</span>
                         </div>
-                        <div className="admin-cell-sub">
-                          {room.mapGroup.rows} × {room.mapGroup.cols} ·{" "}
-                          {room.mapGroup.mode === "both" ? "Both" : "A/B"}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="admin-cell-stack admin-cell-sub">
-                          <span
-                            className="admin-cell-truncate"
-                            title={`玩家 1：${room.instructions.player1.name} v${room.instructions.player1.version}`}
-                          >
-                            P1 {room.instructions.player1.name} v{room.instructions.player1.version}
-                          </span>
-                          <span
-                            className="admin-cell-truncate"
-                            title={`玩家 2：${room.instructions.player2.name} v${room.instructions.player2.version}`}
-                          >
-                            P2 {room.instructions.player2.name} v{room.instructions.player2.version}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <div
-                          className="admin-cell-sub admin-cell-truncate"
-                          title={room.questionnaire.name}
-                        >
-                          {room.questionnaire.name}
-                        </div>
-                        <div className="admin-cell-sub">v{room.questionnaire.version}</div>
                       </td>
                       <td className="admin-actions-cell">
                         <div className="rooms-actions">
@@ -687,6 +787,9 @@ export function RoomsPage() {
                               关闭预约
                             </button>
                           ) : null}
+                          <details className="room-more">
+                          <summary>更多</summary>
+                          <div className="room-extra">
                           <button
                             type="button"
                             className="admin-link-button"
@@ -733,6 +836,8 @@ export function RoomsPage() {
                           >
                             分析 ZIP
                           </button>
+                          </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -740,6 +845,7 @@ export function RoomsPage() {
                 })}
               </tbody>
             </table>
+          </div>
           </div>
         )}
 
@@ -771,12 +877,14 @@ export function RoomsPage() {
               </button>
               <button
                 type="submit"
-                className="admin-btn admin-btn-primary"
+                className="admin-btn admin-btn-secondary"
                 disabled={submitting || optionsLoading}
                 data-testid="room-submit"
               >
-                {submitting ? "创建中" : "创建 Room"}
+                {submitting ? "创建中" : "保存为草稿"}
               </button>
+              <button type="submit" value="publish" className="admin-btn admin-btn-primary"
+                disabled={submitting || optionsLoading}>创建并开放预约</button>
             </div>
           </form>
         </Modal>

@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Face, Library, Thumbnail } from "../Library";
+import none from "../presets/none.png";
+import horizontal from "../presets/horizontal.png";
+import vertical from "../presets/vertical.png";
 import type { ChangeEvent, MouseEvent } from "react";
 import {
   CheckCircle2,
@@ -189,6 +193,7 @@ interface ExperimentMapPreset {
   factorLevel: string;
 }
 
+const presetImages = { none, horizontal, vertical };
 const EXPERIMENT_MAP_PRESETS: ExperimentMapPreset[] = [
   { river: "none", label: "7×7 草地 · 无河流", factorLevel: "无河流" },
   { river: "horizontal", label: "7×7 草地 · 横向河流", factorLevel: "横向河流" },
@@ -816,6 +821,8 @@ function cellPosition(index: number, cols: number): string {
 }
 
 export function MapGroupsPage() {
+  const [showEditor, setShowEditor] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
   const { notify, confirm } = useUi();
   const [versions, setVersions] = useState<MapGroupVersion[]>([]);
   const [profiles, setProfiles] = useState<TroopProfile[]>([]);
@@ -2177,6 +2184,8 @@ export function MapGroupsPage() {
   }
 
   function startNewGroup() {
+    setShowEditor(true);
+    setPresetOpen(false);
     editSessionRef.current += 1;
     const entry = preferredProfileEntry(profiles);
     const ruleEntry = preferredRuleEntry(gameRuleProfiles);
@@ -2349,7 +2358,7 @@ export function MapGroupsPage() {
           }
         />
       ) : (
-        <div className="admin-layout-columns admin-map-layout">
+        <Library title="地图组" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side admin-map-side">
             <h2 className="admin-sr-only">版本列表</h2>
             <div className="admin-version-list">
@@ -2368,10 +2377,14 @@ export function MapGroupsPage() {
                       className={`admin-version-item${
                         selection === version.id ? " active" : ""
                       }`}
-                      onClick={() => applyVersion(version)}
+                      data-phase={version.status}
+                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                       aria-current={selection === version.id ? "true" : undefined}
                       data-testid={`map-group-version-${version.id}`}
                     >
+                      <Face name={version.name} status={version.status} version={version.version}>
+                        <Thumbnail group={version}/>
+                      </Face>
                       <div className="admin-version-item-head">
                         <span>第 {version.version} 版</span>
                         <span
@@ -2504,8 +2517,11 @@ export function MapGroupsPage() {
                 className="admin-map-presets"
                 data-testid="map-group-experiment-presets"
               >
-                <div className="admin-map-preset-bar">
-                  <span className="admin-map-preset-title">本次实验预设</span>
+                <div className="preset-box">
+                  <button type="button" className="preset-toggle" aria-expanded={presetOpen} onClick={() => setPresetOpen(!presetOpen)}>
+                    <MapIcon size={18}/> 地图预设（可选）<ChevronDown size={18}/>
+                  </button>
+                  {presetOpen && (
                   <div
                     className="admin-map-preset-actions"
                     role="group"
@@ -2516,16 +2532,17 @@ export function MapGroupsPage() {
                         key={preset.river}
                         type="button"
                         className="admin-btn admin-btn-secondary admin-btn-sm"
-                        onClick={() => applyExperimentPreset(preset)}
+                        onClick={() => { applyExperimentPreset(preset); setPresetOpen(false); }}
                         disabled={readOnly}
                         data-testid={`map-group-preset-${preset.river}`}
                       >
+                        <img src={presetImages[preset.river]} alt="" />
                         {preset.label}
                       </button>
                     ))}
-                  </div>
+                  </div>)}
                 </div>
-                {presetMissingMessages.length > 0 ? (
+                {presetOpen && presetMissingMessages.length > 0 ? (
                   <InlineNotice tone="warning">
                     <ul className="admin-validation-list">
                       {presetMissingMessages.map((message) => (
@@ -2691,7 +2708,7 @@ export function MapGroupsPage() {
                   className="admin-col-4"
                   label="内容描述"
                   htmlFor="map-group-description"
-                  error={descriptionError}
+                  error={form.description || validationErrors.length ? descriptionError : null}
                 >
                   <input
                     id="map-group-description"
@@ -2707,7 +2724,7 @@ export function MapGroupsPage() {
                   className="admin-col-4"
                   label="因素水平"
                   htmlFor="map-group-factor-level"
-                  error={factorLevelError}
+                  error={form.factorLevel || validationErrors.length ? factorLevelError : null}
                 >
                   <input
                     id="map-group-factor-level"
@@ -2795,7 +2812,7 @@ export function MapGroupsPage() {
               </div>
               <div
                 className={`admin-name-preview admin-map-name-preview${
-                  nameInvalid ? " is-invalid" : ""
+                  nameInvalid && (validationErrors.length || (description && factorLevel)) ? " is-invalid" : ""
                 }`}
                 aria-live="polite"
               >
@@ -3831,7 +3848,7 @@ export function MapGroupsPage() {
               </div>
             </details>
           </section>
-        </div>
+        </Library>
       )}
     </div>
   );

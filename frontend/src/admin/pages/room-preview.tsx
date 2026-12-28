@@ -47,7 +47,7 @@ export function RoomMapPreview({
   const visuals = useMemo(
     () =>
       map
-        ? map.cells.map((assetId) => ({ color: null, backgroundAssetId: assetId }))
+        ? map.cells.map((assetId,i) => ({ color: map.colors[i], backgroundAssetId: assetId }))
         : [],
     [map],
   );
@@ -109,13 +109,15 @@ export function RoomMapPreview({
       </div>
 
       <div className="room-map-preview__board-wrap">
-        <div className="room-map-preview__board" style={{ width: `${width}px`, height: `${height}px` }}>
+        <div className="room-map-preview__board" style={{ width, maxWidth: "100%", aspectRatio: width / height }}>
           <BoardCanvas
             width={width}
             height={height}
             rows={mapGroup.rows}
             cols={mapGroup.cols}
             visuals={visuals}
+            surface={map.surface}
+            divider={map.divider}
             drawPieces={false}
             drawInteraction={false}
             ariaLabel={`地图预览：${map.name}`}

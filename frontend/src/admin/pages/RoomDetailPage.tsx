@@ -750,6 +750,28 @@ export function RoomDetailPage() {
     }
   }
 
+  async function publishDraft() {
+    if (!room || room.status !== "draft") return;
+    const ok = await confirm({
+      title: "开放预约",
+      message: [room.internalLabel, formatDateTime(room.startsAt), room.mapGroup.name,
+        room.instructions.player1.name, room.instructions.player2.name, room.questionnaire.name,
+        "开放后参与者可以预约该房间。"].join("\n"),
+      confirmLabel: "开放预约"
+    });
+    if (!ok) return;
+    setActionBusy("publish");
+    try {
+      await adminApi.post(`/rooms/${room.id}/publish`);
+      notify("已开放预约");
+      refresh();
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
   async function runAction(
     action: string,
     body: Record<string, unknown>,
@@ -1179,9 +1201,14 @@ export function RoomDetailPage() {
             <Link className="admin-btn admin-btn-secondary" to="/admin/rooms">
               返回列表
             </Link>
+            {room.status === "draft" && (
+              <button type="button" className="admin-btn admin-btn-primary" onClick={publishDraft}
+                disabled={roomStarted || actionBusy !== null || savingEdit || editing}
+                title={roomStarted ? "请先把开始时间改为未来时间" : undefined}>开放预约</button>
+            )}
             <button
               type="button"
-              className="admin-btn admin-btn-primary"
+              className={room.status === "draft" ? "admin-btn admin-btn-secondary" : "admin-btn admin-btn-primary"}
               onClick={() => setTab("monitor")}
               data-testid="room-start-matching-monitor"
             >
@@ -1292,9 +1319,7 @@ export function RoomDetailPage() {
                 </>
               }
             />
-            {detail.participants.length === 0 ? (
-              <EmptyState compact title="暂无参与者" />
-            ) : (
+            {detail.participants.length > 0 && (
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>
@@ -1337,8 +1362,8 @@ export function RoomDetailPage() {
             )}
           </section>
 
-          <div className="room-overview-split">
-            <section className="admin-card">
+          <div className="admin-card overview-config">
+            <section className="overview-fields">
               <CardHeader
                 icon={Settings2}
                 title="房间配置"
@@ -1516,7 +1541,7 @@ export function RoomDetailPage() {
               )}
             </section>
 
-            <section className="admin-card room-overview-side">
+            <section className="overview-board">
               <CardHeader icon={LayoutGrid} title="地图预览" />
               <RoomMapPreview
                 mapGroup={previewMapGroup}
@@ -1764,9 +1789,7 @@ export function RoomDetailPage() {
                   title="参与者"
                   meta={<span>{monitor.participants.length} 人</span>}
                 />
-                {monitor.participants.length === 0 ? (
-                  <EmptyState compact title="暂无房间参与者" />
-                ) : (
+                {monitor.participants.length > 0 && (
                   <div className="admin-table-wrap">
                     <table className="admin-table">
                       <thead>
@@ -1840,7 +1863,7 @@ export function RoomDetailPage() {
                 )}
               </section>
 
-              <section className="admin-card">
+              <section className="admin-card room-operations">
                 <CardHeader icon={Settings2} title="房间操作" />
                 <div className="admin-action-list">
                   <div className="admin-action-row">
@@ -1975,12 +1998,8 @@ export function RoomDetailPage() {
               </section>
 
               <div className="room-console-grid">
-                <section className="admin-card">
-                  <CardHeader
-                    icon={TimerReset}
-                    title="计时器"
-                    meta={<span>{monitor.timers.length} 条</span>}
-                  />
+                <details className="admin-card">
+                  <summary><TimerReset size={18} /> 计时器 <span>{monitor.timers.length} 条</span></summary>
                   {monitor.timers.length === 0 ? (
                     <p className="admin-hint">暂无计时器。</p>
                   ) : (
@@ -2007,14 +2026,10 @@ export function RoomDetailPage() {
                       </table>
                     </div>
                   )}
-                </section>
+                </details>
 
-                <section className="admin-card">
-                  <CardHeader
-                    icon={History}
-                    title="最近事件"
-                    meta={<span>{monitor.events.length} 条</span>}
-                  />
+                <details className="admin-card">
+                  <summary><History size={18} /> 最近事件 <span>{monitor.events.length} 条</span></summary>
                   {monitor.events.length === 0 ? (
                     <p className="admin-hint">暂无事件。</p>
                   ) : (
@@ -2047,7 +2062,7 @@ export function RoomDetailPage() {
                       </table>
                     </div>
                   )}
-                </section>
+                </details>
               </div>
 
               <section className="admin-card">

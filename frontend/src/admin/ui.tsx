@@ -69,6 +69,7 @@ interface UiContextValue {
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
+const ToastHost = createContext<(element: HTMLDialogElement, active: boolean) => void>(() => {});
 
 export function useUi(): UiContextValue {
   const value = useContext(UiContext);
@@ -79,6 +80,10 @@ export function useUi(): UiContextValue {
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {
+  const [dialogs, setDialogs] = useState<HTMLDialogElement[]>([]);
+  const trackDialog = useCallback((dialog: HTMLDialogElement, active: boolean) => {
+    setDialogs(current => active ? [...current, dialog] : current.filter(item => item !== dialog));
+  }, []);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const nextId = useRef(1);
@@ -125,8 +130,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   return (
     <UiContext.Provider value={contextValue}>
-      {children}
-      <div className="admin-toast-stack" aria-live="polite" role="status">
+      <ToastHost.Provider value={trackDialog}>{children}</ToastHost.Provider>
+      {createPortal(<div className="admin-toast-stack" aria-live="polite" role="status">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -143,7 +148,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             </button>
           </div>
         ))}
-      </div>
+      </div>, dialogs.at(-1) ?? document.body)}
       {pending ? (
         <Modal
           title={pending.options.title}
@@ -187,6 +192,7 @@ export function Modal({
   danger?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const trackDialog = useContext(ToastHost);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -202,6 +208,7 @@ export function Modal({
     if (!dialog.open) {
       dialog.showModal();
     }
+    trackDialog(dialog, true);
     const firstField = dialog.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
     );
@@ -210,11 +217,12 @@ export function Modal({
     );
     (firstField ?? firstFocusable ?? dialog).focus();
     return () => {
+      trackDialog(dialog, false);
       if (dialog.open) dialog.close();
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus();
     };
-  }, []);
+  }, [trackDialog]);
 
   return createPortal(
     <dialog
