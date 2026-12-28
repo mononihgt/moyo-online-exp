@@ -38,7 +38,7 @@ import {
 } from "../ui";
 import { QUESTION_TYPE_LABELS } from "../labels";
 import "../admin-questionnaire-builder.css";
-import { Face, Library } from "../Library";
+import { ArchiveMaterial, Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -1315,7 +1315,9 @@ export function QuestionnairesPage() {
                 </>
               }
               actions={
-                readOnly ? undefined : (
+                readOnly ? (
+                  <ArchiveMaterial kind="questionnaires" item={selected} refresh={loadVersions} close={setShowEditor} />
+                ) : (
                   <>
                     {selected !== null ? (
                       // ui-craft-detect-ignore-next-line handleDelete 内调用 confirm() 二次确认

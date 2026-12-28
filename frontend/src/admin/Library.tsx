@@ -3,7 +3,39 @@ import type {ReactElement, ReactNode} from "react";
 import {Archive, ArrowLeft, ChevronRight, FileText, ClipboardList, BookOpen, SlidersHorizontal} from "lucide-react";
 import type {MapGroupVersion, VersionStatus} from "../shared/types";
 import {BoardCanvas} from "../shared/board/BoardCanvas";
-import {Modal} from "./ui";
+import {Modal, useUi} from "./ui";
+import {adminApi, errorMessage} from "./api";
+
+export function ArchiveMaterial({kind, item, refresh, close}: {
+  kind: "troop-profiles" | "game-rule-profiles" | "map-groups" | "instructions" | "questionnaires";
+  item: {id:string; name:string; status:VersionStatus; version:number} | null;
+  refresh: () => Promise<unknown>;
+  close: (open:boolean) => void;
+}) {
+  const {confirm, notify} = useUi();
+  const [busy,setBusy] = useState(false);
+  if (item?.status !== "published") return null;
+  async function archive() {
+    if (!item || !await confirm({
+      title:"归档材料",
+      message:"确认归档「" + item.name + " · 第 " + item.version + " 版」？归档后可在已归档列表查看，已有引用保留。此版本无法直接恢复为已发布。",
+      confirmLabel:"确认归档",
+    })) return;
+    setBusy(true);
+    try {
+      await adminApi.post("/materials/" + kind + "/" + item.id + "/archive");
+      close(false);
+      notify("已归档 " + item.name);
+      await refresh();
+    } catch (error) {
+      notify(errorMessage(error),"error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <button type="button" className="admin-btn admin-btn-secondary" disabled={busy}
+    onClick={() => void archive()} data-testid="material-archive"><Archive size={16}/>归档</button>;
+}
 
 const Filter = createContext({query:"",state:""});
 
@@ -89,11 +121,20 @@ export function MapChoice({groups,value,choose,disabled}:{
   groups: MapGroupVersion[]; value: string; choose:(id:string)=>void; disabled?:boolean;
 }) {
   const [archived,setArchived]=useState(false);
+  const [open,setOpen]=useState(false);
+  const current = groups.find(group => group.versionId === value);
   return <div className="map-choice">
+    <button className="map-choice-toggle" type="button" aria-expanded={open} disabled={disabled}
+      onClick={() => setOpen(!open)}>
+      {current && <Thumbnail group={current} size={56}/>}
+      <strong>{current ? current.name + " · v" + current.version + (current.status === "archived" ? "（已归档）" : "") : "选择地图组"}</strong>
+      <span>{open ? "收起" : current ? "更换地图组" : "展开"}</span><ChevronRight size={18}/>
+    </button>
+    {open && <>
     <div className="choice-grid" role="group" aria-label="地图组">
       {groups.filter(g=>g.status!=="archived" || archived || g.versionId===value).map(g=>
         <button type="button" key={g.versionId} disabled={disabled}
-          aria-pressed={value===g.versionId} onClick={()=>choose(g.versionId)}>
+          aria-pressed={value===g.versionId} onClick={()=>{choose(g.versionId);setOpen(false);}}>
           <Thumbnail group={g} size={115}/>
           <span>{g.name} · v{g.version}{g.status==="archived" && "（已归档）"}</span>
         </button>
@@ -103,5 +144,6 @@ export function MapChoice({groups,value,choose,disabled}:{
       <button type="button" className="admin-link-button" onClick={()=>setArchived(!archived)}>
         {archived?"收起归档版本":"查看归档版本"}
       </button>}
+    </>}
   </div>;
 }

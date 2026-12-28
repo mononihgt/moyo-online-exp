@@ -23,7 +23,7 @@ import {
   useUi,
 } from "../ui";
 import "../admin-materials.css";
-import { Face, Library } from "../Library";
+import { ArchiveMaterial, Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -503,6 +503,8 @@ export function TroopProfilesPage() {
                       复制为自定义方案
                     </button>
                   ) : (
+                    <>
+                    <ArchiveMaterial kind="troop-profiles" item={selectedVersion} refresh={reload} close={setShowEditor} />
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"
@@ -512,6 +514,7 @@ export function TroopProfilesPage() {
                       <Plus size={15} />
                       新建下一版本
                     </button>
+                    </>
                   )
                 ) : (
                   <>

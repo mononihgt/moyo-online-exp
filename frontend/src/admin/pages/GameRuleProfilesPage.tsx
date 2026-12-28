@@ -43,7 +43,7 @@ import {
   selectionUnitLabel,
 } from "../labels";
 import "../admin-materials.css";
-import { Face, Library } from "../Library";
+import { ArchiveMaterial, Face, Library } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -586,6 +586,7 @@ export function GameRuleProfilesPage() {
               actions={
                 readOnly ? (
                   <>
+                    <ArchiveMaterial kind="game-rule-profiles" item={selectedVersion} refresh={reload} close={setShowEditor} />
                     <button
                       type="button"
                       className="admin-btn admin-btn-secondary"

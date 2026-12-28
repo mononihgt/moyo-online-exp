@@ -117,15 +117,15 @@ export function instructionsForGroup(
 }
 
 export function defaultRoomForm(options: RoomOptions): RoomFormState {
-  const mapGroup = options.mapGroups[0];
+  const mapGroup = options.mapGroups.find(group => group.status === "published");
   const mapGroupVersionId = mapGroup ? mapGroupVersionIdOf(mapGroup) : "";
   return {
     internalLabel: "",
     startsAt: defaultStartInput(),
     mapGroupVersionId,
-    instructionVersionP1Id: instructionsForGroup(options, mapGroupVersionId, 1)[0]?.versionId ?? "",
-    instructionVersionP2Id: instructionsForGroup(options, mapGroupVersionId, 2)[0]?.versionId ?? "",
-    questionnaireVersionId: options.questionnaires[0]?.versionId ?? "",
+    instructionVersionP1Id: instructionsForGroup(options, mapGroupVersionId, 1).find(item => item.status === "published")?.versionId ?? "",
+    instructionVersionP2Id: instructionsForGroup(options, mapGroupVersionId, 2).find(item => item.status === "published")?.versionId ?? "",
+    questionnaireVersionId: options.questionnaires.find(item => item.status === "published")?.versionId ?? "",
     waitMinutes: "10",
     reconnectMinutes: "10",
   };
@@ -239,12 +239,12 @@ export function RoomConfigFields({
     const nextP1 = validForGroup(form.instructionVersionP1Id, 1)
       ? form.instructionVersionP1Id
       : options.instructions.find(
-          (item) => item.role === 1 && item.mapGroupPrefix === prefix,
+          (item) => item.status === "published" && item.role === 1 && item.mapGroupPrefix === prefix,
         )?.versionId ?? "";
     const nextP2 = validForGroup(form.instructionVersionP2Id, 2)
       ? form.instructionVersionP2Id
       : options.instructions.find(
-          (item) => item.role === 2 && item.mapGroupPrefix === prefix,
+          (item) => item.status === "published" && item.role === 2 && item.mapGroupPrefix === prefix,
         )?.versionId ?? "";
     onChange({
       ...form,

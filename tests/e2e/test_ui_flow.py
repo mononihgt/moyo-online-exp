@@ -615,6 +615,74 @@ def test_two_browser_contexts_full_participant_flow_and_admin_smoke(ui_server):
     admin.close()
 
 
+def test_independent_material_archive_and_room_map_choice(ui_server):
+    admin = ApiClient(ui_server.base_url).login_admin()
+    prefix = uuid4().hex[:8]
+    troop = create_troop_profile(admin)
+    rule = admin.json("POST", "/admin/api/game-rule-profiles", json={
+        "name": prefix, "selectionMode": "continuous", "weightMode": "player",
+        "logisticsMode": "dynamic6",
+    })["gameRuleProfile"]
+    admin.json("POST", f"/admin/api/game-rule-profiles/{rule['id']}/publish")
+    group = create_map_group(admin, troop["id"], description=prefix)
+    first = create_instruction(admin, group["id"], 1, "甲")
+    second = create_instruction(admin, group["id"], 2, "乙")
+    survey = create_questionnaire(admin)
+    room = create_room(admin, group["id"], first["id"], second["id"], survey["id"],
+                       starts_in_seconds=3600, publish=False)
+    draft = create_troop_profile(admin, publish=False)
+    profiles = admin.json("GET", "/admin/api/troop-profiles")["profiles"]
+    builtin = next(p for p in profiles if p["builtIn"])
+    for version in (draft, next(v for v in builtin["versions"] if v["status"] == "published")):
+        assert admin.request("POST", f"/admin/api/materials/troop-profiles/{version['id']}/archive").status_code == 409
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.environ.get("PLAYWRIGHT_CHANNEL", "chrome"))
+        page = browser.new_page(viewport={"width": 1215, "height": 824})
+        page.goto(ui_server.base_url + "/admin/login")
+        tid = page.get_by_test_id
+        tid("admin-login-username").fill(ADMIN_USERNAME)
+        tid("admin-login-password").fill(ADMIN_PASSWORD)
+        tid("admin-login-submit").click()
+        _open_nav(page, "nav-rooms", "房间")
+        tid("room-create").click()
+        toggle = page.locator(".map-choice-toggle")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        toggle.click()
+        page.locator(".choice-grid button").filter(has_text=prefix).click()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        expect(toggle).to_contain_text(prefix)
+        expect(tid("room-form-map-group")).to_have_value(group["id"])
+        expect(tid("room-form-instruction-p1")).to_have_value(first["id"])
+        for kind, key, version in [
+            ("troop-profiles", "troop-profile", troop),
+            ("game-rule-profiles", "game-rule", rule),
+            ("map-groups", "map-group", group),
+            ("instructions", "instruction", first),
+            ("questionnaires", "questionnaire", survey),
+        ]:
+            page.goto(ui_server.base_url + "/admin/" + kind)
+            card = tid(f"{key}-version-{version['id']}")
+            card.click()
+            tid("material-archive").click()
+            page.get_by_role("dialog", name="归档材料").get_by_role("button", name="取消").click()
+            expect(card).to_have_attribute("data-phase", "published")
+            tid("material-archive").click()
+            page.get_by_role("button", name="确认归档").click()
+            expect(card).to_have_attribute("data-phase", "archived")
+            expect(card).to_be_hidden()
+            page.get_by_role("button", name="已归档", exact=True).click()
+            card.click()
+            expect(page.locator(".material-panel")).to_be_visible()
+            expect(tid("material-archive")).to_have_count(0)
+            assert admin.request("POST", f"/admin/api/materials/{kind}/{version['id']}/archive").status_code == 409
+        browser.close()
+    published = admin.json("POST", f"/admin/api/rooms/{room['id']}/publish")["room"]
+    assert published["mapGroup"]["versionId"] == group["id"]
+    assert published["instructions"]["player1"]["id"] == first["id"]
+    assert published["questionnaire"]["id"] == survey["id"]
+    admin.close()
+
+
 def test_admin_selected_room_export_and_publish(ui_server):
     server = ui_server
     admin = ApiClient(server.base_url).login_admin()

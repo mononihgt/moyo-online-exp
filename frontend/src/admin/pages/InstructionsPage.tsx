@@ -44,7 +44,7 @@ import {
 } from "../ui";
 import { MAP_GROUP_MODE_LABELS } from "../labels";
 import "../admin-materials.css";
-import { Face, Library, Thumbnail } from "../Library";
+import { ArchiveMaterial, Face, Library, Thumbnail } from "../Library";
 
 type Selection = string | "new" | null;
 type Role = 1 | 2;
@@ -857,6 +857,7 @@ export function InstructionsPage() {
               }
               actions={
                 <>
+                  <ArchiveMaterial kind="instructions" item={selected} refresh={loadVersions} close={setShowEditor} />
                   {readOnly ? null : (
                     <button
                       type="button"

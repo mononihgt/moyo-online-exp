@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
-from ..constants import VERSION_DRAFT
-from ..models import InstructionVersion, QuestionnaireVersion
+from ..constants import VERSION_ARCHIVED, VERSION_DRAFT, VERSION_PUBLISHED
+from ..models import (
+    GameRuleProfileVersion, InstructionVersion, MapGroupVersion,
+    QuestionnaireVersion, TroopProfileVersion,
+)
 from ..schemas import (
     ComprehensionPresetRequest,
     GameRuleProfileCopy,
@@ -78,6 +81,32 @@ from .admin_common import audit
 from .deps import AdminDep, DbSession, require_csrf
 
 router = APIRouter()
+
+ARCHIVABLE_MATERIALS = {
+    "troop-profiles": (TroopProfileVersion, "troop_profile"),
+    "game-rule-profiles": (GameRuleProfileVersion, "game_rule_profile"),
+    "map-groups": (MapGroupVersion, "map_group"),
+    "instructions": (InstructionVersion, "instruction"),
+    "questionnaires": (QuestionnaireVersion, "questionnaire"),
+}
+
+
+@router.post("/materials/{kind}/{version_id}/archive", dependencies=[Depends(require_csrf)])
+async def archive_material(kind: str, version_id: str, admin: AdminDep, db: DbSession):
+    if kind not in ARCHIVABLE_MATERIALS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "材料类型不存在")
+    model, resource = ARCHIVABLE_MATERIALS[kind]
+    version = await db.get(model, version_id, with_for_update=True)
+    if version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "材料版本不存在")
+    if isinstance(version, TroopProfileVersion) and version.troop_profile.built_in:
+        raise HTTPException(status.HTTP_409_CONFLICT, "内置兵力方案只读")
+    if version.status != VERSION_PUBLISHED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "只能归档已发布的版本")
+    version.status = VERSION_ARCHIVED
+    audit(db, admin, f"{resource}_archived", f"{resource}_version", version.id)
+    await db.commit()
+    return {"id": version_id, "status": VERSION_ARCHIVED}
 
 
 @router.get("/troop-profiles")

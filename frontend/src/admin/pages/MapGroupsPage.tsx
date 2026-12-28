@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Face, Library, Thumbnail } from "../Library";
+import { ArchiveMaterial, Face, Library, Thumbnail } from "../Library";
 import none from "../presets/none.png";
 import horizontal from "../presets/horizontal.png";
 import vertical from "../presets/vertical.png";
@@ -2435,6 +2435,8 @@ export function MapGroupsPage() {
               }
               actions={
                 readOnly ? (
+                  <>
+                  <ArchiveMaterial kind="map-groups" item={selectedVersion} refresh={reload} close={setShowEditor} />
                   <button
                     type="button"
                     className="admin-btn admin-btn-secondary"
@@ -2444,6 +2446,7 @@ export function MapGroupsPage() {
                     <Plus size={15} />
                     基于此版本新建草稿
                   </button>
+                  </>
                 ) : (
                   <>
                     {selectedVersion !== null ? (
