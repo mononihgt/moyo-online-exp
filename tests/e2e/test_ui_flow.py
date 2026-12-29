@@ -656,8 +656,8 @@ def test_independent_material_archive_and_room_map_choice(ui_server):
         for kind, key, version in [
             ("troop-profiles", "troop-profile", troop),
             ("game-rule-profiles", "game-rule", rule),
-            ("map-groups", "map-group", group),
             ("instructions", "instruction", first),
+            ("map-groups", "map-group", group),
             ("questionnaires", "questionnaire", survey),
         ]:
             page.goto(ui_server.base_url + "/admin/" + kind)
@@ -675,7 +675,16 @@ def test_independent_material_archive_and_room_map_choice(ui_server):
             expect(page.locator(".material-panel")).to_be_visible()
             expect(tid("material-archive")).to_have_count(0)
             assert admin.request("POST", f"/admin/api/materials/{kind}/{version['id']}/archive").status_code == 409
+        for _ in range(2):
+            create_questionnaire(admin)
+        page.goto(ui_server.base_url + "/admin/questionnaires")
+        page.get_by_role("button", name="批量归档").click()
+        page.get_by_role("checkbox", name=re.compile("全选")).check()
+        page.get_by_role("button", name="归档所选（2）").click()
+        page.get_by_role("button", name="确认归档").click()
+        expect(page.get_by_role("button", name="批量归档")).to_be_disabled()
         browser.close()
+    assert admin.json("GET", f"/admin/api/instructions/{second['id']}")["instruction"]["status"] == "archived"
     published = admin.json("POST", f"/admin/api/rooms/{room['id']}/publish")["room"]
     assert published["mapGroup"]["versionId"] == group["id"]
     assert published["instructions"]["player1"]["id"] == first["id"]

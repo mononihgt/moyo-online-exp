@@ -129,6 +129,7 @@ class ServerHandle:
             {
                 "PUBLIC_BASE_URL": self.base_url,
                 "DATABASE_URL": TEST_DATABASE_URL,
+                "MEDIA_DIR": str(ARTIFACTS / "test-media" / str(self.port)),
                 "SECRET_KEY": "integration-secret-key",
                 "PHONE_HMAC_KEY": "integration-phone-hmac-key",
                 "PHONE_ENCRYPTION_KEY": FERNET_KEY,
