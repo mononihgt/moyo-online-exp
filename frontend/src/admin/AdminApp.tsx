@@ -15,6 +15,7 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardList,
+  Cpu,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -48,6 +49,7 @@ import { PaymentsPage } from "./pages/PaymentsPage";
 import { BulkPaymentsPage } from "./pages/BulkPaymentsPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { HardwarePage } from "./pages/HardwarePage";
 import { ErrorNotice, LoadingBlock, UiProvider } from "./ui";
 import type { AdminIdentity, AdminMeResponse } from "./types";
 
@@ -85,6 +87,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { key: "payments", label: "付款", to: "/admin/payments", icon: Wallet },
       { key: "audit", label: "审计", to: "/admin/audit", icon: ScrollText },
       { key: "settings", label: "设置", to: "/admin/settings", icon: Settings },
+      { key: "hardware", label: "硬件管理", to: "/admin/hardware", icon: Cpu },
     ],
   },
 ];
@@ -245,6 +248,7 @@ function AdminPages() {
       <Route path="payments/bulk" element={<BulkPaymentsPage />} />
       <Route path="audit" element={<AuditPage />} />
       <Route path="settings" element={<SettingsPage />} />
+      <Route path="hardware" element={<HardwarePage />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   );

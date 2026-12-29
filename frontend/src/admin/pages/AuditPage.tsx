@@ -23,6 +23,7 @@ const ACTION_LABELS: Record<string, string> = {
   consent_version_deleted: "删除知情同意草稿",
   consent_version_published: "发布知情同意",
   consent_version_updated: "更新知情同意草稿",
+  hardware_cleanup: "清理存储",
   instruction_copied: "复制指导语",
   instruction_created: "创建指导语草稿",
   instruction_deleted: "删除指导语草稿",

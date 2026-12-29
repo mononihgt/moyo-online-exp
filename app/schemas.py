@@ -301,6 +301,10 @@ class SettingsPatch(ApiModel):
     timezone: str | None = None
 
 
+class HardwareCleanupRequest(ApiModel):
+    targets: list[Literal["media", "docker", "backups"]] = Field(min_length=1)
+
+
 class QuestionnaireDraftRequest(ApiModel):
     token: str
     answers: dict[str, Any]

@@ -55,6 +55,7 @@ services:
       JATOS_API_TOKEN: ${JATOS_API_TOKEN:-}
       JATOS_SYNC_INTERVAL_SECONDS: ${JATOS_SYNC_INTERVAL_SECONDS:-60}
       MEDIA_DIR: /app/data/media
+      HOSTD_URL: ${HOSTD_URL:-http://hostd:9100}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       INACTIVITY_TIMEOUT_SECONDS: ${INACTIVITY_TIMEOUT_SECONDS:-600}
@@ -131,6 +132,29 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+    logging: *default-logging
+
+  hostd:
+    image: moyo-app:latest
+    restart: unless-stopped
+    user: "0:0"
+    command: ["/app/.venv/bin/python", "-I", "/app/scripts/hostd.py"]
+    environment:
+      DOCKER_SOCKET: /var/run/docker.sock
+      BACKUP_ROOT: /backups
+      DAILY_RETENTION_DAYS: "7"
+      WEEKLY_RETENTION_DAYS: "28"
+      HOSTD_PORT: "9100"
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - backup_data:/backups
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     logging: *default-logging
 
   backup:

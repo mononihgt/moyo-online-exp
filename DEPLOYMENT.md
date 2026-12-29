@@ -66,7 +66,8 @@ sudo ufw status
 ## 2. 文件职责
 
 - `Dockerfile`：两阶段构建。Node 构建 `frontend/dist` 与 `frontend/dist-questionnaire`，Python 安装 `uv.lock` 中的依赖，构建产物保留在 `frontend/dist` 和 `frontend/dist-questionnaire`，以非 root 用户运行。`PUBLIC_BASE_URL` 通过构建参数 `VITE_PLATFORM_BASE_URL` 注入问卷组件。生产构建不设置 `VITE_ALLOW_BASE_OVERRIDE`，问卷 URL 中的 `base` 查询参数会被忽略。
-- `docker-compose.yml`：`caddy`、`app`、`db`、`jatos`、`backup` 五个服务，全部使用命名卷。
+- `docker-compose.yml`：`caddy`、`app`、`db`、`jatos`、`backup`、`hostd` 六个服务，除 `hostd` 挂载 Docker socket 外全部使用命名卷。`hostd` 复用 `moyo-app:latest` 镜像，以 root 运行 `scripts/hostd.py`，挂载 `/var/run/docker.sock` 与 `backup_data`，只在 Compose 内部网络监听 9100 并提供白名单接口：Docker 与备份占用、Docker 构建缓存和未使用镜像清理、过期备份与临时目录清理。挂载 Docker socket 等同宿主机 root 权限，必须保持端口不对外发布，服务器只由信任的管理员访问。
+- `scripts/hostd.py`：硬件管理页的维护服务，使用 Python 标准库，不依赖第三方包；应用通过 `HOSTD_URL` 访问，未启动时硬件管理页的 Docker 与备份条目显示不可用。
 - `Caddyfile`：两个域名分别反向代理到 `app:8000` 和 `jatos:9000`，自动申请 TLS 证书。平台站点有 25 MB 请求体上限和安全响应头。
 - `.env.example`：环境变量模板。实际使用的 `.env` 不提交到仓库。
 - `scripts/backup.sh`：备份两个数据库、平台数据卷和 JATOS 数据卷，执行每日与每周保留策略。
@@ -178,7 +179,7 @@ docker compose up -d
 docker compose ps
 ```
 
-五个服务都应为 `running`，`db`、`app`、`jatos` 应为 `healthy`。查看启动日志：
+六个服务都应为 `running`，`db`、`app`、`jatos`、`hostd` 应为 `healthy`。查看启动日志：
 
 ```bash
 docker compose logs --tail=100 app
@@ -420,10 +421,10 @@ docker compose build app
 docker compose run --rm app uv run --no-sync alembic upgrade head
 ```
 
-4. 重建应用容器：
+4. 重建应用容器，并同步重建使用同一镜像的 `hostd`：
 
 ```bash
-docker compose up -d app caddy
+docker compose up -d app caddy hostd
 ```
 
 如果 `scripts/backup.sh` 有变化，重建备份容器使新脚本生效：

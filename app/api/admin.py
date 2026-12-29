@@ -47,6 +47,7 @@ from ..services.participants import import_completed
 from ..services.rooms import resolved_booking_clause, completed_elsewhere_clause, room_summary
 from ..timeutil import isoformat_utc, utcnow
 from .admin_common import audit, audit_import_report
+from .admin_hardware import router as hardware_router
 from .admin_materials import router as materials_router
 from .admin_payments import router as payments_router
 from .admin_rooms import router as rooms_router
@@ -508,3 +509,4 @@ async def patch_settings(payload: SettingsPatch, admin: AdminDep, db: DbSession)
 router.include_router(materials_router)
 router.include_router(rooms_router)
 router.include_router(payments_router)
+router.include_router(hardware_router)

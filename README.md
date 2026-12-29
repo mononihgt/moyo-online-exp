@@ -13,7 +13,7 @@
 - 后端：Python 3.12、FastAPI、SQLAlchemy 2、Alembic、MariaDB 10.11、Uvicorn 单 worker。
 - 前端：React、TypeScript、Vite，参与者端与管理端共享工程，视觉作用域分开。
 - 问卷：JATOS 3.11.x 承载后测问卷；平台提供问卷 schema、签名 token、草稿和幂等双写。
-- 部署：Docker Compose、Caddy 自动 HTTPS、MariaDB 双数据库、JATOS 数据卷和备份服务。
+- 部署：Docker Compose、Caddy 自动 HTTPS、MariaDB 双数据库、JATOS 数据卷和备份服务；`hostd` 维护服务为管理端硬件管理提供 Docker 与备份占用展示和清理接口。
 - 实时：WebSocket `/ws/room`，进程内连接与计时任务，Room 状态和截止时间持久化到数据库。
 
 ## 目录

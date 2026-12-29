@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     jatos_sync_interval_seconds: int = 60
     timezone: str = "Asia/Shanghai"
     media_dir: str = str(PROJECT_DIR / "data" / "media")
+    hostd_url: str = "http://hostd:9100"
     cookie_secure: bool | None = None
     session_participant_max_age: int = 60 * 60 * 24 * 30
     session_admin_max_age: int = 60 * 60 * 8
