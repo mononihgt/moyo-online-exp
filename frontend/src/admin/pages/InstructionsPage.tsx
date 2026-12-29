@@ -781,7 +781,8 @@ export function InstructionsPage() {
           }
         />
       ) : (
-        <Library title="指导语" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
+        <Library batch={{kind:"instructions", items:versions, refresh:loadVersions}}
+          title="指导语" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
             {versionGroups.map((group) => (

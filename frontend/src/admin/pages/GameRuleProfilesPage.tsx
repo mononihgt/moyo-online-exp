@@ -494,7 +494,8 @@ export function GameRuleProfilesPage() {
           }
         />
       ) : (
-        <Library title="游戏规则" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
+        <Library batch={{kind:"game-rule-profiles", items:profiles.flatMap(profile => profile.versions.map(version => ({...version,name:profile.name}))), refresh:reload}}
+          title="游戏规则" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">规则方案与版本</h2>
             {profiles.map((profile) => (

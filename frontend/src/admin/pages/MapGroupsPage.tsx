@@ -2358,7 +2358,8 @@ export function MapGroupsPage() {
           }
         />
       ) : (
-        <Library title="地图组" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
+        <Library batch={{kind:"map-groups", items:versionGroups.flatMap(group => group.versions), refresh:reload}}
+          title="地图组" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side admin-map-side">
             <h2 className="admin-sr-only">版本列表</h2>
             <div className="admin-version-list">

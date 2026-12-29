@@ -7,6 +7,7 @@ from ..models import (
     QuestionnaireVersion, TroopProfileVersion,
 )
 from ..schemas import (
+    ArchiveBatch,
     ComprehensionPresetRequest,
     GameRuleProfileCopy,
     GameRuleProfileCreate,
@@ -93,20 +94,45 @@ ARCHIVABLE_MATERIALS = {
 
 @router.post("/materials/{kind}/{version_id}/archive", dependencies=[Depends(require_csrf)])
 async def archive_material(kind: str, version_id: str, admin: AdminDep, db: DbSession):
-    if kind not in ARCHIVABLE_MATERIALS:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "材料类型不存在")
-    model, resource = ARCHIVABLE_MATERIALS[kind]
-    version = await db.get(model, version_id, with_for_update=True)
-    if version is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "材料版本不存在")
-    if isinstance(version, TroopProfileVersion) and version.troop_profile.built_in:
-        raise HTTPException(status.HTTP_409_CONFLICT, "内置兵力方案只读")
-    if version.status != VERSION_PUBLISHED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "只能归档已发布的版本")
-    version.status = VERSION_ARCHIVED
-    audit(db, admin, f"{resource}_archived", f"{resource}_version", version.id)
-    await db.commit()
+    await _archive_versions(kind, [version_id], admin, db)
     return {"id": version_id, "status": VERSION_ARCHIVED}
+
+
+@router.post("/materials/{kind}/archive", dependencies=[Depends(require_csrf)])
+async def archive_batch(kind: str, payload: ArchiveBatch, admin: AdminDep, db: DbSession):
+    return await _archive_versions(kind, payload.version_ids, admin, db)
+
+
+async def _archive_versions(kind: str, ids: list[str], admin: AdminDep, db: DbSession):
+    if kind not in ARCHIVABLE_MATERIALS:
+        raise HTTPException(404, "材料类型不存在")
+    model, resource = ARCHIVABLE_MATERIALS[kind]
+    versions = (await db.scalars(
+        select(model).where(model.id.in_(ids)).order_by(model.id).with_for_update()
+    )).all()
+    if len(versions) != len(set(ids)):
+        raise HTTPException(404, "材料版本不存在")
+    for version in versions:
+        if isinstance(version, TroopProfileVersion) and version.troop_profile.built_in:
+            raise HTTPException(409, "内置兵力方案只读")
+        if version.status != VERSION_PUBLISHED:
+            raise HTTPException(409, "只能归档已发布的版本")
+    guides = []
+    if model is MapGroupVersion:
+        names = {version.name for version in versions}
+        guides = (await db.scalars(
+            select(InstructionVersion).where(
+                InstructionVersion.map_group_prefix.in_(names),
+                InstructionVersion.status == VERSION_PUBLISHED,
+            ).order_by(InstructionVersion.id).with_for_update()
+        )).all()
+        guides = [guide for guide in guides if guide.map_group_prefix in names]
+    for label, items in ((resource, versions), ("instruction", guides)):
+        for item in items:
+            item.status = VERSION_ARCHIVED
+            audit(db, admin, f"{label}_archived", f"{label}_version", item.id)
+    await db.commit()
+    return {"archived": len(versions), "linkedInstructions": len(guides)}
 
 
 @router.get("/troop-profiles")

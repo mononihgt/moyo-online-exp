@@ -418,7 +418,8 @@ export function TroopProfilesPage() {
           }
         />
       ) : (
-        <Library title="兵力方案" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
+        <Library batch={{kind:"troop-profiles", items:profiles.filter(profile => !profile.builtIn).flatMap(profile => profile.versions.map(version => ({...version,name:profile.name}))), refresh:reload}}
+          title="兵力方案" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">方案与版本</h2>
             {profiles.map((profile) => (

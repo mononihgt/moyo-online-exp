@@ -99,3 +99,22 @@ def test_material_draft_deletion(server):
         "instruction_deleted",
         "questionnaire_deleted",
     } <= actions
+
+
+@pytest.mark.integration
+def test_archive_linked_instructions_and_atomic_batch(server):
+    admin = ApiClient(server.base_url).login_admin()
+    profile = create_troop_profile(admin)
+    maps = [create_map_group(admin, profile["id"], description=f"测试地图{i}") for i in range(3)]
+    guides = [create_instruction(admin, group["id"], role, "# 说明")
+              for group in maps for role in (1, 2)]
+    draft = create_instruction(admin, maps[0]["id"], 1, "# 草稿", publish=False)
+    path = "/admin/api/materials/map-groups"
+    admin.json("POST", f"{path}/{maps[0]['id']}/archive")
+    ids = [group["id"] for group in maps]
+    assert admin.request("POST", path + "/archive", json={"versionIds": ids}).status_code == 409
+    statuses = {v["id"]: v["status"] for v in admin.json("GET", "/admin/api/instructions")["instructions"]}
+    assert statuses[draft["id"]] == "draft"
+    assert [statuses[v["id"]] for v in guides] == ["archived"] * 2 + ["published"] * 4
+    result = admin.json("POST", path + "/archive", json={"versionIds": ids[1:]})
+    assert result == {"archived": 2, "linkedInstructions": 4}

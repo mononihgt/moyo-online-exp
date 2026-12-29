@@ -11,6 +11,10 @@ class ApiModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True, extra="forbid")
 
 
+class ArchiveBatch(ApiModel):
+    version_ids: list[str] = Field(min_length=1)
+
+
 class LoginRequest(ApiModel):
     name: str = Field(min_length=1, max_length=120)
     phone: str = Field(min_length=5, max_length=30)

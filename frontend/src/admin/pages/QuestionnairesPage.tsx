@@ -1226,7 +1226,8 @@ export function QuestionnairesPage() {
           }
         />
       ) : (
-        <Library title="问卷" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
+        <Library batch={{kind:"questionnaires", items:versions, refresh:loadVersions}}
+          title="问卷" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <CardHeader title="版本" meta={<span>{versions.length} 个</span>} />
             {versionGroups.map((group) => (

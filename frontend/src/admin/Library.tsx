@@ -6,8 +6,16 @@ import {BoardCanvas} from "../shared/board/BoardCanvas";
 import {Modal, useUi} from "./ui";
 import {adminApi, errorMessage} from "./api";
 
+type ArchiveKind = "troop-profiles" | "game-rule-profiles" | "map-groups" | "instructions" | "questionnaires";
+type ArchiveItem = {id:string; name:string; status:VersionStatus; version:number};
+
+function archiveWarning(kind:ArchiveKind) {
+  return (kind === "map-groups" ? "关联的所有已发布指导语将同时归档。" : "") +
+    "已有引用保留，归档后无法直接恢复为已发布。";
+}
+
 export function ArchiveMaterial({kind, item, refresh, close}: {
-  kind: "troop-profiles" | "game-rule-profiles" | "map-groups" | "instructions" | "questionnaires";
+  kind: ArchiveKind;
   item: {id:string; name:string; status:VersionStatus; version:number} | null;
   refresh: () => Promise<unknown>;
   close: (open:boolean) => void;
@@ -18,7 +26,7 @@ export function ArchiveMaterial({kind, item, refresh, close}: {
   async function archive() {
     if (!item || !await confirm({
       title:"归档材料",
-      message:"确认归档「" + item.name + " · 第 " + item.version + " 版」？归档后可在已归档列表查看，已有引用保留。此版本无法直接恢复为已发布。",
+      message:"确认归档「" + item.name + " · 第 " + item.version + " 版」？" + archiveWarning(kind),
       confirmLabel:"确认归档",
     })) return;
     setBusy(true);
@@ -39,7 +47,55 @@ export function ArchiveMaterial({kind, item, refresh, close}: {
 
 const Filter = createContext({query:"",state:""});
 
-export function Library({children, open, close, title, resume, error}: {
+function BatchArchive({kind, items, refresh}: {
+  kind: ArchiveKind; items: ArchiveItem[]; refresh: () => Promise<unknown>;
+}) {
+  const {confirm, notify} = useUi();
+  const [open,setOpen] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [ids,setIds] = useState<string[]>([]);
+  const selected = items.filter(item => ids.includes(item.id));
+  async function submit() {
+    if (!selected.length || !await confirm({
+      title: "归档 " + selected.length + " 个版本",
+      message: selected.map(item => item.name + " v" + item.version).join("、") + "。" + archiveWarning(kind),
+      confirmLabel: "确认归档",
+    })) return;
+    setBusy(true);
+    try {
+      const result = await adminApi.post<{archived:number; linkedInstructions:number}>(
+        "/materials/" + kind + "/archive", {versionIds:selected.map(item => item.id)});
+      setOpen(false);
+      notify("已归档 " + result.archived + " 个版本" +
+        (result.linkedInstructions ? "和 " + result.linkedInstructions + " 份指导语" : ""));
+      await refresh();
+    } catch (error) {
+      notify(errorMessage(error),"error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <>
+    <button className="admin-btn admin-btn-secondary" disabled={!items.length}
+      onClick={() => {setIds([]); setOpen(true);}}>批量归档</button>
+    {open && <Modal title="批量归档" onClose={() => setOpen(false)}>
+      <div className="admin-stack">
+        <label><input type="checkbox" checked={selected.length === items.length}
+          onChange={e => setIds(e.target.checked ? items.map(item => item.id) : [])}/> 全选（{items.length}）</label>
+        {items.map(item => <label key={item.id}>
+          <input type="checkbox" checked={ids.includes(item.id)}
+            onChange={e => setIds(e.target.checked ? [...ids,item.id] : ids.filter(id => id !== item.id))}/>
+          {item.name} · v{item.version}
+        </label>)}
+        <button className="admin-btn admin-btn-primary" disabled={!selected.length || busy}
+          onClick={() => void submit()}>归档所选（{selected.length}）</button>
+      </div>
+    </Modal>}
+  </>;
+}
+
+export function Library({children, batch, open, close, title, resume, error}: {
+  batch?: Parameters<typeof BatchArchive>[0];
   children: [ReactElement, ReactElement];
   open: boolean;
   close: () => void;
@@ -60,6 +116,9 @@ export function Library({children, open, close, title, resume, error}: {
           <option value="">全部状态</option><option value="published">已发布</option><option value="draft">草稿</option>
         </select>}
         <span style={{flex:1}}/>
+        {batch && !archive && state !== "draft" && <BatchArchive {...batch}
+          items={batch.items.filter(item => item.status === "published" &&
+            item.name.toLowerCase().includes(query.trim().toLowerCase()))}/>}
         {resume && <button type="button" className="admin-btn admin-btn-secondary" onClick={resume}>继续编辑新草稿</button>}
         <button className="admin-btn admin-btn-secondary" onClick={() => {setArchive(!archive); setQuery("");setState("");}}>
           {archive ? <ArrowLeft size={17}/> : <Archive size={17}/>}
