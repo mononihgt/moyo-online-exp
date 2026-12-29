@@ -187,10 +187,6 @@
   padding: 12px 0;
 }
 
-.hw-storage-row + .hw-storage-row {
-  border-top: 1px solid var(--admin-border);
-}
-
 .hw-storage-row-head {
   display: flex;
   align-items: baseline;
