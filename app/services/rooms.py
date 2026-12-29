@@ -312,6 +312,23 @@ async def blocking_booking_for_participant(db: AsyncSession, participant_id: str
     return query.scalars().first()
 
 
+def resolved_booking_clause():
+    resolved = aliased(Booking)
+    return select(resolved.id).where(
+        resolved.room_id == RoomParticipant.room_id,
+        resolved.participant_id == RoomParticipant.participant_id,
+        resolved.allow_rebook.is_not(None),
+    ).exists()
+
+
+async def booking_resolved(db: AsyncSession, room_id: str, participant_id: str) -> bool:
+    return await db.scalar(select(Booking.id).where(
+        Booking.room_id == room_id,
+        Booking.participant_id == participant_id,
+        Booking.allow_rebook.is_not(None),
+    ).limit(1)) is not None
+
+
 def completed_elsewhere_clause():
     other_participant = aliased(RoomParticipant)
     other_payment = aliased(Payment)
@@ -332,9 +349,9 @@ def completed_elsewhere_clause():
     )
 
 
-async def participant_completed_elsewhere(
+async def other_room_result(
     db: AsyncSession, participant_id: str, room_id: str
-) -> bool:
+) -> str | None:
     completed = await db.execute(
         select(RoomParticipant.id)
         .where(
@@ -345,7 +362,7 @@ async def participant_completed_elsewhere(
         .limit(1)
     )
     if completed.first() is not None:
-        return True
+        return "questionnaire"
     payment = await db.execute(
         select(Payment.id)
         .where(
@@ -354,7 +371,13 @@ async def participant_completed_elsewhere(
         )
         .limit(1)
     )
-    return payment.first() is not None
+    return "payment" if payment.first() is not None else None
+
+
+async def participant_completed_elsewhere(
+    db: AsyncSession, participant_id: str, room_id: str
+) -> bool:
+    return await other_room_result(db, participant_id, room_id) is not None
 
 
 async def early_exit_questionnaire_eligible(
@@ -377,6 +400,8 @@ async def early_exit_questionnaire_eligible(
     if room_participant is None:
         return False
     if room_participant.instruction_started_at is None:
+        return False
+    if await booking_resolved(db, room.id, participant_id):
         return False
     return not await participant_completed_elsewhere(db, participant_id, room.id)
 
@@ -428,6 +453,7 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
             RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
             Payment.id.is_(None),
             ~completed_elsewhere_clause(),
+            ~resolved_booking_clause(),
         )
         .limit(1)
     )
@@ -437,10 +463,14 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
         .where(
             RoomParticipant.participant_id == participant_id,
             RoomParticipant.instruction_started_at.is_not(None),
+            ~resolved_booking_clause(),
         )
         .limit(1)
     )
     has_started = started_rows.first() is not None
+    blocked = await db.scalar(select(Booking.id).where(
+        Booking.participant_id == participant_id, Booking.allow_rebook.is_(False)
+    ).limit(1))
     payment_query = await db.execute(
         select(Payment.id).where(Payment.participant_id == participant_id).limit(1)
     )
@@ -453,6 +483,8 @@ async def one_time_experiment_lock(db: AsyncSession, participant_id: str) -> Exp
         reason = "completed"
     elif has_payment:
         reason = "payment"
+    elif blocked:
+        reason = "admin_blocked"
     elif has_started:
         reason = "started_experiment"
     else:
@@ -471,6 +503,8 @@ def booking_lock_message(lock: ExperimentLock) -> str:
         return "你已完成本次正式实验，但后测问卷尚未提交。请先提交问卷；提交问卷前后都无法预约新的场次。"
     if lock.reason == "pending_early_exit_questionnaire":
         return "本次实验已开始但未完成。请先填写并提交后测问卷，提交后生成到场费；本次实验结束后，你不能再预约新的实验。"
+    if lock.reason == "admin_blocked":
+        return "主试已关闭后续预约资格。如有疑问，请联系实验工作人员。"
     if lock.reason == "payment":
         return "你已产生实验报酬，无法再预约新的场次。如有疑问，请联系实验工作人员。"
     if lock.reason == "started_experiment":

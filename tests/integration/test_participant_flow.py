@@ -1166,6 +1166,13 @@ def test_wait_expiry_not_full_no_show_no_start(server):
     statuses = {item["name"]: item["status"] for item in detail["bookings"]}
     assert statuses == {"等待甲": "attended", "等待乙": "no_show"}
     assert setup.admin.json("GET", "/admin/api/payments")["payments"] == []
+    for booking in detail["bookings"]:
+        assert booking["canResolve"]
+        setup.admin.json(
+            "POST", f"/admin/api/rooms/{no_show['id']}/bookings/{booking['id']}/resolve",
+            json={"externalPaid": booking["status"] == "attended", "allowRebook": True},
+        )
+    assert setup.admin.json("GET", "/admin/api/payments")["payments"] == []
     ws_a.close()
 
     no_start = setup.room(starts_in_seconds=3, wait_window_seconds=3, label="未开始房间")
@@ -1187,6 +1194,19 @@ def test_wait_expiry_not_full_no_show_no_start(server):
     experiment = participant_b.json("GET", "/api/my-experiments")["experiments"][0]
     assert experiment["rewardKind"] == "none"
     assert experiment["payment"] is None
+
+    booking = next(b for b in detail["bookings"] if b["name"] == "等待乙")
+    setup.admin.json(
+        "POST", f"/admin/api/rooms/{no_start['id']}/bookings/{booking['id']}/resolve",
+        json={"externalPaid": False, "allowRebook": False},
+    )
+    assert not participant_b.json("GET", "/api/me")["me"]["canBook"]
+    assert participant_a.json("GET", "/api/me")["me"]["canBook"]
+    assert setup.admin.request("POST", "/admin/api/payments", json={
+        "roomId": no_start["id"], "participantId": booking["participantId"],
+        "bookingId": booking["id"], "kind": "manual_compensation",
+        "amountCents": 1000, "adminNote": "检查重复付款",
+    }).status_code == 409
 
     ws_a.close()
     ws_b.close()
@@ -1782,6 +1802,31 @@ def test_completed_elsewhere_participant_skips_early_exit_questionnaire(server):
     }
     assert early_room["id"] in early_room_ids
     assert dashboard["pendingShowupQuestionnaireCount"] == 1
+
+    path = f"/admin/api/rooms/{early_room['id']}"
+    detail = setup.admin.json("GET", path)
+    assert sum(p["needsShowupQuestionnaire"] for p in detail["participants"]) == 1
+    for booking in detail["bookings"]:
+        other = booking["participantId"] == me_a["id"]
+        assert booking["otherRoomResult"] == ("questionnaire" if other else None)
+        url = f"{path}/bookings/{booking['id']}/resolve"
+        if other:
+            assert setup.admin.request("POST", url, json={
+                "externalPaid": False, "allowRebook": True,
+            }).status_code == 409
+        decision = {"externalPaid": not other, "allowRebook": not other}
+        setup.admin.json("POST", url, json=decision)
+        assert setup.admin.request("POST", url, json=decision).status_code == 409
+    assert setup.admin.json("GET", path)["payments"] == []
+    assert not setup.admin.json("GET", "/admin/api/dashboard")["pendingShowupQuestionnaireCount"]
+    assert participant_b.json("GET", "/api/my-room")["pendingQuestionnaires"] == []
+    assert participant_b.request(
+        "GET", "/api/questionnaire/context", params={"roomId": early_room["id"]}
+    ).status_code == 409
+    assert participant_b.json("GET", "/api/me")["me"]["canBook"]
+    next_room = setup.room(starts_in_seconds=300)
+    participant_b.json("POST", f"/api/rooms/{next_room['id']}/book")
+    assert not participant_a.json("GET", "/api/me")["me"]["canBook"]
 
     ws_a.close()
     ws_b.close()

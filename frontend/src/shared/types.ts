@@ -153,6 +153,7 @@ export interface Payment {
 }
 
 export interface ExperimentRecord {
+  externalPaid?: boolean | null;
   roomId: string;
   startsAt: string;
   roomStatus: RoomStatus;
@@ -479,6 +480,10 @@ export interface AdminParticipant {
 }
 
 export interface AdminBooking {
+  canResolve: boolean;
+  externalPaid: boolean | null;
+  allowRebook: boolean | null;
+  otherRoomResult: "questionnaire" | "payment" | null;
   id: string;
   participantId: string;
   name: string;
@@ -492,6 +497,8 @@ export interface AdminBooking {
 }
 
 export interface AdminRoomParticipant {
+  participantId: string;
+  needsShowupQuestionnaire: boolean;
   id: string;
   role: Role;
   analysisCode: string;
@@ -760,6 +767,7 @@ export interface RoomStateMessage {
     earlyExit: boolean;
     questionnaireRequired: boolean;
     showupPayCents: number;
+    externalPaid?: boolean | null;
     hasManualPayment: boolean;
     rewardKind: RewardKind;
   };
@@ -900,6 +908,7 @@ export type ServerMessage =
       selfCompleted: boolean;
       questionnaireRequired: boolean;
       showupPayCents: number;
+      externalPaid?: boolean | null;
       hasManualPayment: boolean;
       canRebook: boolean;
       rewardKind: RewardKind;

@@ -39,6 +39,7 @@ from ..services.rooms import (
     blocking_booking_for_participant,
     book_room,
     cancel_booking,
+    resolved_booking_clause,
     completed_elsewhere_clause,
     early_exit_questionnaire_eligible,
     get_room_payment,
@@ -253,6 +254,7 @@ async def my_room(participant: ParticipantDep, db: DbSession):
             Room.archive_reason.in_(ARCHIVE_EARLY_EXIT_REASONS),
             Payment.id.is_(None),
             ~completed_elsewhere_clause(),
+            ~resolved_booking_clause(),
         )
         .order_by(Room.starts_at.desc())
     )
@@ -358,6 +360,7 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
         showup_pay_cents = get_room_payment(room)["showupPayCents"] if early_exit else 0
         questionnaire_required = (
             early_exit
+            and booking.allow_rebook is None
             and payment is None
             and role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED
             and not await participant_completed_elsewhere(db, participant.id, room.id)
@@ -378,6 +381,7 @@ async def my_experiments(participant: ParticipantDep, db: DbSession):
                 "selfAttended": booking.status == BOOKING_ATTENDED,
                 "selfExited": room.id in exit_reasons_by_room,
                 "selfExitReason": exit_reasons_by_room.get(room.id),
+                "externalPaid": booking.external_paid,
                 "earlyExit": early_exit,
                 "canRebook": can_rebook,
                 "questionnaireRequired": questionnaire_required,

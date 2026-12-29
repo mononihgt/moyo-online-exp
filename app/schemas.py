@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import StrictBool, BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from .timeutil import parse_datetime
@@ -266,6 +266,11 @@ class RoomCopy(ApiModel):
 
 class BookingCreate(ApiModel):
     participant_id: str
+
+
+class BookingResolution(ApiModel):
+    external_paid: StrictBool
+    allow_rebook: StrictBool
 
 
 class RoomAction(ApiModel):

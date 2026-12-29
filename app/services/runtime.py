@@ -2884,6 +2884,7 @@ class RuntimeManager:
                 "selfCompleted": archive_payload["selfCompleted"],
                 "questionnaireRequired": archive_payload["questionnaireRequired"],
                 "showupPayCents": archive_payload["showupPayCents"],
+                "externalPaid": archive_payload["externalPaid"],
                 "hasManualPayment": archive_payload["hasManualPayment"],
                 "rewardKind": archive_payload["rewardKind"],
             }
@@ -3437,11 +3438,13 @@ class RuntimeManager:
             ),
             "questionnaireRequired": (
                 early_exit
+                and (booking is None or booking.allow_rebook is None)
                 and payment is None
                 and (role_row is None or role_row.questionnaire_status != QUESTIONNAIRE_COMPLETED)
                 and not completed_elsewhere
             ),
             "showupPayCents": showup_pay_cents,
+            "externalPaid": booking.external_paid if booking else None,
             "hasManualPayment": (
                 payment is not None and payment.source != PAYMENT_SOURCE_COMPUTED
             ),

@@ -352,6 +352,8 @@ class Booking(Base):
         String(36), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="booked")
+    external_paid: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    allow_rebook: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     active_key: Mapped[str | None] = mapped_column(
         String(36),
         Computed("(CASE WHEN status = 'booked' THEN participant_id ELSE NULL END)", persisted=True),

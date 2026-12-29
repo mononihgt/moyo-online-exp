@@ -166,6 +166,9 @@ export function archiveCopyFor(
         showContact: true,
       };
     }
+    if (!state.questionnaireCompleted) {
+      return { title: "实验提前结束", detail: "本场无需补交问卷。", showContact: true };
+    }
     if (state.hasShowupPay) {
       return {
         title: "实验提前结束",

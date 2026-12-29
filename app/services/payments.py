@@ -297,6 +297,11 @@ async def create_manual_payment(
         or booking.participant_id != participant_id
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "该预约不存在或不属于该参与者")
+    if await db.scalar(select(Booking.id).where(
+        Booking.room_id == room.id, Booking.participant_id == participant_id,
+        Booking.allow_rebook.is_not(None),
+    ).limit(1)):
+        raise HTTPException(409, "该预约已由主试处理，不能重复创建付款")
     if kind in (
         PAYMENT_SOURCE_MANUAL_SHOWUP,
         PAYMENT_SOURCE_MANUAL_COMPLETION,

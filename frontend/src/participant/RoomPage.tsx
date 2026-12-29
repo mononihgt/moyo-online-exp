@@ -59,6 +59,7 @@ interface ArchiveInfo {
   questionnaireCompleted: boolean;
   questionnaireRequired: boolean;
   earlyExit: boolean;
+  externalPaid?: boolean | null;
   hasManualPayment: boolean;
   rewardKind: RewardKind;
 }
@@ -403,6 +404,7 @@ export default function RoomPage() {
               questionnaireRequired:
                 message.archive?.questionnaireRequired === true,
               earlyExit: message.archive?.earlyExit === true,
+              externalPaid: message.archive?.externalPaid,
               hasManualPayment: message.archive?.hasManualPayment === true,
               rewardKind:
                 message.archive?.rewardKind ??
@@ -558,6 +560,7 @@ export default function RoomPage() {
               message.selfQuestionnaireStatus === "completed",
             questionnaireRequired: message.questionnaireRequired === true,
             earlyExit: message.earlyExit === true,
+            externalPaid: message.externalPaid,
             hasManualPayment: message.hasManualPayment === true,
             rewardKind: message.rewardKind,
           });
@@ -941,6 +944,7 @@ export default function RoomPage() {
             roomState.self.questionnaireStatus === "completed",
           questionnaireRequired: roomState.archive?.questionnaireRequired === true,
           earlyExit: roomState.archive?.earlyExit === true,
+          externalPaid: roomState.archive?.externalPaid,
           hasManualPayment: roomState.archive?.hasManualPayment === true,
           rewardKind:
             roomState.archive?.rewardKind ??
@@ -1075,6 +1079,7 @@ export default function RoomPage() {
           questionnaireCompleted={archiveInfo.questionnaireCompleted}
           questionnaireRequired={archiveInfo.questionnaireRequired}
           earlyExit={archiveInfo.earlyExit}
+          externalPaid={archiveInfo.externalPaid}
           hasManualPayment={archiveInfo.hasManualPayment}
           rewardKind={archiveInfo.rewardKind}
         />

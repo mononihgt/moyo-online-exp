@@ -219,7 +219,13 @@ CHROME_PATH（Node Playwright）
 
 测试过程文件写入上层目录 `.review/`，任务结束后删除。JATOS 安装包缓存在上层目录 `.cache/jatos/`，不随测试数据删除。
 
+## 未完成预约的处理
+
+归档原因为 `not_full`、`no_show`、`no_start`、`abandoned`、`technical_abort` 或 `admin_aborted` 时，主试可以在房间概览逐人处理到场和缺席预约。本场已提交问卷或已有付款单的预约不适用。主试分别确认本场已线下支付或无需支付，以及后续预约资格。确认后关闭本场补交入口和付款入口，移除该参与者的待问卷提示。处理记录写入预约和管理审计，无需身份信息，不创建 Payment，不进入支付名单和报销清单。允许再次预约仅解除本场限制。系统按参与者账号识别其他房间的问卷和付款，保留其他场次和账号限制。禁止再次预约对参与者与管理端预约入口同时生效。
+
 ## 材料归档与房间配置
+
+材料库支持按当前搜索结果批量归档已发布的自定义兵力方案、游戏规则、地图组、指导语和问卷。手动归档地图组时，同一事务归档 `map_group_prefix` 与地图组名称完全一致的双方已发布指导语。保留草稿和已有房间引用。发布同名新版地图组时，指导语继续供新版使用。
 
 在已发布的自定义兵力方案、游戏规则、地图组、指导语或问卷详情中点击“归档”并确认，即可将该版本移入“已归档”。归档保留原版本和已有房间引用，操作写入审计日志。内置兵力方案保持只读，知情同意随新版本发布而归档。
 
@@ -229,7 +235,7 @@ CHROME_PATH（Node Playwright）
 
 - 统一 `schemaVersion = 7`。
 - 完整 Room JSON：`GET /admin/api/rooms/{id}/export.json`。
-- 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和媒体快照。`payment.csv` 保留全部 Payment 记录。
+- 分析 ZIP：`GET /admin/api/rooms/{id}/analysis.zip`，包含 manifest、room、participants、trials、turns、trials.csv、questionnaire、events、payment 和必要的地图图片。`payment.csv` 保留全部 Payment 记录。
 - 管理端单个 JSON、单个分析 ZIP 与房间目录共用名称，例如 `纵向河流_20261222_1610_01`。依次使用地图因素水平、北京时间的开始日期和时间、房间名称。双图因素水平不同时按 A、B 顺序用 `+` 连接。重名时按创建顺序追加 `_02`、`_03`，所有入口都计入同一分钟的草稿。
 - 管理端下载的分析 ZIP 均将房间文件放在 `rooms/<房间目录名>/`，顶层 `manifest.json` 保存房间 ID、目录和行数。直接调用单房间分析接口时，`room.json` 等仍在压缩包根目录。
 - `GET /admin/api/rooms/export-all.zip` 包含所有非草稿房间。批量下载以北京时间的导出日期命名，例如 `Moyo_全部房间_86间_20261228.zip` 和 `Moyo_所选房间_12间_20261228.zip`。
@@ -240,6 +246,7 @@ CHROME_PATH（Node Playwright）
 - 两类清单要求问卷完成且存在身份记录。历史提前结束 Payment 如果没有问卷提交或身份记录，不进入清单，需要主试单独审计。
 - 批量付款：`GET /admin/api/payments/bulk?from=YYYY-MM-DD&to=YYYY-MM-DD` 返回区间内全部 Payment，包含提前结束到场费和已支付记录；`POST /admin/api/payments/bulk-mark-paid` 只更新待支付记录并统计跳过数量。
 - 分析导出使用假名分析编号 `P-` 加 12 位十六进制，不包含姓名、手机号、身份证号和内部参与者 UUID。受保护问卷字段不进入分析 ZIP。
+- 单个房间、所选房间和全部房间的分析 ZIP 仅保留地图格子和分割图层引用的图片。草地种子、绘制版本、河流方向和颜色保存在 `room.json`。没有地图图片时，`media` 为空数组，ZIP 省略 `media/`，`mediaIncluded` 为 false。批量清单的标记表示是否有任一房间携带图片。指导语、理解测验和后测图片不随包导出，原有文字、题目标识和答案保留。
 - 归档快照保存地图组、指导语、问卷结构、配置和媒体清单；导出材料优先使用该快照，运行数据、问卷答案和付款实时读取。
 - v4 数据和读取路径已删除，不提供兼容导出。
 - 平台不包含分析脚本。

@@ -127,6 +127,7 @@ export function ArchiveView({
   questionnaireCompleted,
   questionnaireRequired,
   earlyExit,
+  externalPaid,
   hasManualPayment,
   rewardKind,
 }: {
@@ -139,6 +140,7 @@ export function ArchiveView({
   questionnaireCompleted: boolean;
   questionnaireRequired: boolean;
   earlyExit: boolean;
+  externalPaid?: boolean | null;
   hasManualPayment: boolean;
   rewardKind: RewardKind;
 }) {
@@ -153,13 +155,13 @@ export function ArchiveView({
     canRebook,
   });
   const needsQuestionnaire =
-    (reason === "questionnaire_incomplete" || questionnaireRequired || earlyExit) &&
+    (reason === "questionnaire_incomplete" || questionnaireRequired || (earlyExit && hasManualPayment)) &&
     !questionnaireCompleted;
   const manualDetail =
     "本次实验未完成，实验工作人员已另行登记补偿。具体金额和支付状态请查看报酬信息。";
   const rebookAllowed =
     canRebook &&
-    !earlyExit &&
+    (!earlyExit || externalPaid != null) &&
     reason !== "completed" &&
     reason !== "questionnaire_incomplete";
 
@@ -169,7 +171,8 @@ export function ArchiveView({
         <p className="exp-kicker">本次实验已结束</p>
         <h1 className="exp-rest-title">{copy.title}</h1>
         <p className="exp-rest-info">
-          {hasManualPayment ? manualDetail : copy.detail}
+          {externalPaid != null ? (externalPaid ? "本场已线下支付，无需补交问卷。" : "本场无需补交问卷，无报酬。")
+            : hasManualPayment ? manualDetail : copy.detail}
         </p>
         <div className="p-btn-row exp-end-actions">
           {needsQuestionnaire ? (

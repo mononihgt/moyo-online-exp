@@ -10,6 +10,9 @@ from ..constants import (
     ARCHIVE_ADMIN_CANCELLED,
     ARCHIVE_COMPLETED,
     ARCHIVE_EARLY_EXIT_REASONS,
+    ARCHIVE_NO_SHOW,
+    ARCHIVE_NO_START,
+    ARCHIVE_NOT_FULL,
     ARCHIVE_QUESTIONNAIRE_INCOMPLETE,
     ARCHIVE_REASONS,
     BOOKING_ATTENDED,
@@ -18,6 +21,7 @@ from ..constants import (
     BOOKING_NO_SHOW,
     PARTICIPANT_COMPLETED,
     PARTICIPANT_DISABLED,
+    PARTICIPANT_ELIGIBLE,
     QUESTIONNAIRE_COMPLETED,
     ROOM_ARCHIVED,
     ROOM_DRAFT,
@@ -43,6 +47,7 @@ from ..models import (
 )
 from ..schemas import (
     BookingCreate,
+    BookingResolution,
     IdentityUpdate,
     RoomAction,
     RoomBatchCreate,
@@ -71,6 +76,8 @@ from ..services.rooms import (
     create_room,
     early_exit_questionnaire_eligible,
     list_rooms_by_section,
+    other_room_result,
+    one_time_experiment_lock,
     publish_room,
     restore_attendance,
     room_config_dict,
@@ -188,6 +195,49 @@ async def get_room(room_id: str, admin: AdminDep, db: DbSession):
     return await _room_detail(db, room)
 
 
+def _resolvable_room(room: Room) -> bool:
+    return room.status == ROOM_ARCHIVED and room.archive_reason in (
+        ARCHIVE_NO_SHOW, ARCHIVE_NO_START, ARCHIVE_NOT_FULL, *ARCHIVE_EARLY_EXIT_REASONS,
+    )
+
+
+@router.post("/rooms/{room_id}/bookings/{booking_id}/resolve", dependencies=[Depends(require_csrf)])
+async def resolve_booking(
+    room_id: str, booking_id: str, payload: BookingResolution, admin: AdminDep, db: DbSession
+):
+    async with room_lock(room_id):
+        await db.commit()
+        booking = await db.get(Booking, booking_id, with_for_update=True)
+        if booking is None or booking.room_id != room_id:
+            raise HTTPException(404, "预约不存在")
+        pid = booking.participant_id
+        participant = await db.get(Participant, pid, with_for_update=True)
+        room = await _get_room(db, room_id)
+        if not _resolvable_room(room) or booking.status not in (BOOKING_ATTENDED, BOOKING_NO_SHOW):
+            raise HTTPException(409, "仅可处理未开始或提前结束房间中的到场、缺席预约")
+        if booking.allow_rebook is not None:
+            raise HTTPException(409, "此预约已经处理，请刷新房间详情")
+        if await db.scalar(select(Payment.id).where(
+            Payment.room_id == room_id, Payment.participant_id == pid
+        )) or await db.scalar(select(RoomParticipant.id).where(
+            RoomParticipant.room_id == room_id, RoomParticipant.participant_id == pid,
+            RoomParticipant.questionnaire_status == QUESTIONNAIRE_COMPLETED,
+        )):
+            raise HTTPException(409, "本场已有付款或问卷提交，不能直接处理")
+        booking.external_paid = payload.external_paid
+        booking.allow_rebook = payload.allow_rebook
+        await db.flush()
+        if payload.allow_rebook and (
+            participant.status != PARTICIPANT_ELIGIBLE or (await one_time_experiment_lock(db, pid)).locked
+        ):
+            raise HTTPException(409, "其他场次或账号状态仍限制预约，请刷新后核对")
+        audit(db, admin, "booking_resolved", "booking", booking.id, {
+            "roomId": room_id, **payload.model_dump(by_alias=True),
+        })
+        await db.commit()
+        return {"ok": True}
+
+
 async def _room_detail(db, room: Room) -> dict:
     summary = await room_summary(db, room)
     revisions = await db.execute(
@@ -214,11 +264,15 @@ async def _room_detail(db, room: Room) -> dict:
     )
     attempt_counts = dict(attempt_rows.all())
     participants = []
+    completed_ids = set()
     for row, participant in participant_rows.all():
+        if row.questionnaire_status == QUESTIONNAIRE_COMPLETED:
+            completed_ids.add(participant.id)
         participants.append(
             {
                 "id": row.id,
                 "role": row.role,
+                "participantId": participant.id,
                 "analysisCode": row.analysis_code,
                 "name": participant.name,
                 "phoneMasked": mask_phone(decrypt_phone(participant.phone_encrypted)),
@@ -244,6 +298,8 @@ async def _room_detail(db, room: Room) -> dict:
             "createdAt": isoformat_utc(booking.created_at),
             "canceledAt": isoformat_utc(booking.canceled_at),
             "attendedAt": isoformat_utc(booking.attended_at),
+            "externalPaid": booking.external_paid,
+            "allowRebook": booking.allow_rebook,
             "canRestoreAttendance": (
                 room.status == ROOM_ARCHIVED
                 and room.archive_reason != ARCHIVE_ADMIN_CANCELLED
@@ -271,6 +327,23 @@ async def _room_detail(db, room: Room) -> dict:
         )
         item.update({"participantId": participant.id, "name": participant.name})
         payments.append(item)
+    paid_ids = {item["participantId"] for item in payments}
+    for booking in bookings:
+        pid = booking["participantId"]
+        eligible = _resolvable_room(room) and booking["status"] in (BOOKING_ATTENDED, BOOKING_NO_SHOW)
+        booking["otherRoomResult"] = await other_room_result(db, pid, room.id) if eligible else None
+        booking["canResolve"] = (
+            eligible and booking["allowRebook"] is None
+            and pid not in paid_ids and pid not in completed_ids
+        )
+    for participant in participants:
+        booking = next((b for b in bookings if b["participantId"] == participant["participantId"]
+                        and b["status"] != BOOKING_CANCELED), None)
+        participant["needsShowupQuestionnaire"] = bool(
+            room.archive_reason in ARCHIVE_EARLY_EXIT_REASONS
+            and participant["instructionStartedAt"] and booking
+            and booking["canResolve"] and not booking["otherRoomResult"]
+        )
     allowed_corrections = await allowed_archive_reason_corrections(db, room)
     jatos_base_url, jatos_study_code = await jatos_config(db)
     return {

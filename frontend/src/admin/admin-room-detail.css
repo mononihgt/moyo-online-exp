@@ -308,3 +308,12 @@
     grid-template-columns: 1fr;
   }
 }
+
+.admin-action-controls.room-resolution-controls {
+  flex: 0 1 auto;
+}
+
+.room-resolution-controls .admin-select {
+  width: auto;
+  max-width: 100%;
+}

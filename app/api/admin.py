@@ -44,7 +44,7 @@ from ..security import (
 from ..services.media import save_image, serialize_media
 from ..services.participant_merge import merge_participants
 from ..services.participants import import_completed
-from ..services.rooms import completed_elsewhere_clause, room_summary
+from ..services.rooms import resolved_booking_clause, completed_elsewhere_clause, room_summary
 from ..timeutil import isoformat_utc, utcnow
 from .admin_common import audit, audit_import_report
 from .admin_materials import router as materials_router
@@ -72,6 +72,7 @@ async def dashboard(admin: AdminDep, db: DbSession):
         RoomParticipant.questionnaire_status != QUESTIONNAIRE_COMPLETED,
         Payment.id.is_(None),
         ~completed_elsewhere_clause(),
+        ~resolved_booking_clause(),
     )
     pending_early_exit = await db.execute(
         select(func.count(func.distinct(Room.id)))

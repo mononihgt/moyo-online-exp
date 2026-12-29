@@ -132,7 +132,8 @@ export default function CompletePage() {
     (experiment.roomStatus === "questionnaire" ||
       experiment.archiveReason === "questionnaire_incomplete");
   const hasCompletion = questionnaireCompleted && !earlyExit;
-  const needsEarlyExitQuestionnaire = earlyExit && !questionnaireCompleted;
+  const needsEarlyExitQuestionnaire = earlyExit && !questionnaireCompleted &&
+    (experiment?.questionnaireRequired || experiment?.hasManualPayment);
   const hasShowup =
     earlyExit && (payment?.showupPayCents ?? 0) > 0;
   const hasManual =
@@ -239,7 +240,7 @@ export default function CompletePage() {
               </div>
               <div className="p-detail-row">
                 <dt>后测问卷</dt>
-                <dd>{questionnaireLabel(experiment?.questionnaireStatus)}</dd>
+                <dd>{experiment?.externalPaid != null ? "无需补交" : questionnaireLabel(experiment?.questionnaireStatus)}</dd>
               </div>
               {archiveReason !== null ? (
                 <div className="p-detail-row">
@@ -264,7 +265,9 @@ export default function CompletePage() {
               ) : null}
             </div>
 
-            {hasManual && payment !== null ? (
+            {experiment?.externalPaid != null ? (
+              <p role="status">{experiment.externalPaid ? "本场已线下支付" : NO_REWARD}</p>
+            ) : hasManual && payment !== null ? (
               <>
                 {payment.showupPayCents > 0 ? (
                   <div className="p-payment-row">

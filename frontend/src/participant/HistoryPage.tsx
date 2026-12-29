@@ -125,6 +125,7 @@ function entryState(item: ExperimentRecord): HistoryEntryState {
 }
 
 function questionnaireLabel(item: ExperimentRecord): string {
+  if (item.externalPaid != null) return "无需补交";
   if (item.earlyExit) {
     return item.questionnaireStatus === "completed" ? "已提交" : "未提交";
   }
@@ -211,7 +212,7 @@ export default function HistoryPage() {
                 state.completion || state.showup || hasManual;
               const rebookAllowed =
                 item.canRebook &&
-                !item.earlyExit &&
+                (!item.earlyExit || item.externalPaid != null) &&
                 item.archiveReason !== "completed" &&
                 item.archiveReason !== "questionnaire_incomplete";
               return (
@@ -243,7 +244,7 @@ export default function HistoryPage() {
                     <div className="p-detail-row">
                       <dt>报酬</dt>
                       <dd className="p-mono">
-                        {hasManual
+                        {item.externalPaid ? "已线下支付" : hasManual
                           ? `${manualLabel}：${formatMoney(item.payment?.totalCents)}`
                           : state.completion
                             ? formatMoney(item.payment?.totalCents)
@@ -318,7 +319,7 @@ export default function HistoryPage() {
                     </Link>
                     {state.awaitingQuestionnaire ||
                     item.questionnaireRequired ||
-                    (item.earlyExit && item.questionnaireStatus !== "completed") ? (
+                    (item.earlyExit && item.hasManualPayment && item.questionnaireStatus !== "completed") ? (
                       <ContinueQuestionnaireButton
                         roomId={item.roomId}
                         className="p-btn p-btn-secondary"

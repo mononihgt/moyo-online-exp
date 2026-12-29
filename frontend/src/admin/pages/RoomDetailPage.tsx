@@ -149,12 +149,74 @@ function findBookingForParticipant(
   if (detailParticipant) {
     const exact = candidates.find(
       (booking) =>
-        booking.name === detailParticipant.name &&
-        booking.phoneMasked === detailParticipant.phoneMasked,
+        booking.participantId === detailParticipant.participantId,
     );
     if (exact) return exact;
   }
   return candidates.find((booking) => booking.name === participant.name);
+}
+
+function ResolutionRow({booking, roomId, reload}: {
+  booking: AdminBooking;
+  roomId: string;
+  reload: () => Promise<void>;
+}) {
+  const {confirm, notify} = useUi();
+  const blocked = Boolean(booking.otherRoomResult) || booking.participantStatus !== "eligible";
+  const [paid, setPaid] = useState("");
+  const [rebook, setRebook] = useState("");
+  const [busy, setBusy] = useState(false);
+  const allow = !blocked && rebook === "yes";
+  const externalPaid = paid === "yes";
+  async function resolve() {
+    const ok = await confirm({
+      title: "确认处理 " + booking.name + " 的预约",
+      message: (externalPaid ? "本场已线下支付。" : "本场未付款，后续无需支付。") +
+        (allow ? "解除本场预约限制。" : "禁止后续预约。") +
+        "确认后关闭本场问卷补交和付款入口，不生成付款单。此操作无法撤销。",
+      confirmLabel: "确认处理",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await adminApi.post("/rooms/" + roomId + "/bookings/" + booking.id + "/resolve",
+        {externalPaid, allowRebook:allow});
+      notify("已处理 " + booking.name + " 的预约");
+      await reload();
+    } catch (error) {
+      notify(errorMessage(error),"error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="admin-action-row">
+    <div className="admin-action-main">
+      <div className="admin-action-title">{booking.name} · {booking.phoneMasked}</div>
+      <div className="admin-action-detail">
+        {BOOKING_STATUS_LABELS[booking.status]}
+        {booking.otherRoomResult === "questionnaire" ? " · 已在其他房间提交问卷" :
+          booking.otherRoomResult === "payment" ? " · 其他房间已有付款单" :
+          blocked ? " · 账号限制预约" : ""}
+      </div>
+    </div>
+    {booking.canResolve ? <div className="admin-action-controls room-resolution-controls">
+      <select className="admin-select" aria-label={booking.name + "本场付款"} value={paid}
+        onChange={e => setPaid(e.target.value)}>
+        <option value="">本场付款</option>
+        <option value="yes">已线下支付</option>
+        <option value="no">未付，无需支付</option>
+      </select>
+      <select className="admin-select" aria-label={booking.name + "后续预约"} disabled={blocked}
+        value={blocked ? "no" : rebook} onChange={e => setRebook(e.target.value)}>
+        <option value="">后续预约</option>
+        <option value="yes">允许再次预约</option>
+        <option value="no">禁止再次预约</option>
+      </select>
+      <button className="admin-btn admin-btn-secondary" disabled={busy || !paid || (!blocked && !rebook)}
+        onClick={() => void resolve()}>确认处理</button>
+    </div> : <span>已处理 · {booking.externalPaid ? "已线下支付" : "无需支付"} ·
+      {booking.allowRebook ? "已解除本场限制" : "禁止再次预约"}</span>}
+  </div>;
 }
 
 export function RoomDetailPage() {
@@ -341,7 +403,7 @@ export function RoomDetailPage() {
     (room.status === "questionnaire" ||
       (isEarlyExitArchive(room) &&
         (detail?.participants.some(
-          (participant) => participant.instructionStartedAt !== null,
+          (participant) => participant.needsShowupQuestionnaire,
         ) ?? false)));
   const roomStarted = room !== null && Date.parse(room.startsAt) <= Date.now();
   const canEdit =
@@ -1128,8 +1190,9 @@ export function RoomDetailPage() {
     (sum, payment) => sum + payment.totalCents,
     0,
   );
+  const resolutionBookings = detail.bookings.filter(b => b.canResolve || b.allowRebook != null);
   const questionnairePendingCount = detail.participants.filter(
-    (participant) =>
+    (participant) => isEarlyExitArchive(room) ? participant.needsShowupQuestionnaire :
       participant.instructionStartedAt !== null &&
       participant.questionnaireStatus !== "completed",
   ).length;
@@ -1280,6 +1343,15 @@ export function RoomDetailPage() {
           id="room-panel-overview"
           aria-labelledby="room-tab-overview"
         >
+          {resolutionBookings.length > 0 && (
+            <section className="admin-card">
+              <CardHeader icon={ListChecks} title="处理未完成的预约" />
+              <div className="admin-action-list">
+                {resolutionBookings.map(booking => <ResolutionRow key={booking.id}
+                  booking={booking} roomId={room.id} reload={loadDetail}/>)}
+              </div>
+            </section>
+          )}
           {overviewTasks.length > 0 ? (
             <section className="admin-card">
               <CardHeader
@@ -1898,7 +1970,7 @@ export function RoomDetailPage() {
                         {room.status === "questionnaire"
                           ? "问卷阶段"
                           : isEarlyExitArchive(room)
-                            ? "提前结束待问卷"
+                            ? (questionnairePendingCount ? "提前结束待问卷" : "无需催交")
                             : "当前不在问卷阶段"}
                       </div>
                     </div>
@@ -2151,7 +2223,7 @@ export function RoomDetailPage() {
                   {room.status === "questionnaire"
                     ? "问卷阶段"
                     : isEarlyExitArchive(room)
-                      ? "提前结束待问卷"
+                      ? (questionnairePendingCount ? "提前结束待问卷" : "无需催交")
                       : "当前不在问卷阶段"}
                 </span>
               }
@@ -2362,6 +2434,7 @@ export function RoomDetailPage() {
                 <button
                   type="button"
                   className="admin-btn admin-btn-secondary"
+                  disabled={!detail.bookings.some(b => b.allowRebook == null)}
                   onClick={openManualPayment}
                   data-testid="payment-manual-open"
                 >
@@ -2705,7 +2778,7 @@ export function RoomDetailPage() {
                 data-testid="payment-manual-booking"
               >
                 <option value="">请选择</option>
-                {detail.bookings.map((booking) => (
+                {detail.bookings.filter(b => b.allowRebook == null).map((booking) => (
                   <option key={booking.id} value={booking.id}>
                     {booking.name}（{BOOKING_STATUS_LABELS[booking.status]}）
                   </option>
