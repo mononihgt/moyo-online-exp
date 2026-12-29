@@ -38,7 +38,7 @@ import {
 } from "../ui";
 import { QUESTION_TYPE_LABELS } from "../labels";
 import "../admin-questionnaire-builder.css";
-import { ArchiveMaterial, Face, Library } from "../Library";
+import { ArchiveMaterial, Face, Library, MaterialCard } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -1240,14 +1240,13 @@ export function QuestionnairesPage() {
                 </div>
                 <div className="admin-version-list">
                   {group.items.map((version) => (
-                    <button
-                      type="button"
+                    <MaterialCard
                       key={version.id}
-                      className={`admin-version-item${selection === version.id ? " active" : ""}`}
-                      aria-current={selection === version.id ? "true" : undefined}
-                      data-phase={version.status}
-                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
-                      data-testid={`questionnaire-version-${version.id}`}
+                      id={version.id}
+                      status={version.status}
+                      active={selection === version.id}
+                      testId={`questionnaire-version-${version.id}`}
+                      onOpen={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                     >
                       <Face name={version.name} kind="survey" status={version.status} version={version.version}/>
                       <div className="admin-version-item-head">
@@ -1275,7 +1274,7 @@ export function QuestionnairesPage() {
                           ? `发布 ${formatDateTime(version.publishedAt)}`
                           : `创建 ${formatDateTime(version.createdAt)}`}
                       </div>
-                    </button>
+                    </MaterialCard>
                   ))}
                 </div>
               </div>

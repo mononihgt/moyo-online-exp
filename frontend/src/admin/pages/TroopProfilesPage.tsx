@@ -23,7 +23,7 @@ import {
   useUi,
 } from "../ui";
 import "../admin-materials.css";
-import { ArchiveMaterial, Face, Library } from "../Library";
+import { ArchiveMaterial, Face, Library, MaterialCard } from "../Library";
 
 type Selection = string | "new" | null;
 
@@ -432,15 +432,13 @@ export function TroopProfilesPage() {
                   {[...profile.versions]
                     .sort((left, right) => right.version - left.version)
                     .map((version) => (
-                      <button
-                        type="button"
+                      <MaterialCard
                         key={version.id}
-                        className={`admin-version-item${
-                          selection === version.id ? " active" : ""
-                        }`}
-                        data-phase={version.status}
-                        onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
-                        data-testid={`troop-profile-version-${version.id}`}
+                        id={version.id}
+                        status={version.status}
+                        active={selection === version.id}
+                        testId={`troop-profile-version-${version.id}`}
+                        onOpen={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                       >
                         <Face name={profile.name} status={version.status} version={version.version}>
                           <span className="troop-pair">
@@ -460,7 +458,7 @@ export function TroopProfilesPage() {
                             发布 {formatDateTime(version.publishedAt)}
                           </div>
                         ) : null}
-                      </button>
+                      </MaterialCard>
                     ))}
                 </div>
               </div>

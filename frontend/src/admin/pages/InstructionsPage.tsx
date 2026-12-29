@@ -44,7 +44,7 @@ import {
 } from "../ui";
 import { MAP_GROUP_MODE_LABELS } from "../labels";
 import "../admin-materials.css";
-import { ArchiveMaterial, Face, Library, Thumbnail } from "../Library";
+import { ArchiveMaterial, Face, Library, MaterialCard, Thumbnail } from "../Library";
 
 type Selection = string | "new" | null;
 type Role = 1 | 2;
@@ -781,7 +781,7 @@ export function InstructionsPage() {
           }
         />
       ) : (
-        <Library batch={{kind:"instructions", items:versions, refresh:loadVersions}}
+        <Library batch={{kind:"instructions", items:versions.map(version => ({...version, name: version.mapGroupPrefix + (version.role === 1 ? " · ○ 玩家 1" : " · ◇ 玩家 2")})), refresh:loadVersions}}
           title="指导语" error={error} open={showEditor} close={() => setShowEditor(false)} resume={isNew ? () => setShowEditor(true) : undefined}>
           <aside className="admin-card admin-sticky-side admin-version-side">
             <h2 className="admin-sr-only">版本列表</h2>
@@ -792,13 +792,13 @@ export function InstructionsPage() {
                 </div>
                 <div className="admin-version-list">
                   {group.items.map((version) => (
-                    <button
-                      type="button"
+                    <MaterialCard
                       key={version.id}
-                      className={`admin-version-item${selection === version.id ? " active" : ""}`}
-                      data-phase={version.status}
-                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
-                      data-testid={`instruction-version-${version.id}`}
+                      id={version.id}
+                      status={version.status}
+                      active={selection === version.id}
+                      testId={`instruction-version-${version.id}`}
+                      onOpen={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                     >
                       <Face name={version.mapGroupPrefix + (version.role === 1 ? " · ○ 玩家 1" : " · ◇ 玩家 2")} status={version.status} version={version.version} kind="guide">
                         {mapGroups.filter(g => g.name === version.mapGroupPrefix && g.status === "published").slice(0, 1).map(g => <Thumbnail group={g} key={g.id} />)[0]}
@@ -817,7 +817,7 @@ export function InstructionsPage() {
                           发布 {formatDateTime(version.publishedAt)}
                         </div>
                       ) : null}
-                    </button>
+                    </MaterialCard>
                   ))}
                 </div>
               </div>

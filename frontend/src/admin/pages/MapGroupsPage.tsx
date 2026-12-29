@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveMaterial, Face, Library, Thumbnail } from "../Library";
+import { ArchiveMaterial, Face, Library, MaterialCard, Thumbnail } from "../Library";
 import none from "../presets/none.png";
 import horizontal from "../presets/horizontal.png";
 import vertical from "../presets/vertical.png";
@@ -2372,16 +2372,13 @@ export function MapGroupsPage() {
                     </span>
                   </div>
                   {group.versions.map((version) => (
-                    <button
-                      type="button"
+                    <MaterialCard
                       key={version.id}
-                      className={`admin-version-item${
-                        selection === version.id ? " active" : ""
-                      }`}
-                      data-phase={version.status}
-                      onClick={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
-                      aria-current={selection === version.id ? "true" : undefined}
-                      data-testid={`map-group-version-${version.id}`}
+                      id={version.id}
+                      status={version.status}
+                      active={selection === version.id}
+                      testId={`map-group-version-${version.id}`}
+                      onOpen={() => { if (selection !== version.id) applyVersion(version); setShowEditor(true); }}
                     >
                       <Face name={version.name} status={version.status} version={version.version}>
                         <Thumbnail group={version}/>
@@ -2405,7 +2402,7 @@ export function MapGroupsPage() {
                         {version.profile.name} v{version.profile.version} ·{" "}
                         {formatDateTime(version.publishedAt)}
                       </div>
-                    </button>
+                    </MaterialCard>
                   ))}
                 </div>
               ))}

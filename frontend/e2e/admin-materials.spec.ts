@@ -103,3 +103,56 @@ test("指导语按地图组分组，批量上传按文件名自然排序，草�
   });
   await expect(page.getByTestId("instruction-delete")).toHaveCount(0);
 });
+
+test("批量归档通过点击材料卡片选择版本", async ({ page, request, baseURL }) => {
+  test.setTimeout(120_000);
+  if (!baseURL) throw new Error("baseURL missing");
+  const world = await prepareWorld(request, baseURL, {
+    entries: [
+      { name: "批量归档甲", phone: "13900005601" },
+      { name: "批量归档乙", phone: "13900005602" },
+    ],
+    startsInSeconds: 3600,
+    roomLabel: "批量归档房间",
+  });
+
+  await adminLoginPage(page);
+  await page.goto("/admin/instructions");
+  await expect(
+    page.getByRole("heading", { name: "指导语", exact: true }),
+  ).toBeVisible({ timeout: 20000 });
+
+  const p1Card = page.getByTestId(`instruction-version-${world.instructionP1Id}`);
+  const p2Card = page.getByTestId(`instruction-version-${world.instructionP2Id}`);
+  await expect(p1Card).toHaveAttribute("data-phase", "published");
+  await expect(p2Card).toHaveAttribute("data-phase", "published");
+  await expect(p1Card).toContainText("玩家 1");
+  await expect(p2Card).toContainText("玩家 2");
+
+  await page.getByRole("button", { name: "批量归档", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "退出批量归档" }),
+  ).toBeVisible();
+  await p1Card.click();
+  await expect(page.getByText("已选 1 个版本")).toBeVisible();
+  await expect(page.locator(".material-panel")).toHaveCount(0);
+  await p2Card.click();
+  await expect(page.getByText("已选 2 个版本")).toBeVisible();
+  await expect(p1Card).toHaveAttribute("data-selected", "true");
+  await expect(p2Card).toHaveAttribute("data-selected", "true");
+
+  await page.getByRole("button", { name: "归档所选（2）" }).click();
+  const dialog = page.getByRole("dialog", { name: "归档 2 个版本" });
+  await expect(dialog).toContainText(world.mapGroupName + " · ○ 玩家 1 v");
+  await expect(dialog).toContainText(world.mapGroupName + " · ◇ 玩家 2 v");
+  await dialog.getByRole("button", { name: "确认归档" }).click();
+  await expect(
+    page.getByRole("button", { name: "批量归档", exact: true }),
+  ).toBeVisible();
+  await expect(p1Card).toHaveAttribute("data-phase", "archived");
+  await expect(p1Card).toBeHidden();
+
+  await page.getByRole("button", { name: "已归档", exact: true }).click();
+  await expect(p1Card).toBeVisible();
+  await expect(p2Card).toBeVisible();
+});
