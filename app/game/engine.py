@@ -1189,11 +1189,16 @@ def _forward_next_step(
     center_after_combat_b = _find_current_base_index(owners_new, cols, 2)
 
     if logistics_mode == LOGISTICS_MODE_DYNAMIC6:
+        # 参考实现 findCurrentBaseIndex 在无领地时返回 0。败方撤退到
+        # 对方有兵力的格子后仍可能有存兵，按索引 0 计算这部分耗损。
+        # 导出中心仍为 None，表示该玩家已经没有领地。
+        rate_center_a = 0 if center_after_combat_a is None else center_after_combat_a
+        rate_center_b = 0 if center_after_combat_b is None else center_after_combat_b
         logistics_by_cell_a = [
             int(
                 round(
                     post_combat_a[i]
-                    * _calculate_dynamic6_rate(i, center_after_combat_a, cols, logistics_constant)
+                    * _calculate_dynamic6_rate(i, rate_center_a, cols, logistics_constant)
                 )
             )
             for i in range(total)
@@ -1202,7 +1207,7 @@ def _forward_next_step(
             int(
                 round(
                     post_combat_b[i]
-                    * _calculate_dynamic6_rate(i, center_after_combat_b, cols, logistics_constant)
+                    * _calculate_dynamic6_rate(i, rate_center_b, cols, logistics_constant)
                 )
             )
             for i in range(total)

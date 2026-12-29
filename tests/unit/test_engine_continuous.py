@@ -634,3 +634,22 @@ def test_center_breaks_ties_with_smallest_index_and_recalculates():
     assert engine._find_current_base_index([0, 0, 0, 0], 2, 1) is None
     assert engine._find_current_base_index([1, 0, 0, 1, 0, 0, 1, 0, 0], 3, 1) == 3
     assert engine._find_current_base_index([0, 0, 0, 1, 1, 1, 0, 0, 0], 3, 1) == 4
+
+
+def test_last_territory_retreat_uses_reference_logistics_origin():
+    # functionWarGamePureF.forwardNextStep，Python 与 NumPy 的随机种子均为 0。
+    a = [0, 30, 0, 0, 0, 0]
+    b = [5, 100, 0, 0, 0, 0]
+    result = engine._forward_next_step(
+        a, b, [2, 1, 2, 0, 0, 0], 2, 3, [10] * 6, [10] * 6,
+        *engine._make_rngs(0), pre_combat_policy_a=a, pre_combat_policy_b=b,
+        movements_a=(), movements_b=(), logistics_mode="dynamic6",
+    )
+    details = result.resolution_details
+    assert details["logisticsCenters"]["player1"]["postCombat"] is None
+    assert details["soldierPolicies"]["player1"][0] == 16
+    assert details["soldierPolicies"]["player2"][0] == 5
+    assert details["logisticsByCell"]["player1"][0] == 3
+    assert (result.logistics_p1, result.logistics_p2) == (3, 17)
+    assert result.board.owners == (2, 2, 2, 0, 0, 0)
+    assert result.board.soldiers == (14, 91, 10, 0, 0, 0)
