@@ -393,6 +393,65 @@ def test_booking_capacity_and_bookable_rules(server):
 
 
 @pytest.mark.integration
+def test_admin_mark_absent_reopens_full_room(server):
+    setup = Setup(server)
+    participant_a, participant_b, participant_c, participant_d = _login(
+        server,
+        setup.admin,
+        [
+            ("缺席甲", "13700001014"),
+            ("缺席乙", "13700001015"),
+            ("补位丙", "13700001016"),
+            ("超出丁", "13700001017"),
+        ],
+    )
+    try:
+        room = setup.room(starts_in_seconds=600, label="缺席释放名额")
+        booking_a = participant_a.json("POST", f"/api/rooms/{room['id']}/book")["booking"]
+        participant_b.json("POST", f"/api/rooms/{room['id']}/book")
+        detail = setup.admin.json("GET", f"/admin/api/rooms/{room['id']}")
+        assert detail["room"]["status"] == "full"
+        assert detail["room"]["bookedCount"] == 2
+
+        marked = setup.admin.json(
+            "POST",
+            f"/admin/api/rooms/{room['id']}/actions",
+            json={"action": "mark_absent", "bookingId": booking_a["id"]},
+        )
+        assert marked["ok"] is True
+        detail = setup.admin.json("GET", f"/admin/api/rooms/{room['id']}")
+        assert detail["room"]["status"] == "open"
+        assert detail["room"]["bookedCount"] == 1
+        booking_row = next(
+            item for item in detail["bookings"] if item["id"] == booking_a["id"]
+        )
+        assert booking_row["status"] == "no_show"
+
+        participant_c_id = participant_c.json("GET", "/api/me")["me"]["id"]
+        setup.admin.json(
+            "POST",
+            f"/admin/api/rooms/{room['id']}/bookings",
+            json={"participantId": participant_c_id},
+        )
+        detail = setup.admin.json("GET", f"/admin/api/rooms/{room['id']}")
+        assert detail["room"]["status"] == "full"
+        assert detail["room"]["bookedCount"] == 2
+
+        participant_d_id = participant_d.json("GET", "/api/me")["me"]["id"]
+        over = setup.admin.request(
+            "POST",
+            f"/admin/api/rooms/{room['id']}/bookings",
+            json={"participantId": participant_d_id},
+        )
+        assert over.status_code == 409
+        assert over.json()["detail"] == "该场次已满"
+    finally:
+        for client in (participant_a, participant_b, participant_c, participant_d):
+            client.close()
+        setup.close()
+
+
+@pytest.mark.integration
 def test_room_lifecycle_publish_close_and_config_revisions(server):
     setup = Setup(server)
     participant_a, participant_b = _login(

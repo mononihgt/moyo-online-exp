@@ -25,9 +25,7 @@ from ..constants import (
     QUESTIONNAIRE_COMPLETED,
     ROOM_ARCHIVED,
     ROOM_DRAFT,
-    ROOM_FULL,
     ROOM_INSTRUCTIONS,
-    ROOM_OPEN,
     ROOM_PLAYING,
     ROOM_QUESTIONNAIRE,
     ROOM_WAITING,
@@ -82,6 +80,7 @@ from ..services.rooms import (
     restore_attendance,
     room_config_dict,
     room_summary,
+    sync_room_capacity_status,
     update_room,
 )
 from ..services.runtime import runtime_manager
@@ -596,8 +595,7 @@ async def remove_booking(room_id: str, booking_id: str, admin: AdminDep, db: DbS
             raise HTTPException(status.HTTP_409_CONFLICT, "预约当前状态不允许移除")
         booking.status = BOOKING_CANCELED
         booking.canceled_at = utcnow()
-        if room.status == ROOM_FULL:
-            room.status = ROOM_OPEN
+        await sync_room_capacity_status(db, room)
         add_event(db, room, "booking_canceled", booking.participant_id, {"by": "admin"})
         audit(db, admin, "booking_removed", "room", room.id, {"bookingId": booking.id})
         await db.commit()
@@ -888,6 +886,7 @@ async def room_action(room_id: str, payload: RoomAction, admin: AdminDep, db: Db
                     status.HTTP_409_CONFLICT, "参与者已有付款记录，不能改为缺席"
                 )
             booking.status = BOOKING_NO_SHOW
+            await sync_room_capacity_status(db, room)
             add_event(db, room, "admin_action", payload={"action": action, "participantId": payload.participant_id})
             audit(db, admin, "participant_marked_absent", "room", room.id, {"participantId": payload.participant_id})
             await db.commit()

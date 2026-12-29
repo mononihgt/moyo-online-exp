@@ -284,6 +284,13 @@ async def booked_count(db: AsyncSession, room_id: str) -> int:
     return query.scalar_one()
 
 
+async def sync_room_capacity_status(db: AsyncSession, room: Room) -> None:
+    if room.status not in (ROOM_OPEN, ROOM_FULL):
+        return
+    count = await booked_count(db, room.id)
+    room.status = ROOM_FULL if count >= CAPACITY else ROOM_OPEN
+
+
 async def active_booking_for_participant(db: AsyncSession, participant_id: str) -> Booking | None:
     query = await db.execute(
         select(Booking)
@@ -800,8 +807,7 @@ async def book_room(
     except IntegrityError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "你已有有效预约，请先取消当前预约") from exc
     count += 1
-    if room.status in (ROOM_OPEN, ROOM_FULL):
-        room.status = ROOM_FULL if count >= CAPACITY else ROOM_OPEN
+    await sync_room_capacity_status(db, room)
     add_event(db, room, "booking_created", participant.id)
     return room, booking, count
 
@@ -817,8 +823,7 @@ async def cancel_booking(db: AsyncSession, room: Room, booking: Booking) -> None
         raise HTTPException(status.HTTP_409_CONFLICT, "该预约无法取消")
     booking.status = BOOKING_CANCELED
     booking.canceled_at = utcnow()
-    if room.status == ROOM_FULL:
-        room.status = ROOM_OPEN
+    await sync_room_capacity_status(db, room)
     add_event(db, room, "booking_canceled", booking.participant_id)
 
 

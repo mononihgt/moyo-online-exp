@@ -78,6 +78,7 @@ import {
   BOOKING_STATUS_LABELS,
   PARTICIPANT_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
+  ROOM_STATUS_LABELS,
   archiveReasonOptionsForStatus,
   defaultArchiveReasonForStatus,
   paymentSourceLabel,
@@ -1199,6 +1200,8 @@ export function RoomDetailPage() {
   const questionnaireStage =
     room.status === "questionnaire" || isEarlyExitArchive(room);
   const openSlots = Math.max(0, room.capacity - room.bookedCount);
+  const canAddBooking =
+    ["open", "full"].includes(room.status) && openSlots > 0;
   const overviewTasks: {
     key: string;
     title: string;
@@ -1233,7 +1236,7 @@ export function RoomDetailPage() {
       onAction: beginEdit,
     });
   }
-  if (room.status === "open" && openSlots > 0) {
+  if (canAddBooking) {
     overviewTasks.push({
       key: "open-slots",
       title: `${openSlots} 个名额待报名`,
@@ -1647,7 +1650,11 @@ export function RoomDetailPage() {
             />
             {!["open", "full"].includes(room.status) ? (
               <InlineNotice tone="warning">
-                只有可报名或已满状态的房间可以添加预约。当前状态：{room.status}。
+                只有已开放预约的房间可以添加预约。当前状态：{ROOM_STATUS_LABELS[room.status]}。
+              </InlineNotice>
+            ) : !canAddBooking ? (
+              <InlineNotice tone="warning">
+                该场次已满（{room.bookedCount} / {room.capacity}），无法添加预约。
               </InlineNotice>
             ) : null}
             <form className="admin-inline-form" onSubmit={searchParticipants}>
@@ -1672,7 +1679,7 @@ export function RoomDetailPage() {
                   className="admin-select"
                   value={selectedParticipantId}
                   onChange={(event) => setSelectedParticipantId(event.target.value)}
-                  disabled={!["open", "full"].includes(room.status)}
+                  disabled={!canAddBooking}
                   data-testid="booking-participant"
                 >
                   <option value="">请选择</option>
@@ -1686,7 +1693,7 @@ export function RoomDetailPage() {
               <button
                 type="submit"
                 className="admin-btn admin-btn-primary"
-                disabled={addingBooking || !["open", "full"].includes(room.status)}
+                disabled={addingBooking || !canAddBooking}
                 data-testid="booking-add-submit"
               >
                 <UserPlus size={15} />
