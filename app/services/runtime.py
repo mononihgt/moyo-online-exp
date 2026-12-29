@@ -1613,6 +1613,8 @@ class RuntimeManager:
         engine_version = (
             ENGINE_VERSION if _rule_profile_bound(map_group) else LEGACY_ENGINE_VERSION
         )
+        if engine_version >= 3:
+            mechanics["retreat"] = "adjacent_simultaneous"
         trial = GameTrial(
             room_id=room.id,
             trial_index=trial_index,
@@ -1749,6 +1751,7 @@ class RuntimeManager:
                 rules=engine_rules,
                 segments_a=engine_segments_a,
                 segments_b=engine_segments_b,
+                engine_version=int(trial.engine_version or LEGACY_ENGINE_VERSION),
             )
         except Exception:
             logger.exception(

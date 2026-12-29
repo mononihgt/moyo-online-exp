@@ -243,6 +243,7 @@ def resolve_turn(
     rules=None,
     segments_a=None,
     segments_b=None,
+    engine_version=None,
 ):
     _validate_board(board)
     total = board.rows * board.cols
@@ -332,6 +333,10 @@ def resolve_turn(
         movements_b=movements_b,
         logistics_mode=normalized_rules["logisticsMode"],
         logistics_constant=normalized_rules["logisticsConstant"],
+        adjacent_retreat=(
+            normalized_rules["selectionMode"] == SELECTION_MODE_CONTINUOUS
+            if engine_version is None else int(engine_version) >= 3
+        ),
         selections_a=pos_list_a,
         selections_b=pos_list_b,
         segments_a=segments_raw_a,
@@ -1087,7 +1092,52 @@ def _find_retrieve_location(index, war_location, cols, player):
     raise ValueError("player 只能取 1 或 2")
 
 
-def _simulate_war(soldier_policy_a, soldier_policy_b, cols, rng, np_rng):
+def _settle_retreats(owners, armies, losses, retreats, cols, rng):
+    """退兵按同一份战后快照选择相邻格，双方争夺的中立格本回合关闭。"""
+    territory = [1 if a else 2 if b else old
+                 for old, a, b in zip(owners, armies[0], armies[1])]
+    routes = []
+    for source, role, count, loss_index in retreats:
+        row, col = divmod(source, cols)
+        preferred = source + (-1 if role == 1 else 1)
+        own, neutral, route = [], [], []
+        for target in (source - 1, source + 1, source - cols, source + cols):
+            if not 0 <= target < len(territory):
+                continue
+            r, c = divmod(target, cols)
+            if abs(row - r) + abs(col - c) != 1 or territory[target] not in (0, role):
+                continue
+            if target == preferred:
+                route.append(target)
+            elif territory[target] == role:
+                own.append(target)
+            else:
+                neutral.append(target)
+        rng.shuffle(own)
+        rng.shuffle(neutral)
+        routes.append(route + own + neutral)
+
+    blocked = set()
+    while True:
+        targets = [next((i for i in route if i not in blocked), None) for route in routes]
+        claims = {1: set(), 2: set()}
+        for (_, role, _, _), target in zip(retreats, targets):
+            if target is not None:
+                claims[role].add(target)
+        conflicts = claims[1] & claims[2]
+        if not conflicts:
+            break
+        blocked.update(conflicts)
+
+    for (_, role, count, loss_index), target in zip(retreats, targets):
+        if target is None:
+            losses[role - 1][loss_index] += count
+        else:
+            armies[role - 1][target] += count
+
+
+def _simulate_war(soldier_policy_a, soldier_policy_b, cols, rng, np_rng, *, retreat_owners=None):
+    retreats = []
     soldier_policy_a_new = list(soldier_policy_a)
     soldier_policy_b_new = list(soldier_policy_b)
 
@@ -1117,17 +1167,24 @@ def _simulate_war(soldier_policy_a, soldier_policy_b, cols, rng, np_rng):
 
         winner_list = _generate_winner_list(winning_rate_a_list, part, cols, rng)
         for j in range(len(part)):
-            if winner_list[j] == 1:
-                retrieve_location = _find_retrieve_location(part[j], war_location, cols, 2)
-                if retrieve_location >= 0:
-                    soldier_policy_b_new[retrieve_location] += soldier_policy_b_new[part[j]]
-                soldier_policy_b_new[part[j]] = 0
+            role = 2 if winner_list[j] == 1 else 1
+            army = soldier_policy_b_new if role == 2 else soldier_policy_a_new
+            source = part[j]
+            count, army[source] = army[source], 0
+            if not count:
+                continue
+            if retreat_owners is not None:
+                retreats.append((source, role, count, len(war_lost_a) - len(part) + j))
+            else:
+                target = _find_retrieve_location(source, war_location, cols, role)
+                if target >= 0:
+                    army[target] += count
 
-            if winner_list[j] == 0:
-                retrieve_location = _find_retrieve_location(part[j], war_location, cols, 1)
-                if retrieve_location >= 0:
-                    soldier_policy_a_new[retrieve_location] += soldier_policy_a_new[part[j]]
-                soldier_policy_a_new[part[j]] = 0
+    if retreats:
+        _settle_retreats(
+            retreat_owners, (soldier_policy_a_new, soldier_policy_b_new),
+            (war_lost_a, war_lost_b), retreats, cols, rng,
+        )
 
     return soldier_policy_a_new, soldier_policy_b_new, war_lost_a, war_lost_b
 
@@ -1159,6 +1216,7 @@ def _forward_next_step(
     solver_status_b=None,
     rounding_delta_a=(),
     rounding_delta_b=(),
+    adjacent_retreat=False,
 ):
     total = len(owners)
     war_location = [
@@ -1168,7 +1226,8 @@ def _forward_next_step(
     ]
 
     post_combat_a, post_combat_b, war_lost_a, war_lost_b = _simulate_war(
-        soldier_policy_a, soldier_policy_b, cols, rng, np_rng
+        soldier_policy_a, soldier_policy_b, cols, rng, np_rng,
+        retreat_owners=owners if adjacent_retreat else None,
     )
 
     owners_new = [0 for _ in range(total)]

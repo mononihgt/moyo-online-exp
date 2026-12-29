@@ -635,6 +635,7 @@ def test_continuous_player_submissions_restore_isolation_and_timing(server):
         "weightMode": "player",
         "logisticsMode": "dynamic6",
     }
+    assert mechanics["retreat"] == "adjacent_simultaneous"
     assert mechanics["selectionMode"] == "continuous"
     assert mechanics["logisticsMode"] == "dynamic6"
     assert mechanics["logisticsConstant"] == 7
@@ -642,11 +643,11 @@ def test_continuous_player_submissions_restore_isolation_and_timing(server):
     assert mechanics["solver"] == "scipy.optimize.linprog/simplex"
     assert mechanics["solverMethod"] == "simplex"
     assert mechanics["scipyVersion"] == scipy.__version__
-    assert trial_row["engine_version"] == "2"
+    assert trial_row["engine_version"] == "3"
 
     exported = context.admin.json("GET", f"/admin/api/rooms/{room_id}/export.json")
     assert exported["schemaVersion"] == 7
-    assert exported["trials"][0]["engineVersion"] == "2"
+    assert exported["trials"][0]["engineVersion"] == "3"
     assert exported["trials"][0]["mechanics"] == mechanics
     exported_turn = exported["trials"][0]["turns"][1]
     assert exported_turn["segments"][key_a] == changed_segments
@@ -777,7 +778,7 @@ def test_continuous_equal_weights_reject_weight_and_enforce_limit(server):
         (room_id,),
     )
     equal_mechanics = _json_value(trial_row["mechanics_json"])
-    assert trial_row["engine_version"] == "2"
+    assert trial_row["engine_version"] == "3"
     assert equal_mechanics["frontAllocation"] == "equal"
     assert equal_mechanics["movement"] == "continuous"
     assert equal_mechanics["rules"]["weightMode"] == "equal"

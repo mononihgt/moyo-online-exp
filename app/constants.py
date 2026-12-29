@@ -1,7 +1,7 @@
 SCHEMA_VERSION = 7
 TIMEZONE = "Asia/Shanghai"
 
-ENGINE_VERSION = 2
+ENGINE_VERSION = 3
 LEGACY_ENGINE_VERSION = 1
 ENGINE_MECHANICS = {
     "reinforcement": "perCell",
