@@ -456,8 +456,7 @@ export function PaymentsPage() {
             <thead>
               <tr>
                 <th>参与者</th>
-                <th>房间</th>
-                <th>分析代码</th>
+                <th>房间开始时间</th>
                 <th>明细</th>
                 <th className="admin-num">金额</th>
                 <th>状态</th>
@@ -485,24 +484,16 @@ export function PaymentsPage() {
                       ) : null}
                     </div>
                   </td>
-                  <td>
-                    <div className="admin-cell-stack">
-                      <span className="admin-nowrap">
-                        {payment.roomStartsAt ? formatDateTime(payment.roomStartsAt) : "—"}
-                      </span>
-                      {payment.roomId ? (
-                        <span className="admin-cell-sub admin-mono">{payment.roomId}</span>
-                      ) : null}
-                    </div>
+                  <td className="admin-nowrap">
+                    {payment.roomStartsAt ? formatDateTime(payment.roomStartsAt) : "—"}
                   </td>
-                  <td className="admin-mono">{payment.analysisCode ?? "—"}</td>
                   <td>
-                    <span className="admin-cell-sub admin-payment-breakdown">
-                      基础 {formatMoney(payment.basePayCents)} · 绩效{" "}
-                      {formatMoney(payment.performancePayCents)} · 到场{" "}
-                      {formatMoney(payment.showupPayCents)} · 量表{" "}
-                      {formatMoney(payment.scalePayCents)}
-                    </span>
+                    <div className="admin-cell-sub admin-payment-breakdown">
+                      <span>基础 {formatMoney(payment.basePayCents)}</span>
+                      <span>绩效 {formatMoney(payment.performancePayCents)}</span>
+                      <span>到场 {formatMoney(payment.showupPayCents)}</span>
+                      <span>量表 {formatMoney(payment.scalePayCents)}</span>
+                    </div>
                   </td>
                   <td className="admin-amount">
                     <div className="admin-cell-stack admin-payment-amount">

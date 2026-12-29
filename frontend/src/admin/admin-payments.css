@@ -78,7 +78,7 @@
 /* 付款：表格 */
 
 .admin-payment-table {
-  min-width: 1120px;
+  min-width: 960px;
 }
 
 .admin-payment-table th.admin-num {
@@ -95,9 +95,9 @@
 }
 
 .admin-payment-breakdown {
-  display: block;
-  min-width: 220px;
-  white-space: normal;
+  display: grid;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-payment-amount {
@@ -119,11 +119,12 @@
 }
 
 .admin-payment-actions {
+  white-space: nowrap;
   text-align: right;
 }
 
 .admin-payment-actions .admin-link-button + .admin-link-button {
-  margin-left: 1rem;
+  margin-left: 1.25rem;
 }
 
 .admin-payment-actions .admin-link-button:disabled {

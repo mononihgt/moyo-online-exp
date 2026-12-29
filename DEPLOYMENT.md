@@ -411,7 +411,7 @@ docker compose run --rm backup once
 2. 拉取新版本并构建：
 
 ```bash
-git pull
+git pull --ff-only origin main
 docker compose build app
 ```
 
