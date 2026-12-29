@@ -511,12 +511,10 @@ def test_scale_questionnaire_completion_pays_scale_fee(server):
         names = set(bundle.namelist())
         participants_csv = bundle.read("participants.csv").decode("utf-8-sig")
         payment_csv = bundle.read("payment.csv").decode("utf-8-sig")
-        media_manifest = json.loads(bundle.read("media/manifest.json"))
+        assert not json.loads(bundle.read("manifest.json"))["mediaIncluded"]
     assert "comprehensionAttempts" in participants_csv.splitlines()[0]
     assert "comprehensionPassedAt" in participants_csv.splitlines()[0]
     assert "scalePayCents" in payment_csv.splitlines()[0]
-    media_ids = {entry["assetId"] for entry in media_manifest["assets"]}
-    assert image["id"] in media_ids
-    assert "media/manifest.json" in names
+    assert not any(path.startswith("media/") for path in names)
 
 

@@ -413,7 +413,7 @@ def test_room_media_export_and_instruction_asset_rendering(server):
     export = admin.json("GET", f"/admin/api/rooms/{both_room['id']}/export.json")
     assert export["schemaVersion"] == 7
     both_entries = _entry_by_id(export)
-    assert set(both_entries) == {both_image["id"], instruction_image["id"]}
+    assert set(both_entries) == {both_image["id"]}
     both_entry = both_entries[both_image["id"]]
     assert (both_entry["width"], both_entry["height"]) == (37, 19)
     assert both_entry["contentType"] == "image/png"
@@ -469,7 +469,7 @@ def test_room_media_export_and_instruction_asset_rendering(server):
     )
     ab_export = admin.json("GET", f"/admin/api/rooms/{ab_room['id']}/export.json")
     ab_entries = _entry_by_id(ab_export)
-    assert set(ab_entries) == {a_image["id"], b_image["id"], instruction_image["id"]}
+    assert set(ab_entries) == {a_image["id"], b_image["id"]}
     maps = {item["slot"]: item for item in ab_export["mapGroup"]["maps"]}
     assert maps["A"]["cells"][0] == a_image["id"]
     assert maps["B"]["cells"][0] == b_image["id"]

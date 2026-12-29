@@ -19,7 +19,7 @@ export async function downloadAnalysis(selection: RoomSummary | RoomSummary[]) {
     }
     const data = unzipSync(new Uint8Array(await response.arrayBuffer()));
     const manifest = JSON.parse(strFromU8(data["manifest.json"]));
-    if (manifest.roomId !== id || manifest.containsPII !== false || !manifest.mediaIncluded ||
+    if (manifest.roomId !== id || manifest.containsPII !== false || manifest.mediaIncluded !== Boolean(data["media/manifest.json"]) ||
         (schemaVersion !== undefined && schemaVersion !== manifest.schemaVersion)) {
       throw new Error(internalLabel + " 分析文件清单不匹配");
     }
@@ -34,7 +34,7 @@ export async function downloadAnalysis(selection: RoomSummary | RoomSummary[]) {
   }
   const now = new Date();
   files["manifest.json"] = strToU8(JSON.stringify({
-    schemaVersion, exportedAt: now.toISOString(), containsPII: false, mediaIncluded: true,
+    schemaVersion, exportedAt: now.toISOString(), containsPII: false, mediaIncluded: Object.keys(files).some(path => path.includes("/media/")),
     roomCount: entries.length, rooms: entries,
   }, null, 2));
   if (Array.isArray(selection)) {

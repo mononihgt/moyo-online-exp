@@ -35,7 +35,6 @@ from .media import media_absolute_path
 from .payments import serialize_payment
 from .questionnaires import (
     protected_question_ids,
-    questionnaire_media_ids,
     serialize_questionnaire,
 )
 
@@ -482,7 +481,7 @@ async def build_archive_snapshot(db: AsyncSession, room: Room) -> dict:
     map_group = await _room_map_group(db, room)
     instructions = await _room_instructions(db, room)
     questionnaire = await _room_questionnaire(db, room)
-    assets, media_entries = await _collect_media(db, map_group, instructions, questionnaire)
+    assets, media_entries = await _collect_media(db, map_group)
     for asset in assets:
         if not media_absolute_path(asset).exists():
             raise RuntimeError(f"归档快照引用的媒体文件缺失: {asset.id}")
@@ -746,9 +745,13 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
         payments.append(data)
 
     if media_entries is None:
-        _media_assets, media_entries = await _collect_media(
-            db, map_group, instructions, questionnaire
-        )
+        _, media_entries = await _collect_media(db, map_group)
+    else:
+        # Older snapshots include non-map assets.
+        required = _map_media_ids(map_group)
+        media_entries = [entry for entry in media_entries if entry["assetId"] in required]
+        if required != {entry["assetId"] for entry in media_entries}:
+            raise RuntimeError("归档快照缺少地图图片")
     return {
         "schemaVersion": SCHEMA_VERSION,
         "exportedAt": isoformat_utc(utcnow()),
@@ -765,23 +768,15 @@ async def build_room_export(db: AsyncSession, room: Room) -> dict:
     }
 
 
+def _map_media_ids(map_group: dict) -> set[str]:
+    return {asset for item in map_group.get("maps", []) if isinstance(item, dict)
+            for asset in _map_asset_ids(item)}
+
+
 async def _collect_media(
-    db: AsyncSession,
-    map_group: dict,
-    instructions: dict,
-    questionnaire: dict | None = None,
+    db: AsyncSession, map_group: dict
 ) -> tuple[list[MediaAsset], list[dict]]:
-    asset_ids: set[str] = set()
-    for item in map_group.get("maps", []):
-        if isinstance(item, dict):
-            asset_ids.update(_map_asset_ids(item))
-    for instruction in instructions.values():
-        asset_ids.update(_ASSET_REF.findall(instruction.get("contentMarkdown") or ""))
-        for question in instruction.get("comprehensionQuestions") or []:
-            if question.get("imageAssetId"):
-                asset_ids.add(question["imageAssetId"])
-    if questionnaire:
-        asset_ids.update(questionnaire_media_ids(questionnaire.get("schema") or {}))
+    asset_ids = _map_media_ids(map_group)
     if not asset_ids:
         return [], []
     rows = await db.execute(select(MediaAsset).where(MediaAsset.id.in_(asset_ids)))
@@ -1085,7 +1080,7 @@ async def _build_analysis_files(
     }
 
     files: dict[str, bytes] = {}
-    files["room.json"] = json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8")
+    files["room.json"] = json.dumps(export, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     files["participants.csv"] = participants_csv
     files["turns.csv"] = turns_csv
     files["trials.csv"] = trials_csv
@@ -1094,10 +1089,10 @@ async def _build_analysis_files(
     files["payment.csv"] = payment_csv
     for trial in export["trials"]:
         files[f"trials/trial{trial['trialIndex']}.json"] = json.dumps(
-            trial, ensure_ascii=False, indent=2
+            trial, ensure_ascii=False, separators=(",", ":")
         ).encode("utf-8")
-    media_manifest = {"assets": media_entries}
-    files["media/manifest.json"] = json.dumps(media_manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    if media_entries:
+        files["media/manifest.json"] = json.dumps({"assets": media_entries}, ensure_ascii=False).encode("utf-8")
     for asset, entry in zip(assets, media_entries):
         path = media_absolute_path(asset)
         if not path.exists():
@@ -1119,7 +1114,7 @@ async def _build_analysis_files(
         "roomId": room.id,
         "exportedAt": export["exportedAt"],
         "containsPII": False,
-        "mediaIncluded": True,
+        "mediaIncluded": bool(media_entries),
         "files": manifest_files,
         "rowCounts": {
             "participants": len(export["participants"]),
@@ -1204,7 +1199,7 @@ async def build_all_analysis_zip(db: AsyncSession, rooms: list[Room], names: dic
         "schemaVersion": SCHEMA_VERSION,
         "exportedAt": isoformat_utc(utcnow()),
         "containsPII": False,
-        "mediaIncluded": True,
+        "mediaIncluded": any("/media/" in path for path in files),
         "roomCount": len(entries),
         "rooms": entries,
     }
